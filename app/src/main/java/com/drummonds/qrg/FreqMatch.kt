@@ -129,29 +129,23 @@ fun waterfallSpans(band: String, dialHz: Long): List<ModeSpan> {
         val start: Long
         val end: Long
         val signal: Boolean
-        val markHz: Long
         if (tune.signalHz != null) {
-            markHz = tune.signalHz
-            start = markHz - 200
-            end = markHz + 200
+            start = tune.signalHz - 200
+            end = tune.signalHz + 200
             signal = true
         } else if (tune.mode == "WSPR") {
             start = tune.dialHz + 1_400
             end = tune.dialHz + 1_600
-            markHz = start
             signal = false
         } else {
             start = tune.dialHz
             end = tune.dialHz + WATERFALL_HZ
-            markHz = start
             signal = false
         }
         val clipStart = maxOf(start, windowStart)
         val clipEnd = minOf(end, windowEnd)
         if (clipEnd <= clipStart) return@mapNotNull null
-        val audio = (markHz - dialHz).coerceIn(0, WATERFALL_HZ)
-        val name = if (signal) "${tune.mode} sig" else tune.mode
-        Quad(tune.mode, clipStart, clipEnd, signal, "$name $audio Hz")
+        Quad(tune.mode, clipStart, clipEnd, signal, tune.mode)
     }.sortedBy { it.start }
     val rows = mutableListOf<MutableList<Pair<Long, Long>>>()
     return raw.map { item ->

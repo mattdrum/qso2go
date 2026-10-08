@@ -70,6 +70,6 @@ class FreqMatchTest {
         val onPsk = waterfallSpans("20m", 14_068_500)
         val psk = onPsk.single { it.mode == "PSK31" }
         assertEquals(0.5f, waterfallFraction(14_070_000, 14_068_500), 0.001f)
-        assertTrue(psk.label.contains("1500 Hz"))
+        assertEquals("PSK31", psk.label)
     }
 }
