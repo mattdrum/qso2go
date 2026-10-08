@@ -219,7 +219,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 ""
                             }
-                            val slot = if (row.open) "${row.users}/${row.usersMax}" else "full"
+                            val slot = when {
+                                row.open -> "${row.users}/${row.usersMax}"
+                                row.usersMax > 0 && row.users >= row.usersMax - 1 -> "full"
+                                else -> "web only"
+                            }
                             Button(
                                 onClick = { chooseReceiver(row) },
                                 enabled = row.open,
@@ -366,18 +370,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshReceivers() {
-        receiverNote = "Checking which receivers answer."
+        receiverNote = "Reading the KiwiSDR directory, then checking who answers. USA first."
         Thread {
             val live = KiwiClient.loadLive()
             val nearest = nearestOpen(live, userLat, userLon)
             mainHandler.post {
                 listings = live
                 if (selectedHost.isEmpty()) selectedHost = nearest?.host ?: ""
+                val usa = live.count { it.country == "USA" }
                 receiverNote = when {
                     live.isEmpty() -> "None answered."
-                    userLat == null -> "${live.size} answered. No fix, so the default is not nearest."
-                    nearest == null -> "${live.size} answered. None have an open slot."
-                    else -> "${live.size} answered. Default is the nearest open receiver."
+                    userLat == null -> "$usa USA answered, ${live.size} total. No fix, so the default is not nearest."
+                    nearest == null -> "$usa USA answered, ${live.size} total. None have an open slot."
+                    else -> "$usa USA answered, ${live.size} total. Default is the nearest open receiver."
                 }
             }
         }.start()

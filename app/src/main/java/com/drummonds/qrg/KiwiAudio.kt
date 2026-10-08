@@ -7,6 +7,7 @@ data class KiwiListing(
     val host: String,
     val port: Int,
     val name: String,
+    val country: String,
     val place: String,
     val lat: Double?,
     val lon: Double?,
@@ -23,10 +24,47 @@ fun parseReceiverbook(html: String): List<KiwiSeed> {
     }.distinctBy { it.host }.toList()
 }
 
+private val usStates = listOf(
+    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
+    "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa",
+    "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan",
+    "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada",
+    "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina",
+    "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island",
+    "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont",
+    "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming", "District of Columbia",
+)
+
+fun inUnitedStates(lat: Double, lon: Double): Boolean {
+    val conus = lat in 24.0..49.5 && lon in -125.0..-66.0
+    val alaska = lat in 51.0..72.0 && lon in -170.0..-129.0
+    val hawaii = lat in 18.0..23.0 && lon in -161.0..-154.0
+    return conus || alaska || hawaii
+}
+
+fun looksLikeUsa(name: String): Boolean {
+    if (Regex("""United Kingdom|\bUK\b|Australia|Germany|France|Japan""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        && !Regex("""\bUSA\b|United States""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+    ) {
+        return false
+    }
+    if (Regex("""\bUSA\b|U\.S\.A|United States""", RegexOption.IGNORE_CASE).containsMatchIn(name)) return true
+    return usStates.any { Regex("""\b${Regex.escape(it)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) }
+}
+
 fun placeGroup(name: String): String {
     val tail = name.substringAfterLast(',').substringAfterLast('|').trim()
     return tail.ifBlank { "Unknown" }
 }
+
+fun countryOf(name: String, lat: Double?, lon: Double?): String {
+    if (lat != null && lon != null && inUnitedStates(lat, lon)) return "USA"
+    if (looksLikeUsa(name)) return "USA"
+    return placeGroup(name)
+}
+
+fun stateOf(name: String): String? =
+    usStates.firstOrNull { Regex("""\b${Regex.escape(it)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) }
 
 fun parseGpsValue(value: String): Pair<Double, Double>? {
     val match = Regex("""\(([-\d.]+),\s*([-\d.]+)\)""").find(value) ?: return null
@@ -37,22 +75,25 @@ fun parseGpsValue(value: String): Pair<Double, Double>? {
 }
 
 fun listingFromStatus(seed: KiwiSeed, fields: Map<String, String>): KiwiListing? {
+    if (fields.isEmpty()) return null
     val ext = fields["ext_api"]?.toIntOrNull() ?: 0
-    if (ext <= 0) return null
     val name = fields["name"]?.takeIf { it.isNotBlank() } ?: seed.label
     val gps = fields["gps"]?.let { parseGpsValue(it) }
     val users = fields["users"]?.toIntOrNull() ?: 0
     val max = fields["users_max"]?.toIntOrNull() ?: 0
+    val country = countryOf(name, gps?.first, gps?.second)
+    val state = if (country == "USA") stateOf(name) else null
     return KiwiListing(
         host = seed.host,
         port = seed.port,
         name = name,
-        place = placeGroup(name),
+        country = country,
+        place = state ?: placeGroup(name),
         lat = gps?.first,
         lon = gps?.second,
         users = users,
         usersMax = max,
-        open = kiwiSlotOpen(fields),
+        open = ext > 0 && kiwiSlotOpen(fields),
     )
 }
 
@@ -76,9 +117,10 @@ fun nearestOpen(listings: List<KiwiListing>, lat: Double?, lon: Double?): KiwiLi
 }
 
 fun groupByPlace(listings: List<KiwiListing>, lat: Double?, lon: Double?): List<Pair<String, List<KiwiListing>>> {
-    return listings.groupBy { it.place }
-        .map { (place, rows) ->
-            place to rows.sortedBy { row ->
+    val userInUsa = lat != null && lon != null && inUnitedStates(lat, lon)
+    return listings.groupBy { it.country }
+        .map { (country, rows) ->
+            country to rows.sortedBy { row ->
                 if (lat != null && lon != null && row.lat != null && row.lon != null) {
                     distanceKm(lat, lon, row.lat, row.lon)
                 } else {
@@ -86,7 +128,9 @@ fun groupByPlace(listings: List<KiwiListing>, lat: Double?, lon: Double?): List<
                 }
             }
         }
-        .sortedBy { (_, rows) ->
+        .sortedWith(compareBy<Pair<String, List<KiwiListing>>> { (country, _) ->
+            if (userInUsa && country == "USA") 0 else 1
+        }.thenBy { (_, rows) ->
             rows.firstOrNull()?.let { row ->
                 if (lat != null && lon != null && row.lat != null && row.lon != null) {
                     distanceKm(lat, lon, row.lat, row.lon)
@@ -94,7 +138,7 @@ fun groupByPlace(listings: List<KiwiListing>, lat: Double?, lon: Double?): List<
                     Double.MAX_VALUE
                 }
             } ?: Double.MAX_VALUE
-        }
+        })
 }
 
 fun parseKiwiStatus(text: String): Map<String, String> {

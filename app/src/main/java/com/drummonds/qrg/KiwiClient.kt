@@ -120,19 +120,38 @@ class KiwiClient(
 
         fun loadLive(): List<KiwiListing> {
             val client = OkHttpClient.Builder()
-                .connectTimeout(4, TimeUnit.SECONDS)
-                .readTimeout(4, TimeUnit.SECONDS)
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(3, TimeUnit.SECONDS)
                 .build()
-            val pool = Executors.newFixedThreadPool(8)
+            client.dispatcher.maxRequests = 20
+            client.dispatcher.maxRequestsPerHost = 2
+            val pool = Executors.newFixedThreadPool(20)
             try {
                 val seeds = fetchSeeds(client).ifEmpty { fallbackSeeds }
+                    .sortedByDescending { looksLikeUsa(it.label) }
                 val jobs = seeds.map { seed ->
                     pool.submit<KiwiListing?> {
                         val fields = status(client, seed) ?: return@submit null
                         listingFromStatus(seed, fields)
                     }
                 }
-                return jobs.mapNotNull { it.get() }
+                val deadline = System.currentTimeMillis() + 35_000
+                val live = mutableListOf<KiwiListing>()
+                for (job in jobs) {
+                    val left = deadline - System.currentTimeMillis()
+                    if (left <= 0) {
+                        job.cancel(true)
+                        continue
+                    }
+                    val row = try {
+                        job.get(left, TimeUnit.MILLISECONDS)
+                    } catch (_: Exception) {
+                        job.cancel(true)
+                        null
+                    }
+                    if (row != null) live += row
+                }
+                return live
             } finally {
                 pool.shutdownNow()
                 client.dispatcher.executorService.shutdown()
@@ -142,10 +161,10 @@ class KiwiClient(
 
         private fun fetchSeeds(client: OkHttpClient): List<KiwiSeed> {
             val found = mutableListOf<KiwiSeed>()
-            for (page in 1..3) {
+            for (page in 1..40) {
                 val html = try {
                     val request = Request.Builder()
-                        .url("https://www.receiverbook.de/?page=$page")
+                        .url("https://www.receiverbook.de/?type=kiwisdr&page=$page")
                         .header("User-Agent", USER_AGENT)
                         .build()
                     client.newCall(request).execute().use { response ->
@@ -156,7 +175,9 @@ class KiwiClient(
                     ""
                 }
                 if (html.isEmpty()) break
-                found += parseReceiverbook(html)
+                val pageSeeds = parseReceiverbook(html)
+                if (pageSeeds.isEmpty()) break
+                found += pageSeeds
             }
             return found.distinctBy { it.host }
         }

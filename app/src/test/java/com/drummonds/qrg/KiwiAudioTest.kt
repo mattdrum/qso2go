@@ -53,9 +53,12 @@ class KiwiAudioTest {
             seeds[1],
             mapOf("ext_api" to "3", "users" to "0", "users_max" to "3", "name" to "DAB956, Cottbus, Germany", "gps" to "(51.76, 14.33)"),
         )!!
-        assertEquals("USA", virginia.place)
-        assertEquals("Germany", germany.place)
-        assertNull(listingFromStatus(seeds[0], mapOf("users" to "0", "users_max" to "4")))
+        assertEquals("USA", virginia.country)
+        assertEquals("Virginia", virginia.place)
+        assertEquals("USA", germany.let { countryOf("White House, Tennessee", 36.2, -82.4) })
+        val webOnly = listingFromStatus(seeds[0], mapOf("users" to "0", "users_max" to "4", "name" to "Knoxville, Tennessee"))
+        assertEquals("USA", webOnly!!.country)
+        assertFalse(webOnly.open)
         val nearest = nearestOpen(listOf(germany, virginia), 36.2, -82.5)
         assertEquals("kiwisdr.k1ra.us", nearest!!.host)
         assertEquals("USA", groupByPlace(listOf(germany, virginia), 36.2, -82.5).first().first)
