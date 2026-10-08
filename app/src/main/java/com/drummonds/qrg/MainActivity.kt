@@ -209,36 +209,51 @@ class MainActivity : ComponentActivity() {
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Text(decodes, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Public SDR", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                        Text(
+                            selectedReceiver?.name ?: "Automatic nearest receiver",
+                            color = Color(0xFFE8EEF2),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    Button(onClick = {
+                        showReceivers = !showReceivers
+                        if (showReceivers) refreshReceivers()
+                    }) { Text(if (showReceivers) "Close" else "Choose") }
+                }
                 if (showReceivers) {
-                    Text(receiverNote, color = Color(0xFF9AA6AE))
+                    Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 12.sp)
                     groupByPlace(listings, userLat, userLon).forEach { (place, rows) ->
-                        Text(place, color = Color(0xFFE0A100))
+                        Text(place, color = Color(0xFFE0A100), fontSize = 12.sp)
                         rows.forEach { row ->
                             val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
-                                " ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
-                            } else {
-                                ""
-                            }
+                                " · ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
+                            } else ""
                             val slot = when {
                                 row.open -> "${row.users}/${row.usersMax}"
                                 row.usersMax > 0 && row.users >= row.usersMax - 1 -> "full"
                                 else -> "web only"
                             }
                             Button(
-                                onClick = { chooseReceiver(row) },
+                                onClick = { chooseReceiver(row); showReceivers = false },
                                 enabled = row.open,
                                 colors = chipColors(row.host == selectedHost),
-                            ) { Text("${row.name}  $slot$km", fontSize = 12.sp) }
+                                modifier = Modifier.fillMaxWidth().height(40.dp),
+                            ) { Text("${row.name} · $slot$km", fontSize = 11.sp, maxLines = 1) }
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
                     Button(onClick = { startSdr() }, enabled = state == EarState.Idle) { Text("SDR") }
-                    Button(onClick = {
-                        showReceivers = !showReceivers
-                        if (showReceivers) refreshReceivers()
-                    }) { Text("Receivers") }
                     Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
                     Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker") }
                     Button(onClick = { showStrip = !showStrip }) {
