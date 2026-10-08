@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
-    private var decodes by mutableStateOf("No decodes yet.")
+    private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var userLat: Double? = null
     private var userLon: Double? = null
     private var listings by mutableStateOf(emptyList<KiwiListing>())
@@ -208,7 +208,20 @@ class MainActivity : ComponentActivity() {
                     if (showStrip) BandStrip(band, dial)
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
-                Text(decodes, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                Text("Heard · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                if (heard.isEmpty()) {
+                    Text("No decodes yet.", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                } else {
+                    heard.take(6).forEach { item ->
+                        val detail = listOfNotNull(item.callsign, item.grid, item.report).joinToString("  ")
+                        Text(
+                            "${item.utc}  ${detail.ifBlank { item.text }}\n${item.text}",
+                            color = Color(0xFFE8EEF2),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
                 val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -530,9 +543,8 @@ class MainActivity : ComponentActivity() {
             decodeBusy = false
             mainHandler.post {
                 status = "Bridge, not WSJT-X. $text"
-                if (text != "no decode") {
-                    decodes = text.lineSequence().take(6).joinToString("\n")
-                }
+                val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, utcNow()) }.toList()
+                if (incoming.isNotEmpty()) heard = mergeHeardDecodes(heard, incoming)
             }
         }.start()
     }
@@ -756,6 +768,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun Double.format(): String = "%.4f".format(this)
+private fun utcNow(): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+    .withZone(java.time.ZoneOffset.UTC)
+    .format(java.time.Instant.now())
 
 private fun waterfallColor(v: Float): Color {
     val x = v.coerceIn(0f, 1f)
