@@ -22,3 +22,4 @@ add_library(qrgft8 SHARED
 target_include_directories(qrgft8 PRIVATE ${FT8})
 target_compile_definitions(qrgft8 PRIVATE HAVE_STPCPY)
 target_link_libraries(qrgft8 m)
+target_link_options(qrgft8 PRIVATE "-Wl,-z,max-page-size=16384")

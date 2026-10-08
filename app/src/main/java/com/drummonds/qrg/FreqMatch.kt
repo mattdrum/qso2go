@@ -175,6 +175,11 @@ private data class Quad(
 fun waterfallFraction(hz: Long, dialHz: Long): Float =
     ((hz - dialHz).toFloat() / WATERFALL_HZ).coerceIn(0f, 1f)
 
+fun bandNear(hz: Long): String? {
+    val nearest = spots.minByOrNull { kotlin.math.abs(it.hz - hz) } ?: return null
+    return if (kotlin.math.abs(nearest.hz - hz) <= 500_000) nearest.band else null
+}
+
 fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "WSPR", "PSK31", "RTTY")
 
 fun bands(): List<String> = listOf("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")

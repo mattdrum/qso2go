@@ -77,6 +77,17 @@ class MainActivity : ComponentActivity() {
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
+    private var decodes by mutableStateOf("No decodes yet.")
+    private var kiwi: KiwiClient? = null
+    private var sdrGen = 0
+    private val sdrRing = FloatArray(FFT_N)
+    private var sdrWrite = 0
+    private var sdrHave = 0
+    private var sdrHop = 0
+    private val slot12 = ShortArray(15 * 12_000)
+    private var slotFill = 0
+    private var collecting = false
+    @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
     private var band by mutableStateOf("20m")
     private var dial by mutableStateOf("14.074")
@@ -100,6 +111,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
+        intent.getStringExtra("sdr_dial")?.let {
+            dial = it
+            parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
+        }
+        if (intent.getBooleanExtra("sdr", false)) startSdr()
     }
 
     override fun onStop() {
@@ -155,6 +171,7 @@ class MainActivity : ComponentActivity() {
                     onValueChange = {
                         dial = it
                         dialBanner = matchFrequency(it).banner
+                        parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
                     },
                     label = { Text("Dial MHz") },
                     modifier = Modifier.fillMaxWidth(),
@@ -184,8 +201,10 @@ class MainActivity : ComponentActivity() {
                     if (showStrip) BandStrip(band, dial)
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                Text(decodes, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
+                    Button(onClick = { startSdr() }, enabled = state == EarState.Idle) { Text("SDR") }
                     Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
                     Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker") }
                     Button(onClick = { showStrip = !showStrip }) {
@@ -303,6 +322,116 @@ class MainActivity : ComponentActivity() {
             Log.i("QRG", "fixture bridge: $text")
             runOnUiThread {
                 status = "Fixture bridge, not WSJT-X: $text"
+            }
+        }.start()
+    }
+
+    private fun startSdr() {
+        if (state != EarState.Idle) return
+        val hz = parseFrequency(dial)
+        if (hz == null) {
+            status = "Set a dial first."
+            return
+        }
+        if (state == EarState.Playing) stopPlayback()
+        stopListenNow()
+        val gen = ++sdrGen
+        state = EarState.Listening
+        status = "Looking for an open public receiver."
+        sourceLabel = "SDR · bridge, not WSJT-X"
+        Thread {
+            val pick = KiwiClient.firstOpen()
+            if (gen != sdrGen) return@Thread
+            if (pick == null) {
+                mainHandler.post {
+                    if (gen != sdrGen) return@post
+                    status = "No public receiver with an open API slot."
+                    state = EarState.Idle
+                }
+                return@Thread
+            }
+            mainHandler.post {
+                if (gen != sdrGen) return@post
+                sourceLabel = "SDR ${pick.host} · bridge, not WSJT-X"
+                status = "Connecting ${pick.host}"
+                sdrWrite = 0
+                sdrHave = 0
+                sdrHop = 0
+                collecting = false
+                kiwi = KiwiClient(
+                    onPcm = { rate, samples -> onSdrPcm(rate, samples) },
+                    onText = { line -> mainHandler.post { if (gen == sdrGen) status = line } },
+                ).also { it.start(pick, dialKhz(hz)) }
+            }
+        }.start()
+    }
+
+    private fun onSdrPcm(rate: Int, pcm: ShortArray) {
+        pushSdrWaterfall(shortsToFloat(resampleShorts(pcm, rate, SAMPLE_RATE)))
+        val into = System.currentTimeMillis() % 15_000
+        if (!collecting) {
+            if (into < 500) {
+                collecting = true
+                slotFill = 0
+            }
+            return
+        }
+        val twelve = resampleShorts(pcm, rate, 12_000)
+        val n = minOf(slot12.size - slotFill, twelve.size)
+        if (n > 0) {
+            twelve.copyInto(slot12, slotFill, 0, n)
+            slotFill += n
+        }
+        if (slotFill >= slot12.size) {
+            collecting = false
+            decodeSlot(slot12.copyOf())
+        }
+    }
+
+    private fun pushSdrWaterfall(samples: FloatArray) {
+        var max = 0f
+        for (sample in samples) {
+            val level = kotlin.math.abs(sample)
+            if (level > max) max = level
+            sdrRing[sdrWrite] = sample
+            sdrWrite = (sdrWrite + 1) % FFT_N
+            if (sdrHave < FFT_N) sdrHave++
+            sdrHop++
+            if (sdrHave == FFT_N && sdrHop >= WATERFALL_HOP) {
+                sdrHop = 0
+                val frame = FloatArray(FFT_N)
+                var k = sdrWrite
+                for (j in frame.indices) {
+                    frame[j] = sdrRing[k]
+                    k = (k + 1) % FFT_N
+                }
+                val row = waterfallRow(frame)
+                mainHandler.post {
+                    peak = max
+                    waterfall.push(row)
+                    waterfallTick++
+                }
+            }
+        }
+    }
+
+    private fun decodeSlot(pcm: ShortArray) {
+        if (decodeBusy) {
+            mainHandler.post { status = "Bridge busy. Slot skipped." }
+            return
+        }
+        decodeBusy = true
+        Thread {
+            val file = java.io.File(cacheDir, "sdr-slot.wav")
+            writePcmWav(file.absolutePath, pcm, 12_000)
+            val text = Ft8Bridge.decodeWav(file.absolutePath)
+            Log.i("QRG", "sdr bridge: $text")
+            decodeBusy = false
+            mainHandler.post {
+                status = "Bridge, not WSJT-X. $text"
+                if (text != "no decode") {
+                    decodes = text.lineSequence().take(6).joinToString("\n")
+                }
             }
         }.start()
     }
@@ -474,6 +603,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopAll() {
+        sdrGen++
+        kiwi?.stop()
+        kiwi = null
+        collecting = false
         stopListenNow()
         stopPlayback()
         state = EarState.Idle

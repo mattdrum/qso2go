@@ -72,4 +72,10 @@ class FreqMatchTest {
         assertEquals(0.5f, waterfallFraction(14_070_000, 14_068_500), 0.001f)
         assertEquals("PSK31", psk.label)
     }
+
+    @Test
+    fun sevenOhSevenFourIsFortyMeters() {
+        assertEquals("40m", bandNear(7_074_000))
+        assertEquals("20m", bandNear(14_074_000))
+    }
 }
