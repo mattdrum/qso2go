@@ -37,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import android.location.Location
 import android.location.LocationListener
@@ -63,7 +67,8 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Idle. Mic and speaker do not run together.")
     private var sourceLabel by mutableStateOf("mic source not opened")
     private var peak by mutableFloatStateOf(0f)
-    private val peaks = mutableStateListOf<Float>()
+    private val waterfall = WaterfallImage()
+    private var waterfallTick by mutableStateOf(0)
     private var grid by mutableStateOf("")
     private var gridNote by mutableStateOf("Type a grid, or use one GPS fix.")
 
@@ -110,23 +115,27 @@ class MainActivity : ComponentActivity() {
                 Text(state.name, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Text(sourceLabel, color = Color(0xFF9AA6AE))
                 Text(status, color = Color(0xFF9AA6AE))
-                Canvas(
+                Text("0–3000 Hz, 2.9 Hz bins, same as WSJT-X and JS8Call. New at the top.", color = Color(0xFF9AA6AE))
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
-                        .background(Color(0xFF1A1F24))
+                        .height(280.dp)
+                        .background(Color(0xFF000000))
                 ) {
-                    val bars = peaks.toList()
-                    if (bars.isEmpty()) return@Canvas
-                    val w = size.width / bars.size
-                    bars.forEachIndexed { i, v ->
-                        val h = (v.coerceIn(0f, 1f) * size.height)
-                        drawRect(
-                            color = Color(0xFFE0A100),
-                            topLeft = androidx.compose.ui.geometry.Offset(i * w, size.height - h),
-                            size = androidx.compose.ui.geometry.Size(w.coerceAtLeast(1f), h),
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        waterfallTick
+                        drawImage(
+                            image = waterfall.bitmap.asImageBitmap(),
+                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
                         )
                     }
+                    Text(
+                        "0          1000          2000          3000",
+                        color = Color(0xFF9AA6AE),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    )
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,40 +206,24 @@ class MainActivity : ComponentActivity() {
         val unprocessedOk = audioManager.getProperty(
             AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED
         ) == "true"
-        val source = if (unprocessedOk) {
-            MediaRecorder.AudioSource.UNPROCESSED
-        } else {
-            MediaRecorder.AudioSource.VOICE_RECOGNITION
-        }
-        sourceLabel = if (unprocessedOk) "mic source requested: unprocessed" else "mic source requested: voice recognition"
-        val min = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (min <= 0) {
-            status = "This phone rejected 48 kHz mono capture."
-            return
-        }
-        val recorder = AudioRecord(
-            source,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            min * 2,
-        )
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
+        val opened = openMic()
+        if (opened == null) {
             status = "Mic did not open."
             return
         }
+        val (recorder, label) = opened
+        sourceLabel = label
         record = recorder
         stopListen = false
         state = EarState.Listening
-        status = "Listening. Speaker is off."
+        status = "Listening. Speaker is off. 2.9 Hz bins."
         recorder.startRecording()
         listenThread = Thread {
-            val buf = ShortArray(min)
+            val ring = FloatArray(FFT_N)
+            var write = 0
+            var have = 0
+            var sinceHop = 0
+            val buf = ShortArray(4096)
             while (!stopListen) {
                 val n = recorder.read(buf, 0, buf.size)
                 if (n <= 0) continue
@@ -238,15 +231,61 @@ class MainActivity : ComponentActivity() {
                 for (i in 0 until n) {
                     val a = abs(buf[i].toInt())
                     if (a > max) max = a
-                }
-                val level = max / 32768f
-                mainHandler.post {
-                    peak = level
-                    peaks.add(level)
-                    while (peaks.size > 48) peaks.removeAt(0)
+                    ring[write] = buf[i] / 32768f
+                    write = (write + 1) % FFT_N
+                    if (have < FFT_N) have++
+                    sinceHop++
+                    if (have == FFT_N && sinceHop >= WATERFALL_HOP) {
+                        sinceHop = 0
+                        val frame = FloatArray(FFT_N)
+                        var k = write
+                        for (j in frame.indices) {
+                            frame[j] = ring[k]
+                            k = (k + 1) % FFT_N
+                        }
+                        val row = waterfallRow(frame)
+                        val level = max / 32768f
+                        mainHandler.post {
+                            peak = level
+                            waterfall.push(row)
+                            waterfallTick++
+                        }
+                    }
                 }
             }
         }.also { it.start() }
+    }
+
+    private fun openMic(): Pair<AudioRecord, String>? {
+        val min = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (min <= 0) return null
+        val audioManager = getSystemService(AudioManager::class.java)
+        val tryUnprocessed = audioManager.getProperty(
+            AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED
+        ) == "true"
+        val choices = buildList {
+            if (tryUnprocessed) add(MediaRecorder.AudioSource.UNPROCESSED to "unprocessed")
+            add(MediaRecorder.AudioSource.VOICE_RECOGNITION to "voice recognition")
+            add(MediaRecorder.AudioSource.MIC to "mic")
+        }
+        for ((src, name) in choices) {
+            val recorder = AudioRecord(
+                src,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                min * 4,
+            )
+            if (recorder.state == AudioRecord.STATE_INITIALIZED) {
+                return recorder to "mic source: $name · 2.9 Hz bins"
+            }
+            recorder.release()
+        }
+        return null
     }
 
     private fun playTone() {
@@ -327,3 +366,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun Double.format(): String = "%.4f".format(this)
+
+private fun waterfallColor(v: Float): Color {
+    val x = v.coerceIn(0f, 1f)
+    return when {
+        x < 0.33f -> Color(0f, 0f, x / 0.33f)
+        x < 0.66f -> Color(0f, (x - 0.33f) / 0.33f, 1f)
+        else -> Color((x - 0.66f) / 0.34f, 1f, 1f - (x - 0.66f) / 0.34f)
+    }
+}
