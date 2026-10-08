@@ -61,7 +61,7 @@ import kotlin.math.sin
 private const val CALLSIGN = "K4MBD"
 private const val SAMPLE_RATE = 48_000
 
-private enum class EarState { Idle, Listening, Playing }
+enum class EarState { Idle, Listening, Playing }
 
 class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -117,6 +117,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
+        val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (requestStartupFix(locationGranted)) requestOneFix()
+        else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         intent.getStringExtra("sdr_dial")?.let {
             dial = it
             parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
@@ -433,9 +436,17 @@ class MainActivity : ComponentActivity() {
     private fun chooseReceiver(row: KiwiListing) {
         if (!row.open) return
         selectedHost = row.host
-        if (state == EarState.Listening && kiwi != null) {
+        val plan = receiverSelectionPlan(state, kiwi != null)
+        if (plan.stopCurrent) {
+            sdrGen++
             kiwi?.stop()
             kiwi = null
+            stopListenNow()
+            stopPlayback()
+        }
+        if (plan.startSelected) {
+            state = EarState.Listening
+            status = "Connecting ${row.name}"
             connectSdr(row)
         }
     }
