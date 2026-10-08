@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
+    private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var selectedHeard by mutableStateOf<HeardDecode?>(null)
     private var adifCount by mutableStateOf(0)
@@ -160,8 +161,15 @@ class MainActivity : ComponentActivity() {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
-                Text("Band", color = Color(0xFF9AA6AE))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
+                    Text(state.name.uppercase(), color = if (state == EarState.Listening) Color(0xFFE0A100) else Color(0xFF9AA6AE), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                }
+                Text("Band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -307,14 +315,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
+                    Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Mic") }
                     Button(onClick = { startSdr() }, enabled = state == EarState.Idle) { Text("SDR") }
                     Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
-                    Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker") }
-                    Button(onClick = { showStrip = !showStrip }) {
-                        Text(if (showStrip) "Hide strip" else "Show strip")
+                    Button(onClick = { showTools = !showTools }) { Text(if (showTools) "Close tools" else "Tools") }
+                }
+                if (showTools) {
+                    Text("Diagnostic tools", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker test") }
+                        Button(onClick = { showStrip = !showStrip }) { Text(if (showStrip) "Hide strip" else "Show strip") }
+                        Button(onClick = { decodeFixture() }) { Text("FT8 fixture") }
                     }
-                    Button(onClick = { decodeFixture() }) { Text("Fixture") }
                 }
                 OutlinedTextField(
                     value = grid,
