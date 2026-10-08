@@ -11,6 +11,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Looper
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { Screen() }
+        if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
     }
 
     override fun onStop() {
@@ -189,6 +191,7 @@ class MainActivity : ComponentActivity() {
                     Button(onClick = { showStrip = !showStrip }) {
                         Text(if (showStrip) "Hide strip" else "Show strip")
                     }
+                    Button(onClick = { decodeFixture() }) { Text("Fixture") }
                 }
                 OutlinedTextField(
                     value = grid,
@@ -286,6 +289,22 @@ class MainActivity : ComponentActivity() {
             color = Color(0xFF9AA6AE),
             fontSize = 12.sp,
         )
+    }
+
+    private fun decodeFixture() {
+        Thread {
+            val file = java.io.File(cacheDir, "ft8-k1abc-w9xyz.wav")
+            if (!file.exists()) {
+                assets.open("ft8-k1abc-w9xyz.wav").use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+            }
+            val text = Ft8Bridge.decodeWav(file.absolutePath)
+            Log.i("QRG", "fixture bridge: $text")
+            runOnUiThread {
+                status = "Fixture bridge, not WSJT-X: $text"
+            }
+        }.start()
     }
 
     private fun askMic() {

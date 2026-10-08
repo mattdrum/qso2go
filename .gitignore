@@ -11,4 +11,8 @@ captures/
 *.iml
 third_party/**/bin/
 third_party/**/*.tar.gz
-third_party/**/*.AppImage
+third_party/ft8_lib/.build/
+third_party/ft8_lib/decode_ft8
+third_party/ft8_lib/libft8.a
+third_party/ft8_lib/gen_ft8
+third_party/ft8_lib/test_ft8

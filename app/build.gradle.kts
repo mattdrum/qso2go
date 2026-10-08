@@ -7,12 +7,23 @@ android {
     namespace = "com.drummonds.qrg"
     compileSdk = 34
 
+    ndkVersion = "26.3.11579264"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.drummonds.qrg"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.2.4"
+        versionCode = 10
+        versionName = "0.2.5"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {

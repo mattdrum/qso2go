@@ -16,7 +16,7 @@ Band chart: a separate page, not the strip under the waterfall. FCC privilege by
 
 ## Decode
 
-The shipped decoder is WSJT-X 3.0.2, not a reimplementation. `third_party/wsjtx-3.0.2/COPYING` is GPL-3, checked against tag `v3.0.2`. The phone does not decode yet. On this machine, the official `jt9` decoded `fixtures/ft8-k1abc-w9xyz.wav` to `K1ABC W9XYZ EN37`. A public KiwiSDR that had opened its API (DAB956, Cottbus, 40 m, 7.074 USB) produced 34 FT8 decodes in one slot through that same `jt9`. That is the live path until a radio is on the bench. USB audio stays in the design.
+The shipped decoder is still WSJT-X 3.0.2. The phone hook is the `ft8_lib` bridge, because NDK r26 has no Fortran compiler. On 2026-10-08 the S24 ran that hook on `fixtures/ft8-k1abc-w9xyz.wav` and logged `K1ABC W9XYZ EN37`. Live mic and SDR audio are not wired to it. Do not treat that line as WSJT-X parity.
 
 ## Build
 
