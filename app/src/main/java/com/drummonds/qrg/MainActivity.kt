@@ -212,14 +212,22 @@ class MainActivity : ComponentActivity() {
                 if (heard.isEmpty()) {
                     Text("No decodes yet.", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 } else {
+                    val headerColor = Color(0xFF9AA6AE)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("UTC", Modifier.weight(1.0f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        Text("CALL", Modifier.weight(1.15f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        Text("GRID", Modifier.weight(0.8f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        Text("RPT", Modifier.weight(0.65f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        Text("MESSAGE", Modifier.weight(2.4f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    }
                     heard.take(6).forEach { item ->
-                        val detail = listOfNotNull(item.callsign, item.grid, item.report).joinToString("  ")
-                        Text(
-                            "${item.utc}  ${detail.ifBlank { item.text }}\n${item.text}",
-                            color = Color(0xFFE8EEF2),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(item.utc, Modifier.weight(1.0f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                            Text(item.callsign ?: "", Modifier.weight(1.15f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                            Text(item.grid ?: "", Modifier.weight(0.8f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                            Text(item.report ?: "", Modifier.weight(0.65f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                            Text(item.text, Modifier.weight(2.4f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                        }
                     }
                 }
                 val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
