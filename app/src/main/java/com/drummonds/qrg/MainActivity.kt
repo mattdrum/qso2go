@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
+    private var dial by mutableStateOf("14.074")
+    private var dialBanner by mutableStateOf(matchFrequency("14.074").banner)
     private var grid by mutableStateOf("")
     private var gridNote by mutableStateOf("Type a grid, or use one GPS fix.")
 
@@ -112,6 +114,17 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
+                OutlinedTextField(
+                    value = dial,
+                    onValueChange = {
+                        dial = it
+                        dialBanner = matchFrequency(it).banner
+                    },
+                    label = { Text("Dial MHz") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(dialBanner, color = Color(0xFFE8EEF2))
                 Text(state.name, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Text(sourceLabel, color = Color(0xFF9AA6AE))
                 Text(status, color = Color(0xFF9AA6AE))
