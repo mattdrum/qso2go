@@ -9,3 +9,6 @@ captures/
 *.jks
 .idea/
 *.iml
+third_party/**/bin/
+third_party/**/*.tar.gz
+third_party/**/*.AppImage
