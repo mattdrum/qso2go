@@ -6,7 +6,9 @@ Digital HF companion for Android. Operator callsign defaults to K4MBD. This repo
 
 Mic and speaker, not at the same time. Listen opens the phone mic and draws a level trace. Speaker plays a one-second 1 kHz tone, and only when the mic is closed. Grid is typed, or filled from one GPS fix.
 
-USB audio is not in this build. No interface is available to test it.
+## Verified on device
+
+2026-10-08, S24 Ultra `SM_S928U1` at `192.168.50.67:41239` over the van VPN. Matthew confirmed mic, speaker, and one-shot GPS all work. Mic and speaker were not run at the same time.
 
 ## Build
 
