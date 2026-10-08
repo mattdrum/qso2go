@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        stopAll()
+        // Receive is user-started and held by QrgListeningService; closing the UI is not Stop.
         super.onStop()
     }
 
@@ -455,6 +455,7 @@ class MainActivity : ComponentActivity() {
         val hz = parseFrequency(dial) ?: return
         sourceLabel = "SDR ${listing.place} · bridge, not WSJT-X"
         status = "Connecting ${listing.name}"
+        QrgListeningService.start(this, "SDR", dial)
         sdrWrite = 0
         sdrHave = 0
         sdrHop = 0
@@ -598,6 +599,7 @@ class MainActivity : ComponentActivity() {
         state = EarState.Listening
         status = "Listening. Speaker is off. 2.9 Hz bins."
         recorder.startRecording()
+        QrgListeningService.start(this, "Mic", dial)
         listenThread = Thread {
             val ring = FloatArray(FFT_N)
             var write = 0
@@ -669,7 +671,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playTone() {
-        if (state == EarState.Listening) stopListenNow()
+        if (state == EarState.Listening) {
+            stopListenNow()
+            QrgListeningService.stop(this)
+        }
         stopPlayback()
         val count = SAMPLE_RATE
         val pcm = ShortArray(count) { i ->
@@ -707,6 +712,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopAll() {
+        QrgListeningService.stop(this)
         sdrGen++
         kiwi?.stop()
         kiwi = null
