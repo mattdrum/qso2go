@@ -9,7 +9,8 @@ import kotlin.math.sqrt
 
 /** 48 kHz / 16384 = 2.9297 Hz. Same bin width as the WSJT-X and JS8Call wide waterfall (12 kHz / 4096). */
 const val FFT_N = 16384
-/** Exactly 0–3000 Hz at that bin width. */
+/** 1024 bins × 48000 / 16384 = 3000 Hz. The waterfall and the strip share this width. */
+const val WATERFALL_HZ = 3_000L
 const val WATERFALL_BINS = 1024
 const val WATERFALL_HOP = 2048
 

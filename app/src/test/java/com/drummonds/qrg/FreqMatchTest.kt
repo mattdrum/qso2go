@@ -61,18 +61,15 @@ class FreqMatchTest {
     }
 
     @Test
-    fun overlappingModesStackOnTheStrip() {
-        val spans = modeSpans("20m")
-        val ft8 = spans.single { it.mode == "FT8" }
-        val js8 = spans.single { it.mode == "JS8" }
-        val ft4 = spans.single { it.mode == "FT4" }
-        val psk = spans.single { it.mode == "PSK31" }
+    fun stripMatchesTheWaterfallWindow() {
+        val onFt8 = waterfallSpans("20m", 14_074_000)
+        val ft8 = onFt8.single { it.mode == "FT8" }
         assertEquals(14_074_000L, ft8.startHz)
         assertEquals(14_077_000L, ft8.endHz)
-        assertTrue(!ft8.signal)
-        assertEquals(14_070_000L, (psk.startHz + psk.endHz) / 2)
-        assertTrue(psk.signal)
-        assertTrue(js8.row != ft4.row)
-        assertTrue(spans.any { it.mode == "WSPR" })
+        assertTrue(onFt8.none { it.mode == "PSK31" })
+        val onPsk = waterfallSpans("20m", 14_068_500)
+        val psk = onPsk.single { it.mode == "PSK31" }
+        assertEquals(0.5f, waterfallFraction(14_070_000, 14_068_500), 0.001f)
+        assertTrue(psk.label.contains("1500 Hz"))
     }
 }

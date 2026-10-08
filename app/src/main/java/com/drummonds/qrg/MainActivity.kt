@@ -163,38 +163,32 @@ class MainActivity : ComponentActivity() {
                 Text(sourceLabel, color = Color(0xFF9AA6AE))
                 Text(status, color = Color(0xFF9AA6AE))
                 Text("0–3000 Hz, 2.9 Hz bins, same as WSJT-X and JS8Call. New at the top.", color = Color(0xFF9AA6AE))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp)
-                        .background(Color(0xFF000000))
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        waterfallTick
-                        drawImage(
-                            image = waterfall.bitmap.asImageBitmap(),
-                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .background(Color(0xFF000000))
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            waterfallTick
+                            drawImage(
+                                image = waterfall.bitmap.asImageBitmap(),
+                                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                            )
+                        }
+                        FrequencyTicks()
                     }
-                    Text(
-                        "0          1000          2000          3000",
-                        color = Color(0xFF9AA6AE),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
-                    )
+                    if (showStrip) BandStrip(band, dial)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showStrip = !showStrip }) {
-                        Text(if (showStrip) "Hide strip" else "Show strip")
-                    }
-                }
-                if (showStrip) BandStrip(band)
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
                     Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
                     Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker") }
+                    Button(onClick = { showStrip = !showStrip }) {
+                        Text(if (showStrip) "Hide strip" else "Show strip")
+                    }
                 }
                 OutlinedTextField(
                     value = grid,
@@ -237,52 +231,58 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun BandStrip(bandName: String) {
-        val spans = modeSpans(bandName)
-        if (spans.isEmpty()) return
-        val start = spans.minOf { it.startHz } - 1_000
-        val end = spans.maxOf { it.endHz } + 1_000
-        val rows = spans.maxOf { it.row } + 1
+    private fun FrequencyTicks() {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                textSize = 11.sp.toPx()
+                color = android.graphics.Color.parseColor("#C5D0D6")
+            }
+            drawIntoCanvas { canvas ->
+                listOf(0L, 1_000L, 2_000L, 3_000L).forEach { hz ->
+                    val x = size.width * hz / WATERFALL_HZ.toFloat()
+                    val label = hz.toString()
+                    val drawn = if (hz == WATERFALL_HZ) x - paint.measureText(label) else x
+                    canvas.nativeCanvas.drawText(label, drawn, size.height - 6f, paint)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BandStrip(bandName: String, dialText: String) {
+        val dialHz = parseFrequency(dialText)
+        val spans = if (dialHz == null) emptyList() else waterfallSpans(bandName, dialHz)
+        val rows = (spans.maxOfOrNull { it.row } ?: -1) + 1
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((28 * rows + 22).dp)
+                .height((28 * rows.coerceAtLeast(1) + 4).dp)
                 .background(Color(0xFF12161A)),
         ) {
-            val span = (end - start).coerceAtLeast(1)
-            fun xOf(hz: Long) = ((hz - start).toFloat() / span) * size.width
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
                 textSize = 11.sp.toPx()
                 color = android.graphics.Color.WHITE
             }
-            spans.forEach { item ->
-                val left = xOf(item.startHz)
-                val right = xOf(item.endHz).coerceAtLeast(left + 4f)
-                val top = 4f + item.row * 28f
-                drawRect(
-                    color = if (item.signal) Color(0xFF1E4F86) else Color(0xFF8A6410),
-                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
-                    size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), 22f),
-                )
-                drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawText(item.label, left + 4f, top + 15f, paint)
+            if (dialHz != null) {
+                spans.forEach { item ->
+                    val left = size.width * waterfallFraction(item.startHz, dialHz)
+                    val right = size.width * waterfallFraction(item.endHz, dialHz)
+                    val top = 4f + item.row * 28f
+                    drawRect(
+                        color = if (item.signal) Color(0xFF1E4F86) else Color(0xFF8A6410),
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(3f), 22f),
+                    )
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawText(item.label, left + 4f, top + 15f, paint)
+                    }
                 }
-            }
-            drawIntoCanvas { canvas ->
-                paint.color = android.graphics.Color.parseColor("#9AA6AE")
-                canvas.nativeCanvas.drawText(mhzText(start), 4f, size.height - 4f, paint)
-                val endLabel = mhzText(end)
-                canvas.nativeCanvas.drawText(
-                    endLabel,
-                    size.width - paint.measureText(endLabel) - 4f,
-                    size.height - 4f,
-                    paint,
-                )
             }
         }
         Text(
-            "Reference only. Gold bars are dial windows. Blue bars are signals, not dials.",
+            "Same 0–3000 Hz window as the waterfall. Gold is a dial window. Blue is a signal.",
             color = Color(0xFF9AA6AE),
             fontSize = 12.sp,
         )

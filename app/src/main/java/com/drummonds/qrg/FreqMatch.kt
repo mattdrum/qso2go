@@ -122,35 +122,64 @@ data class ModeSpan(
     val label: String,
 )
 
-fun modeSpans(band: String): List<ModeSpan> {
-    val raw = tunesOn(band).map { tune ->
+fun waterfallSpans(band: String, dialHz: Long): List<ModeSpan> {
+    val windowStart = dialHz
+    val windowEnd = dialHz + WATERFALL_HZ
+    val raw = tunesOn(band).mapNotNull { tune ->
+        val start: Long
+        val end: Long
+        val signal: Boolean
+        val markHz: Long
         if (tune.signalHz != null) {
-            val center = tune.signalHz
-            Triple(tune.mode, center - 200, center + 200) to true
+            markHz = tune.signalHz
+            start = markHz - 200
+            end = markHz + 200
+            signal = true
         } else if (tune.mode == "WSPR") {
-            Triple(tune.mode, tune.dialHz + 1_400, tune.dialHz + 1_600) to false
+            start = tune.dialHz + 1_400
+            end = tune.dialHz + 1_600
+            markHz = start
+            signal = false
         } else {
-            Triple(tune.mode, tune.dialHz, tune.dialHz + 3_000) to false
+            start = tune.dialHz
+            end = tune.dialHz + WATERFALL_HZ
+            markHz = start
+            signal = false
         }
-    }.sortedBy { it.first.second }
+        val clipStart = maxOf(start, windowStart)
+        val clipEnd = minOf(end, windowEnd)
+        if (clipEnd <= clipStart) return@mapNotNull null
+        val audio = (markHz - dialHz).coerceIn(0, WATERFALL_HZ)
+        val name = if (signal) "${tune.mode} sig" else tune.mode
+        Quad(tune.mode, clipStart, clipEnd, signal, "$name $audio Hz")
+    }.sortedBy { it.start }
     val rows = mutableListOf<MutableList<Pair<Long, Long>>>()
-    return raw.map { (span, signal) ->
-        val (mode, start, end) = span
+    return raw.map { item ->
         val row = rows.indexOfFirst { occupied ->
-            occupied.none { it.second + 8_000 > start && end + 8_000 > it.first }
+            occupied.none { it.second > item.start && item.end > it.first }
         }.let { found ->
             if (found == -1) {
-                rows.add(mutableListOf(start to end))
+                rows.add(mutableListOf(item.start to item.end))
                 rows.lastIndex
             } else {
-                rows[found].add(start to end)
+                rows[found].add(item.start to item.end)
                 found
             }
         }
-        val name = if (signal) "$mode sig" else mode
-        ModeSpan(mode, start, end, signal, row, "$name ${mhzText(if (signal) (start + end) / 2 else start)}")
+        ModeSpan(item.mode, item.start, item.end, item.signal, row, item.label)
     }
 }
+
+private data class Quad(
+    val mode: String,
+    val start: Long,
+    val end: Long,
+    val signal: Boolean,
+    val label: String,
+)
+
+fun waterfallFraction(hz: Long, dialHz: Long): Float =
+    ((hz - dialHz).toFloat() / WATERFALL_HZ).coerceIn(0f, 1f)
 
 fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "WSPR", "PSK31", "RTTY")
 
