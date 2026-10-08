@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
@@ -63,6 +64,8 @@ private const val SAMPLE_RATE = 48_000
 private const val HEARD_PREFS = "heard_history"
 private const val HEARD_KEY = "entries"
 private const val HEARD_HISTORY_LIMIT = 500
+private const val ADIF_PREFS = "adif_log"
+private const val ADIF_KEY = "records"
 
 enum class EarState { Idle, Listening, Playing }
 
@@ -81,6 +84,8 @@ class MainActivity : ComponentActivity() {
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
+    private var selectedHeard by mutableStateOf<HeardDecode?>(null)
+    private var adifCount by mutableStateOf(0)
     private var userLat: Double? = null
     private var userLon: Double? = null
     private var listings by mutableStateOf(emptyList<KiwiListing>())
@@ -119,6 +124,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         heard = loadHeardHistory()
+        adifCount = loadAdifCount()
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
         val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -228,7 +234,12 @@ class MainActivity : ComponentActivity() {
                         Text("MESSAGE", Modifier.weight(2.4f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                     }
                     heard.take(6).forEach { item ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (selectedHeard == item) Color(0xFF25303A) else Color.Transparent)
+                                .clickable { selectedHeard = item },
+                        ) {
                             Text(item.utc, Modifier.weight(1.0f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                             Text(item.callsign ?: "", Modifier.weight(1.15f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                             Text(item.grid ?: "", Modifier.weight(0.8f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
@@ -236,6 +247,22 @@ class MainActivity : ComponentActivity() {
                             Text(item.text, Modifier.weight(2.4f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                         }
                     }
+                    val selected = selectedHeard
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            selected?.let { "Selected ${it.callsign ?: "decode"} · confirm a completed QSO before logging." }
+                                ?: "Tap a decode, then confirm a completed QSO to log it.",
+                            modifier = Modifier.weight(1f),
+                            color = Color(0xFF9AA6AE),
+                            fontSize = 11.sp,
+                        )
+                        Button(onClick = { logSelectedDecode() }, enabled = selected?.callsign != null) { Text("Log QSO") }
+                    }
+                    Text("ADIF log · $adifCount manual QSO${if (adifCount == 1) "" else "s"}", color = Color(0xFF9AA6AE), fontSize = 11.sp)
                 }
                 val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
                 Row(
@@ -758,6 +785,23 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
+    private fun loadAdifCount(): Int = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE)
+        .getString(ADIF_KEY, "").orEmpty().split("<EOR>").count { it.isNotBlank() }
+
+    private fun logSelectedDecode() {
+        val selected = selectedHeard ?: return
+        val qso = qsoFromHeard(selected, band, dial, utcDateNow())
+        if (qso == null) {
+            status = "That decode has no callsign to log."
+            return
+        }
+        val prefs = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE)
+        val current = prefs.getString(ADIF_KEY, "").orEmpty()
+        prefs.edit().putString(ADIF_KEY, current + qso.toAdif()).apply()
+        adifCount++
+        status = "Logged ${qso.callsign} to local ADIF."
+    }
+
     private fun stopAll() {
         QrgListeningService.stop(this)
         sdrGen++
@@ -804,6 +848,10 @@ class MainActivity : ComponentActivity() {
 
 private fun Double.format(): String = "%.4f".format(this)
 private fun utcNow(): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+    .withZone(java.time.ZoneOffset.UTC)
+    .format(java.time.Instant.now())
+
+private fun utcDateNow(): String = java.time.format.DateTimeFormatter.BASIC_ISO_DATE
     .withZone(java.time.ZoneOffset.UTC)
     .format(java.time.Instant.now())
 
