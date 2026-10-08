@@ -96,48 +96,80 @@ fun parseFrequency(text: String): Long? {
     return if (n < 100_000) n * 1_000 else n
 }
 
+private const val AUDIO_HZ = 1_500L
+
+data class DecodeTune(
+    val mode: String,
+    val band: String,
+    val dialHz: Long,
+    val signalHz: Long?,
+    val label: String,
+    val banner: String,
+)
+
+fun tuneFor(mode: String, band: String): DecodeTune? =
+    spots.firstOrNull { it.mode == mode && it.band == band }?.let { tuneFrom(it) }
+
+fun tunesOn(band: String): List<DecodeTune> =
+    spots.filter { it.band == band }.map { tuneFrom(it) }
+
+fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "WSPR", "PSK31", "RTTY")
+
+fun bands(): List<String> = listOf("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+
+fun mhzText(hz: Long): String {
+    val whole = hz / 1_000_000
+    val six = "%06d".format(hz % 1_000_000)
+    val trimmed = six.trimEnd('0')
+    val digits = if (trimmed.length < 3) six.take(3) else trimmed
+    return "$whole.$digits"
+}
+
+private fun tuneFrom(spot: CallingSpot): DecodeTune {
+    return if (spot.dial) {
+        DecodeTune(
+            mode = spot.mode,
+            band = spot.band,
+            dialHz = spot.hz,
+            signalHz = null,
+            label = "${spot.mode}  dial ${mhzText(spot.hz)}",
+            banner = "Dial ${mhzText(spot.hz)}. Decode ${spot.band} ${spot.mode} in the waterfall. Transmissions are above the dial, not at ${mhzText(spot.hz)}.",
+        )
+    } else {
+        val dial = spot.hz - AUDIO_HZ
+        DecodeTune(
+            mode = spot.mode,
+            band = spot.band,
+            dialHz = dial,
+            signalHz = spot.hz,
+            label = "${spot.mode}  signal ${mhzText(spot.hz)} · dial ${mhzText(dial)}",
+            banner = "Dial ${mhzText(dial)}. Signal ${mhzText(spot.hz)}. Decode ${spot.band} ${spot.mode} at 1500 Hz on the waterfall.",
+        )
+    }
+}
+
 fun matchFrequency(text: String): FreqMatch {
     val hz = parseFrequency(text) ?: return FreqMatch("No frequency.", emptyList())
-    val onDial = spots.filter { it.dial && kotlin.math.abs(hz - it.hz) <= 1_000 }
-    if (onDial.isNotEmpty()) {
-        val first = onDial.first()
-        val names = onDial.joinToString(" and ") { it.mode }
-        val banner = if (onDial.size == 1) {
-            "${first.band} $names · USB dial ${fmtMhz(first.hz)} · signals are in the passband, not on the dial."
-        } else {
-            "${first.band} $names share ${fmtMhz(first.hz)}. Dial match, not a waterfall guess."
-        }
-        return FreqMatch(banner, nearby(hz, onDial.toSet()))
+    val asDial = spots.map { tuneFrom(it) }.filter { kotlin.math.abs(it.dialHz - hz) <= 250 }
+    if (asDial.isNotEmpty()) {
+        return FreqMatch(asDial.joinToString(" ") { it.banner }, emptyList())
     }
-    val inside = spots.filter { it.dial && hz - it.hz in 200..2_700 }
-    if (inside.isNotEmpty()) {
-        val dial = inside.minBy { kotlin.math.abs(hz - it.hz) }
+    val asSignal = spots.filter { !it.dial && kotlin.math.abs(it.hz - hz) <= 250 }
+    if (asSignal.isNotEmpty()) {
+        val hit = asSignal.first()
         return FreqMatch(
-            "Inside the ${dial.band} ${dial.mode} window. Set the dial to ${fmtMhz(dial.hz)} USB, not to this frequency.",
-            nearby(hz, setOf(dial)),
+            "Signal ${mhzText(hit.hz)} is ${hit.band} ${hit.mode}. That is not the dial. Dial ${mhzText(hit.hz - AUDIO_HZ)}.",
+            emptyList(),
         )
     }
-    val signal = spots.filter { !it.dial && kotlin.math.abs(hz - it.hz) <= 2_000 }
-    if (signal.isNotEmpty()) {
-        val hit = signal.first()
+    val above = spots.filter { it.dial && hz - it.hz in 251..2_700 }
+    if (above.isNotEmpty()) {
+        val dial = above.minBy { hz - it.hz }
+        val khz = (hz - dial.hz) / 1_000.0
         return FreqMatch(
-            "${hit.band} ${hit.mode} activity center ${fmtMhz(hit.hz)}. That is the signal, not the dial. Set the dial about 1.5 kHz lower and tap the trace.",
-            nearby(hz, setOf(hit)),
+            "Dial ${mhzText(hz)} is ${"%.1f".format(khz)} kHz above the ${dial.band} ${dial.mode} dial (${mhzText(dial.hz)}).",
+            emptyList(),
         )
     }
-    return FreqMatch("No standard window within 3 kHz.", nearby(hz, emptySet()))
+    return FreqMatch("Dial ${mhzText(hz)}. No standard window on this dial.", emptyList())
 }
-
-private fun nearby(hz: Long, exclude: Set<CallingSpot>): List<String> {
-    val band = spots.minByOrNull { kotlin.math.abs(it.hz - hz) }?.band ?: return emptyList()
-    return spots.filter { it.band == band && it !in exclude }
-        .sortedBy { kotlin.math.abs(it.hz - hz) }
-        .take(5)
-        .map { spot ->
-            val delta = (spot.hz - hz) / 1_000.0
-            val dir = if (delta >= 0) "+" else ""
-            "${spot.mode} ${dir}${"%.0f".format(delta)} kHz"
-        }
-}
-
-private fun fmtMhz(hz: Long): String = "%.3f".format(hz / 1_000_000.0)

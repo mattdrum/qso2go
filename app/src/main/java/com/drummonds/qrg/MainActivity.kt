@@ -23,7 +23,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -69,8 +73,10 @@ class MainActivity : ComponentActivity() {
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
+    private var mode by mutableStateOf("FT8")
+    private var band by mutableStateOf("20m")
     private var dial by mutableStateOf("14.074")
-    private var dialBanner by mutableStateOf(matchFrequency("14.074").banner)
+    private var dialBanner by mutableStateOf(tuneFor("FT8", "20m")!!.banner)
     private var grid by mutableStateOf("")
     private var gridNote by mutableStateOf("Type a grid, or use one GPS fix.")
 
@@ -110,10 +116,35 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFF0E1114))
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
+                Text("Band", color = Color(0xFF9AA6AE))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    bands().forEach { name ->
+                        Button(
+                            onClick = { pickBand(name) },
+                            colors = chipColors(name == band),
+                        ) { Text(name) }
+                    }
+                }
+                Text("Decode on $band", color = Color(0xFF9AA6AE))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tunesOn(band).forEach { tune ->
+                        Button(
+                            onClick = { showTune(tune) },
+                            colors = chipColors(tune.mode == mode),
+                        ) { Text(tune.label, fontSize = 12.sp) }
+                    }
+                }
                 OutlinedTextField(
                     value = dial,
                     onValueChange = {
@@ -167,6 +198,33 @@ class MainActivity : ComponentActivity() {
                 Text(gridNote, color = Color(0xFF9AA6AE))
             }
         }
+    }
+
+    private fun pickBand(name: String) {
+        band = name
+        val same = tuneFor(mode, name)
+        if (same != null) showTune(same)
+        else dialBanner = "No $name $mode calling frequency. Pick a decode below."
+    }
+
+    private fun showTune(tune: DecodeTune) {
+        mode = tune.mode
+        band = tune.band
+        dial = mhzText(tune.dialHz)
+        dialBanner = tune.banner
+    }
+
+    @Composable
+    private fun chipColors(selected: Boolean) = if (selected) {
+        ButtonDefaults.buttonColors(
+            containerColor = Color(0xFFE0A100),
+            contentColor = Color(0xFF0E1114),
+        )
+    } else {
+        ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF1A1F24),
+            contentColor = Color(0xFFE8EEF2),
+        )
     }
 
     private fun askMic() {
