@@ -113,6 +113,45 @@ fun tuneFor(mode: String, band: String): DecodeTune? =
 fun tunesOn(band: String): List<DecodeTune> =
     spots.filter { it.band == band }.map { tuneFrom(it) }
 
+data class ModeSpan(
+    val mode: String,
+    val startHz: Long,
+    val endHz: Long,
+    val signal: Boolean,
+    val row: Int,
+    val label: String,
+)
+
+fun modeSpans(band: String): List<ModeSpan> {
+    val raw = tunesOn(band).map { tune ->
+        if (tune.signalHz != null) {
+            val center = tune.signalHz
+            Triple(tune.mode, center - 200, center + 200) to true
+        } else if (tune.mode == "WSPR") {
+            Triple(tune.mode, tune.dialHz + 1_400, tune.dialHz + 1_600) to false
+        } else {
+            Triple(tune.mode, tune.dialHz, tune.dialHz + 3_000) to false
+        }
+    }.sortedBy { it.first.second }
+    val rows = mutableListOf<MutableList<Pair<Long, Long>>>()
+    return raw.map { (span, signal) ->
+        val (mode, start, end) = span
+        val row = rows.indexOfFirst { occupied ->
+            occupied.none { it.second + 8_000 > start && end + 8_000 > it.first }
+        }.let { found ->
+            if (found == -1) {
+                rows.add(mutableListOf(start to end))
+                rows.lastIndex
+            } else {
+                rows[found].add(start to end)
+                found
+            }
+        }
+        val name = if (signal) "$mode sig" else mode
+        ModeSpan(mode, start, end, signal, row, "$name ${mhzText(if (signal) (start + end) / 2 else start)}")
+    }
+}
+
 fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "WSPR", "PSK31", "RTTY")
 
 fun bands(): List<String> = listOf("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")

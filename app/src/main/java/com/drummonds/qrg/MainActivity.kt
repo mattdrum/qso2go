@@ -15,6 +15,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
+    private var showStrip by mutableStateOf(true)
     private var mode by mutableStateOf("FT8")
     private var band by mutableStateOf("20m")
     private var dial by mutableStateOf("14.074")
@@ -181,6 +184,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showStrip = !showStrip }) {
+                        Text(if (showStrip) "Hide strip" else "Show strip")
+                    }
+                }
+                if (showStrip) BandStrip(band)
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
@@ -224,6 +233,58 @@ class MainActivity : ComponentActivity() {
         ButtonDefaults.buttonColors(
             containerColor = Color(0xFF1A1F24),
             contentColor = Color(0xFFE8EEF2),
+        )
+    }
+
+    @Composable
+    private fun BandStrip(bandName: String) {
+        val spans = modeSpans(bandName)
+        if (spans.isEmpty()) return
+        val start = spans.minOf { it.startHz } - 1_000
+        val end = spans.maxOf { it.endHz } + 1_000
+        val rows = spans.maxOf { it.row } + 1
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((28 * rows + 22).dp)
+                .background(Color(0xFF12161A)),
+        ) {
+            val span = (end - start).coerceAtLeast(1)
+            fun xOf(hz: Long) = ((hz - start).toFloat() / span) * size.width
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                textSize = 11.sp.toPx()
+                color = android.graphics.Color.WHITE
+            }
+            spans.forEach { item ->
+                val left = xOf(item.startHz)
+                val right = xOf(item.endHz).coerceAtLeast(left + 4f)
+                val top = 4f + item.row * 28f
+                drawRect(
+                    color = if (item.signal) Color(0xFF1E4F86) else Color(0xFF8A6410),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), 22f),
+                )
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawText(item.label, left + 4f, top + 15f, paint)
+                }
+            }
+            drawIntoCanvas { canvas ->
+                paint.color = android.graphics.Color.parseColor("#9AA6AE")
+                canvas.nativeCanvas.drawText(mhzText(start), 4f, size.height - 4f, paint)
+                val endLabel = mhzText(end)
+                canvas.nativeCanvas.drawText(
+                    endLabel,
+                    size.width - paint.measureText(endLabel) - 4f,
+                    size.height - 4f,
+                    paint,
+                )
+            }
+        }
+        Text(
+            "Reference only. Gold bars are dial windows. Blue bars are signals, not dials.",
+            color = Color(0xFF9AA6AE),
+            fontSize = 12.sp,
         )
     }
 

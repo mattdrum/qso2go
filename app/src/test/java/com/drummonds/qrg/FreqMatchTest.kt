@@ -59,4 +59,20 @@ class FreqMatchTest {
         assertTrue(matchFrequency("nope").banner.contains("No frequency"))
         assertTrue(matchFrequency("1.000").banner.contains("No standard window"))
     }
+
+    @Test
+    fun overlappingModesStackOnTheStrip() {
+        val spans = modeSpans("20m")
+        val ft8 = spans.single { it.mode == "FT8" }
+        val js8 = spans.single { it.mode == "JS8" }
+        val ft4 = spans.single { it.mode == "FT4" }
+        val psk = spans.single { it.mode == "PSK31" }
+        assertEquals(14_074_000L, ft8.startHz)
+        assertEquals(14_077_000L, ft8.endHz)
+        assertTrue(!ft8.signal)
+        assertEquals(14_070_000L, (psk.startHz + psk.endHz) / 2)
+        assertTrue(psk.signal)
+        assertTrue(js8.row != ft4.row)
+        assertTrue(spans.any { it.mode == "WSPR" })
+    }
 }
