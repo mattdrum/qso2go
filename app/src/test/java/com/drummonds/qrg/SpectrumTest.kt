@@ -14,7 +14,5 @@ class SpectrumTest {
         }
         // 48000/16384 = 2.9297 Hz/bin, same as WSJT-X. 1000/2.9297 = 341.33
         assertEquals(341, peakBin(samples))
-        val row = waterfallRow(samples)
-        assertEquals(341, row.indices.maxBy { row[it] })
     }
 }

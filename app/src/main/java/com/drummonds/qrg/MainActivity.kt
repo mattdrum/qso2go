@@ -202,10 +202,6 @@ class MainActivity : ComponentActivity() {
 
     private fun startListen() {
         stopPlayback()
-        val audioManager = getSystemService(AudioManager::class.java)
-        val unprocessedOk = audioManager.getProperty(
-            AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED
-        ) == "true"
         val opened = openMic()
         if (opened == null) {
             status = "Mic did not open."
