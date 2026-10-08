@@ -19,8 +19,8 @@ android {
         applicationId = "com.drummonds.qrg"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "0.4.0"
+        versionCode = 22
+        versionName = "0.4.1"
         ndk {
             abiFilters += "arm64-v8a"
         }

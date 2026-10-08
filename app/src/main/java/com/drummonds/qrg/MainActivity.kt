@@ -60,6 +60,9 @@ import kotlin.math.sin
 
 private const val CALLSIGN = "K4MBD"
 private const val SAMPLE_RATE = 48_000
+private const val HEARD_PREFS = "heard_history"
+private const val HEARD_KEY = "entries"
+private const val HEARD_HISTORY_LIMIT = 500
 
 enum class EarState { Idle, Listening, Playing }
 
@@ -115,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        heard = loadHeardHistory()
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
         val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -211,7 +215,7 @@ class MainActivity : ComponentActivity() {
                     if (showStrip) BandStrip(band, dial)
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
-                Text("Heard · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                Text("Heard · ${heard.size} saved · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
                 if (heard.isEmpty()) {
                     Text("No decodes yet.", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 } else {
@@ -563,7 +567,10 @@ class MainActivity : ComponentActivity() {
             mainHandler.post {
                 status = "Bridge, not WSJT-X. $text"
                 val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, utcNow()) }.toList()
-                if (incoming.isNotEmpty()) heard = mergeHeardDecodes(heard, incoming)
+                if (incoming.isNotEmpty()) {
+                    heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
+                    saveHeardHistory(heard)
+                }
             }
         }.start()
     }
@@ -740,6 +747,15 @@ class MainActivity : ComponentActivity() {
             override fun onPeriodicNotification(track: AudioTrack?) = Unit
         })
         player.play()
+    }
+
+    private fun loadHeardHistory(): List<HeardDecode> =
+        decodeHeardHistory(getSharedPreferences(HEARD_PREFS, MODE_PRIVATE).getString(HEARD_KEY, "").orEmpty())
+
+    private fun saveHeardHistory(entries: List<HeardDecode>) {
+        getSharedPreferences(HEARD_PREFS, MODE_PRIVATE).edit()
+            .putString(HEARD_KEY, encodeHeardHistory(entries, HEARD_HISTORY_LIMIT))
+            .apply()
     }
 
     private fun stopAll() {
