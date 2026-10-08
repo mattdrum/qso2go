@@ -11,6 +11,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class KiwiLookup(
+    val listings: List<KiwiListing>,
+    val directoryPages: Int,
+    val seeds: Int,
+    val statusReplies: Int,
+)
+
 /**
  * One public KiwiSDR connection. Identifies as QRG. Does not spoof a browser.
  * The receiver's own AGC stays on. We do not add a second AGC before the decoder.
@@ -118,7 +125,7 @@ class KiwiClient(
             KiwiSeed("dl0dtm.ddns.net", 8073, "Bonn, Germany"),
         )
 
-        fun loadLive(): List<KiwiListing> {
+        fun loadLive(): KiwiLookup {
             val client = OkHttpClient.Builder()
                 .connectTimeout(3, TimeUnit.SECONDS)
                 .readTimeout(3, TimeUnit.SECONDS)
@@ -127,31 +134,36 @@ class KiwiClient(
             client.dispatcher.maxRequestsPerHost = 2
             val pool = Executors.newFixedThreadPool(20)
             try {
-                val seeds = fetchSeeds(client).ifEmpty { fallbackSeeds }
+                val fetched = fetchSeeds(client)
+                val seeds = fetched.seeds.ifEmpty { fallbackSeeds }
                     .sortedByDescending { looksLikeUsa(it.label) }
                 val jobs = seeds.map { seed ->
-                    pool.submit<KiwiListing?> {
-                        val fields = status(client, seed) ?: return@submit null
-                        listingFromStatus(seed, fields)
+                    pool.submit<Pair<KiwiListing?, Boolean>> {
+                        val fields = status(client, seed)
+                        if (fields == null) null to false else listingFromStatus(seed, fields) to true
                     }
                 }
                 val deadline = System.currentTimeMillis() + 35_000
                 val live = mutableListOf<KiwiListing>()
+                var statusReplies = 0
                 for (job in jobs) {
                     val left = deadline - System.currentTimeMillis()
                     if (left <= 0) {
                         job.cancel(true)
                         continue
                     }
-                    val row = try {
+                    val result = try {
                         job.get(left, TimeUnit.MILLISECONDS)
                     } catch (_: Exception) {
                         job.cancel(true)
                         null
                     }
-                    if (row != null) live += row
+                    if (result != null) {
+                        if (result.second) statusReplies++
+                        result.first?.let { live += it }
+                    }
                 }
-                return live
+                return KiwiLookup(live, fetched.pages, seeds.size, statusReplies)
             } finally {
                 pool.shutdownNow()
                 client.dispatcher.executorService.shutdown()
@@ -159,8 +171,11 @@ class KiwiClient(
             }
         }
 
-        private fun fetchSeeds(client: OkHttpClient): List<KiwiSeed> {
+        private data class FetchedSeeds(val seeds: List<KiwiSeed>, val pages: Int)
+
+        private fun fetchSeeds(client: OkHttpClient): FetchedSeeds {
             val found = mutableListOf<KiwiSeed>()
+            var pages = 0
             for (page in 1..40) {
                 val html = try {
                     val request = Request.Builder()
@@ -175,11 +190,12 @@ class KiwiClient(
                     ""
                 }
                 if (html.isEmpty()) break
+                pages++
                 val pageSeeds = parseReceiverbook(html)
                 if (pageSeeds.isEmpty()) break
                 found += pageSeeds
             }
-            return found.distinctBy { it.host }
+            return FetchedSeeds(found.distinctBy { it.host }, pages)
         }
 
         fun status(client: OkHttpClient, seed: KiwiSeed): Map<String, String>? {

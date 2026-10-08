@@ -372,14 +372,20 @@ class MainActivity : ComponentActivity() {
     private fun refreshReceivers() {
         receiverNote = "Reading the KiwiSDR directory, then checking who answers. USA first."
         Thread {
-            val live = KiwiClient.loadLive()
+            val lookup = KiwiClient.loadLive()
+            val live = lookup.listings
             val nearest = nearestOpen(live, userLat, userLon)
             mainHandler.post {
                 listings = live
                 if (selectedHost.isEmpty()) selectedHost = nearest?.host ?: ""
                 val usa = live.count { it.country == "USA" }
                 receiverNote = when {
-                    live.isEmpty() -> "None answered."
+                    live.isEmpty() && lookup.directoryPages == 0 ->
+                        "Kiwi directory did not answer. Checked ${lookup.seeds} fallback receivers; ${lookup.statusReplies} replied."
+                    live.isEmpty() && lookup.statusReplies == 0 ->
+                        "Directory loaded ${lookup.seeds} receivers, but no receiver status page answered. Network may block port 8073."
+                    live.isEmpty() ->
+                        "${lookup.statusReplies} receiver status pages answered, but none permit the public API."
                     userLat == null -> "$usa USA answered, ${live.size} total. No fix, so the default is not nearest."
                     nearest == null -> "$usa USA answered, ${live.size} total. None have an open slot."
                     else -> "$usa USA answered, ${live.size} total. Default is the nearest open receiver."
@@ -411,7 +417,8 @@ class MainActivity : ComponentActivity() {
         status = "Checking which receivers answer."
         sourceLabel = "SDR · bridge, not WSJT-X"
         Thread {
-            val live = if (listings.isEmpty()) KiwiClient.loadLive() else listings
+            val lookup = if (listings.isEmpty()) KiwiClient.loadLive() else KiwiLookup(listings, 0, listings.size, listings.size)
+            val live = lookup.listings
             val chosen = live.firstOrNull { it.host == selectedHost && it.open }
                 ?: nearestOpen(live, userLat, userLon)
             if (gen != sdrGen) return@Thread

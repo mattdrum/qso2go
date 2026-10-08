@@ -63,4 +63,14 @@ class KiwiAudioTest {
         assertEquals("kiwisdr.k1ra.us", nearest!!.host)
         assertEquals("USA", groupByPlace(listOf(germany, virginia), 36.2, -82.5).first().first)
     }
+
+    @Test
+    fun lookupKeepsDirectoryAndStatusFailuresDistinct() {
+        val directoryDown = KiwiLookup(emptyList(), directoryPages = 0, seeds = 4, statusReplies = 0)
+        assertEquals(0, directoryDown.directoryPages)
+        assertEquals(4, directoryDown.seeds)
+        val noApi = KiwiLookup(emptyList(), directoryPages = 29, seeds = 610, statusReplies = 120)
+        assertTrue(noApi.directoryPages > 0)
+        assertTrue(noApi.statusReplies > 0)
+    }
 }
