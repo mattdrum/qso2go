@@ -34,4 +34,30 @@ class KiwiAudioTest {
         assertEquals(14074.0, dialKhz(14_074_000), 0.001)
         assertEquals(7074.0, dialKhz(7_074_000), 0.001)
     }
+
+    @Test
+    fun deadReceiverIsNotListedAndNearestOpenWins() {
+        val html = """
+            <h5>0-30 MHz SDR, K1RA, Virginia, USA</h5>
+            <a href="http://kiwisdr.k1ra.us:8073/">x</a>
+            <h5>Cottbus, Germany</h5>
+            <a href="http://dab956kiwi.proxy.kiwisdr.com:8073/">x</a>
+        """.trimIndent()
+        val seeds = parseReceiverbook(html)
+        assertEquals("kiwisdr.k1ra.us", seeds[0].host)
+        val virginia = listingFromStatus(
+            seeds[0],
+            mapOf("ext_api" to "4", "users" to "1", "users_max" to "8", "name" to "K1RA, Virginia, USA", "gps" to "(38.74, -77.80)"),
+        )!!
+        val germany = listingFromStatus(
+            seeds[1],
+            mapOf("ext_api" to "3", "users" to "0", "users_max" to "3", "name" to "DAB956, Cottbus, Germany", "gps" to "(51.76, 14.33)"),
+        )!!
+        assertEquals("USA", virginia.place)
+        assertEquals("Germany", germany.place)
+        assertNull(listingFromStatus(seeds[0], mapOf("users" to "0", "users_max" to "4")))
+        val nearest = nearestOpen(listOf(germany, virginia), 36.2, -82.5)
+        assertEquals("kiwisdr.k1ra.us", nearest!!.host)
+        assertEquals("USA", groupByPlace(listOf(germany, virginia), 36.2, -82.5).first().first)
+    }
 }

@@ -78,6 +78,12 @@ class MainActivity : ComponentActivity() {
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
     private var decodes by mutableStateOf("No decodes yet.")
+    private var userLat: Double? = null
+    private var userLon: Double? = null
+    private var listings by mutableStateOf(emptyList<KiwiListing>())
+    private var showReceivers by mutableStateOf(false)
+    private var receiverNote by mutableStateOf("Receivers appear after they answer.")
+    private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
     private var sdrGen = 0
     private val sdrRing = FloatArray(FFT_N)
@@ -172,6 +178,7 @@ class MainActivity : ComponentActivity() {
                         dial = it
                         dialBanner = matchFrequency(it).banner
                         parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
+                        retuneIfListening()
                     },
                     label = { Text("Dial MHz") },
                     modifier = Modifier.fillMaxWidth(),
@@ -202,9 +209,32 @@ class MainActivity : ComponentActivity() {
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 Text(decodes, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                if (showReceivers) {
+                    Text(receiverNote, color = Color(0xFF9AA6AE))
+                    groupByPlace(listings, userLat, userLon).forEach { (place, rows) ->
+                        Text(place, color = Color(0xFFE0A100))
+                        rows.forEach { row ->
+                            val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
+                                " ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
+                            } else {
+                                ""
+                            }
+                            val slot = if (row.open) "${row.users}/${row.usersMax}" else "full"
+                            Button(
+                                onClick = { chooseReceiver(row) },
+                                enabled = row.open,
+                                colors = chipColors(row.host == selectedHost),
+                            ) { Text("${row.name}  $slot$km", fontSize = 12.sp) }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Listen") }
                     Button(onClick = { startSdr() }, enabled = state == EarState.Idle) { Text("SDR") }
+                    Button(onClick = {
+                        showReceivers = !showReceivers
+                        if (showReceivers) refreshReceivers()
+                    }) { Text("Receivers") }
                     Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
                     Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker") }
                     Button(onClick = { showStrip = !showStrip }) {
@@ -237,6 +267,7 @@ class MainActivity : ComponentActivity() {
         band = tune.band
         dial = mhzText(tune.dialHz)
         dialBanner = tune.banner
+        retuneIfListening()
     }
 
     @Composable
@@ -326,6 +357,42 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun retuneIfListening() {
+        val hz = parseFrequency(dial) ?: return
+        if (bandNear(hz) == null) return
+        collecting = false
+        slotFill = 0
+        kiwi?.tune(dialKhz(hz))
+    }
+
+    private fun refreshReceivers() {
+        receiverNote = "Checking which receivers answer."
+        Thread {
+            val live = KiwiClient.loadLive()
+            val nearest = nearestOpen(live, userLat, userLon)
+            mainHandler.post {
+                listings = live
+                if (selectedHost.isEmpty()) selectedHost = nearest?.host ?: ""
+                receiverNote = when {
+                    live.isEmpty() -> "None answered."
+                    userLat == null -> "${live.size} answered. No fix, so the default is not nearest."
+                    nearest == null -> "${live.size} answered. None have an open slot."
+                    else -> "${live.size} answered. Default is the nearest open receiver."
+                }
+            }
+        }.start()
+    }
+
+    private fun chooseReceiver(row: KiwiListing) {
+        if (!row.open) return
+        selectedHost = row.host
+        if (state == EarState.Listening && kiwi != null) {
+            kiwi?.stop()
+            kiwi = null
+            connectSdr(row)
+        }
+    }
+
     private fun startSdr() {
         if (state != EarState.Idle) return
         val hz = parseFrequency(dial)
@@ -333,37 +400,43 @@ class MainActivity : ComponentActivity() {
             status = "Set a dial first."
             return
         }
-        if (state == EarState.Playing) stopPlayback()
         stopListenNow()
         val gen = ++sdrGen
         state = EarState.Listening
-        status = "Looking for an open public receiver."
+        status = "Checking which receivers answer."
         sourceLabel = "SDR · bridge, not WSJT-X"
         Thread {
-            val pick = KiwiClient.firstOpen()
+            val live = if (listings.isEmpty()) KiwiClient.loadLive() else listings
+            val chosen = live.firstOrNull { it.host == selectedHost && it.open }
+                ?: nearestOpen(live, userLat, userLon)
             if (gen != sdrGen) return@Thread
-            if (pick == null) {
-                mainHandler.post {
-                    if (gen != sdrGen) return@post
-                    status = "No public receiver with an open API slot."
-                    state = EarState.Idle
-                }
-                return@Thread
-            }
             mainHandler.post {
                 if (gen != sdrGen) return@post
-                sourceLabel = "SDR ${pick.host} · bridge, not WSJT-X"
-                status = "Connecting ${pick.host}"
-                sdrWrite = 0
-                sdrHave = 0
-                sdrHop = 0
-                collecting = false
-                kiwi = KiwiClient(
-                    onPcm = { rate, samples -> onSdrPcm(rate, samples) },
-                    onText = { line -> mainHandler.post { if (gen == sdrGen) status = line } },
-                ).also { it.start(pick, dialKhz(hz)) }
+                listings = live
+                if (chosen == null) {
+                    status = "No public receiver with an open API slot."
+                    state = EarState.Idle
+                    return@post
+                }
+                selectedHost = chosen.host
+                connectSdr(chosen)
             }
         }.start()
+    }
+
+    private fun connectSdr(listing: KiwiListing) {
+        val hz = parseFrequency(dial) ?: return
+        sourceLabel = "SDR ${listing.place} · bridge, not WSJT-X"
+        status = "Connecting ${listing.name}"
+        sdrWrite = 0
+        sdrHave = 0
+        sdrHop = 0
+        collecting = false
+        val gen = sdrGen
+        kiwi = KiwiClient(
+            onPcm = { rate, samples -> onSdrPcm(rate, samples) },
+            onText = { line -> mainHandler.post { if (gen == sdrGen) status = line } },
+        ).also { it.start(listing, dialKhz(hz)) }
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray) {
@@ -465,6 +538,8 @@ class MainActivity : ComponentActivity() {
                 manager.removeUpdates(this)
                 val computed = maidenhead(location.latitude, location.longitude)
                 grid = computed
+                userLat = location.latitude
+                userLon = location.longitude
                 gridNote = "GPS ${location.latitude.format()} ${location.longitude.format()} → $computed"
             }
         }
@@ -473,6 +548,8 @@ class MainActivity : ComponentActivity() {
             manager.getLastKnownLocation(provider)?.let { last ->
                 val computed = maidenhead(last.latitude, last.longitude)
                 grid = computed
+                userLat = last.latitude
+                userLon = last.longitude
                 gridNote = "Last fix ${last.latitude.format()} ${last.longitude.format()} → $computed. Waiting for a fresh one."
             }
         } catch (security: SecurityException) {

@@ -1,14 +1,101 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qrg
 
-data class KiwiCandidate(val host: String, val port: Int = 8073)
+data class KiwiSeed(val host: String, val port: Int, val label: String)
 
-val kiwiCandidates = listOf(
-    KiwiCandidate("dab956kiwi.proxy.kiwisdr.com"),
-    KiwiCandidate("df3af.ddns.net"),
-    KiwiCandidate("hnswerkstatt.dyndns.org"),
-    KiwiCandidate("dl0dtm.ddns.net"),
+data class KiwiListing(
+    val host: String,
+    val port: Int,
+    val name: String,
+    val place: String,
+    val lat: Double?,
+    val lon: Double?,
+    val users: Int,
+    val usersMax: Int,
+    val open: Boolean,
 )
+
+fun parseReceiverbook(html: String): List<KiwiSeed> {
+    val pattern = Regex("""<h5>(.*?)</h5>[\s\S]{0,500}?href="https?://([^"/]+):(\d+)/?"""")
+    return pattern.findAll(html).map { match ->
+        val label = match.groupValues[1].replace(Regex("<[^>]+>"), "").trim()
+        KiwiSeed(match.groupValues[2], match.groupValues[3].toInt(), label)
+    }.distinctBy { it.host }.toList()
+}
+
+fun placeGroup(name: String): String {
+    val tail = name.substringAfterLast(',').substringAfterLast('|').trim()
+    return tail.ifBlank { "Unknown" }
+}
+
+fun parseGpsValue(value: String): Pair<Double, Double>? {
+    val match = Regex("""\(([-\d.]+),\s*([-\d.]+)\)""").find(value) ?: return null
+    val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+    val lon = match.groupValues[2].toDoubleOrNull() ?: return null
+    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    return lat to lon
+}
+
+fun listingFromStatus(seed: KiwiSeed, fields: Map<String, String>): KiwiListing? {
+    val ext = fields["ext_api"]?.toIntOrNull() ?: 0
+    if (ext <= 0) return null
+    val name = fields["name"]?.takeIf { it.isNotBlank() } ?: seed.label
+    val gps = fields["gps"]?.let { parseGpsValue(it) }
+    val users = fields["users"]?.toIntOrNull() ?: 0
+    val max = fields["users_max"]?.toIntOrNull() ?: 0
+    return KiwiListing(
+        host = seed.host,
+        port = seed.port,
+        name = name,
+        place = placeGroup(name),
+        lat = gps?.first,
+        lon = gps?.second,
+        users = users,
+        usersMax = max,
+        open = kiwiSlotOpen(fields),
+    )
+}
+
+fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371.0
+    val p1 = Math.toRadians(lat1)
+    val p2 = Math.toRadians(lat2)
+    val dp = Math.toRadians(lat2 - lat1)
+    val dl = Math.toRadians(lon2 - lon1)
+    val a = kotlin.math.sin(dp / 2) * kotlin.math.sin(dp / 2) +
+        kotlin.math.cos(p1) * kotlin.math.cos(p2) * kotlin.math.sin(dl / 2) * kotlin.math.sin(dl / 2)
+    return 2 * r * kotlin.math.asin(kotlin.math.sqrt(a))
+}
+
+fun nearestOpen(listings: List<KiwiListing>, lat: Double?, lon: Double?): KiwiListing? {
+    val open = listings.filter { it.open }
+    if (lat == null || lon == null) return open.firstOrNull()
+    return open.filter { it.lat != null && it.lon != null }
+        .minByOrNull { distanceKm(lat, lon, it.lat!!, it.lon!!) }
+        ?: open.firstOrNull()
+}
+
+fun groupByPlace(listings: List<KiwiListing>, lat: Double?, lon: Double?): List<Pair<String, List<KiwiListing>>> {
+    return listings.groupBy { it.place }
+        .map { (place, rows) ->
+            place to rows.sortedBy { row ->
+                if (lat != null && lon != null && row.lat != null && row.lon != null) {
+                    distanceKm(lat, lon, row.lat, row.lon)
+                } else {
+                    Double.MAX_VALUE
+                }
+            }
+        }
+        .sortedBy { (_, rows) ->
+            rows.firstOrNull()?.let { row ->
+                if (lat != null && lon != null && row.lat != null && row.lon != null) {
+                    distanceKm(lat, lon, row.lat, row.lon)
+                } else {
+                    Double.MAX_VALUE
+                }
+            } ?: Double.MAX_VALUE
+        }
+}
 
 fun parseKiwiStatus(text: String): Map<String, String> {
     val fields = mutableMapOf<String, String>()

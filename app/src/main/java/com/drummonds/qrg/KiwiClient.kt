@@ -7,6 +7,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -23,14 +24,16 @@ class KiwiClient(
         .build()
     private val closed = AtomicBoolean(false)
     private var socket: WebSocket? = null
+    @Volatile private var freqKhz = 0.0
     private var audioRate = 12000
     private var armed = false
     private var nextKeep = 0L
 
-    fun start(candidate: KiwiCandidate, freqKhz: Double) {
+    fun start(listing: KiwiListing, freqKhz: Double) {
+        this.freqKhz = freqKhz
         closed.set(false)
         armed = false
-        val url = "ws://${candidate.host}:${candidate.port}/kiwi/${System.currentTimeMillis() / 1000}/SND"
+        val url = "ws://${listing.host}:${listing.port}/kiwi/${System.currentTimeMillis() / 1000}/SND"
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -41,13 +44,13 @@ class KiwiClient(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                handleText(webSocket, text, freqKhz)
+                handleText(webSocket, text)
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 val raw = bytes.toByteArray()
                 if (raw.size >= 3 && raw[0] == 'M'.code.toByte()) {
-                    handleText(webSocket, raw.decodeToString().removePrefix("MSG").trim(), freqKhz)
+                    handleText(webSocket, raw.decodeToString().removePrefix("MSG").trim())
                     return
                 }
                 if (!armed) return
@@ -69,6 +72,13 @@ class KiwiClient(
         })
     }
 
+    fun tune(khz: Double) {
+        freqKhz = khz
+        if (armed) {
+            socket?.send("SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(khz)}")
+        }
+    }
+
     fun stop() {
         closed.set(true)
         socket?.close(1000, "QRG stop")
@@ -76,7 +86,7 @@ class KiwiClient(
         http.dispatcher.executorService.shutdown()
     }
 
-    private fun handleText(webSocket: WebSocket, text: String, freqKhz: Double) {
+    private fun handleText(webSocket: WebSocket, text: String) {
         if (text.contains("too_busy=1") || text.contains("badp=1")) {
             onText("SDR refused the connection")
             stop()
@@ -101,27 +111,60 @@ class KiwiClient(
     companion object {
         const val USER_AGENT = "QRG/0.3 (K4MBD; one receiver)"
 
-        fun firstOpen(): KiwiCandidate? {
+        private val fallbackSeeds = listOf(
+            KiwiSeed("kiwisdr.k1ra.us", 8073, "K1RA Virginia, USA"),
+            KiwiSeed("dab956kiwi.proxy.kiwisdr.com", 8073, "Cottbus, Germany"),
+            KiwiSeed("df3af.ddns.net", 8073, "Lippstadt, Germany"),
+            KiwiSeed("dl0dtm.ddns.net", 8073, "Bonn, Germany"),
+        )
+
+        fun loadLive(): List<KiwiListing> {
             val client = OkHttpClient.Builder()
                 .connectTimeout(4, TimeUnit.SECONDS)
                 .readTimeout(4, TimeUnit.SECONDS)
                 .build()
+            val pool = Executors.newFixedThreadPool(8)
             try {
-                for (candidate in kiwiCandidates) {
-                    val fields = status(client, candidate) ?: continue
-                    if (kiwiSlotOpen(fields)) return candidate
+                val seeds = fetchSeeds(client).ifEmpty { fallbackSeeds }
+                val jobs = seeds.map { seed ->
+                    pool.submit<KiwiListing?> {
+                        val fields = status(client, seed) ?: return@submit null
+                        listingFromStatus(seed, fields)
+                    }
                 }
-                return null
+                return jobs.mapNotNull { it.get() }
             } finally {
+                pool.shutdownNow()
                 client.dispatcher.executorService.shutdown()
                 client.connectionPool.evictAll()
             }
         }
 
-        fun status(client: OkHttpClient, candidate: KiwiCandidate): Map<String, String>? {
+        private fun fetchSeeds(client: OkHttpClient): List<KiwiSeed> {
+            val found = mutableListOf<KiwiSeed>()
+            for (page in 1..3) {
+                val html = try {
+                    val request = Request.Builder()
+                        .url("https://www.receiverbook.de/?page=$page")
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use ""
+                        response.body?.string().orEmpty()
+                    }
+                } catch (_: Exception) {
+                    ""
+                }
+                if (html.isEmpty()) break
+                found += parseReceiverbook(html)
+            }
+            return found.distinctBy { it.host }
+        }
+
+        fun status(client: OkHttpClient, seed: KiwiSeed): Map<String, String>? {
             return try {
                 val request = Request.Builder()
-                    .url("http://${candidate.host}:${candidate.port}/status")
+                    .url("http://${seed.host}:${seed.port}/status")
                     .header("User-Agent", USER_AGENT)
                     .build()
                 client.newCall(request).execute().use { response ->
