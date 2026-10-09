@@ -201,10 +201,7 @@ class MainActivity : ComponentActivity() {
                     singleLine = true,
                 )
                 Text(dialBanner, color = Color(0xFFE8EEF2))
-                Text(state.name, color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
-                Text(sourceLabel, color = Color(0xFF9AA6AE))
-                Text(status, color = Color(0xFF9AA6AE))
-                Text("0–3000 Hz, 2.9 Hz bins, same as WSJT-X and JS8Call. New at the top.", color = Color(0xFF9AA6AE))
+                Text(status, color = Color(0xFF9AA6AE), fontSize = 12.sp)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -223,17 +220,17 @@ class MainActivity : ComponentActivity() {
                     }
                     if (showStrip) BandStrip(band, dial)
                 }
-                Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                val liveHeard = decodesForContext(heard, band, mode, dial)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Heard · ${heard.size} saved · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    Text("Live · $band · $mode · $dial", color = Color(0xFF9AA6AE), fontSize = 12.sp)
                     Button(onClick = { showHeardWindow = true }) { Text("History") }
                 }
-                if (heard.isEmpty()) {
-                    Text("No decodes yet.", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                if (liveHeard.isEmpty()) {
+                    Text("No live decodes on this dial.", color = Color(0xFF9AA6AE), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 } else {
                     val headerColor = Color(0xFF9AA6AE)
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -243,7 +240,7 @@ class MainActivity : ComponentActivity() {
                         Text("RPT", Modifier.weight(0.65f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                         Text("MESSAGE", Modifier.weight(2.4f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                     }
-                    heard.take(6).forEach { item ->
+                    liveHeard.take(5).forEach { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -264,15 +261,14 @@ class MainActivity : ComponentActivity() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            selected?.let { "Selected ${it.callsign ?: "decode"} · confirm a completed QSO before logging." }
-                                ?: "Tap a decode, then confirm a completed QSO to log it.",
+                            selected?.let { "Selected ${it.callsign ?: "decode"}" }
+                                ?: "Select a decode to log a confirmed QSO.",
                             modifier = Modifier.weight(1f),
                             color = Color(0xFF9AA6AE),
                             fontSize = 11.sp,
                         )
                         Button(onClick = { logSelectedDecode() }, enabled = selected?.callsign != null) { Text("Log QSO") }
                     }
-                    Text("ADIF log · $adifCount manual QSO${if (adifCount == 1) "" else "s"}", color = Color(0xFF9AA6AE), fontSize = 11.sp)
                 }
                 val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
                 Row(

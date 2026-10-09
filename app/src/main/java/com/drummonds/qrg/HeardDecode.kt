@@ -29,6 +29,9 @@ fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: Strin
     return HeardDecode(utc, text, callsign, grid, report, band, mode, dialMhz)
 }
 
+fun decodesForContext(entries: List<HeardDecode>, band: String, mode: String, dialMhz: String): List<HeardDecode> =
+    entries.filter { it.band == band && it.mode == mode && it.dialMhz == dialMhz }
+
 fun mergeHeardDecodes(
     existing: List<HeardDecode>,
     incoming: List<HeardDecode>,
