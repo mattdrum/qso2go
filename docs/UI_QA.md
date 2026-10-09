@@ -1,6 +1,10 @@
 # Tabbed UI verification
 
-## Artifact and automated checks
+## Current status (0.6.3 / 35)
+
+This file's detailed UI acceptance observations below are for **0.6.0 / 32**, not current device acceptance. Subsequent builds integrated JS8 Normal and then all five receive speeds. The 0.6.3 APK was installed on an S24 and its on-device all-speed *fixture* passed for Normal, Fast, Turbo, Slow and Ultra; `HELLO WORLD` passed for Normal. Host `:app:testDebugUnitTest :app:assembleDebug`, JS8 host fixture tests, and nine Python UI source-contract tests passed. These checks do **not** establish live on-air decode, slot timing under live SDR, automatic primary-dial retune, History/Log interaction, Home/notification retention or Stop cleanup in 0.6.3. The older failed FT8→JS8 controlled assertion remains open. On the next attempted acceptance run the wireless adb target was absent (`adb devices` empty; the former `192.168.50.67:45267` endpoint refused connection), so no new S24 UI evidence was gathered. Reconnect/pair the phone and obtain a quiet window before claiming current-build acceptance. The original device QA script under scratch expects `JS8 decoder unavailable` and is obsolete; update it before running it against 0.6.3.
+
+## Historical 0.6.0 artifact and automated checks
 
 UI build: **0.6.0 / versionCode 32**, arm64 debug APK at `app/build/outputs/apk/debug/app-debug.apk` (also preserved as `app/build/outputs/apk/debug/qrg-0.6.0-ui32.apk`).
 
