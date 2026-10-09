@@ -30,8 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
+    private var showHeardWindow by mutableStateOf(false)
     private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var selectedHeard by mutableStateOf<HeardDecode?>(null)
@@ -229,7 +234,14 @@ class MainActivity : ComponentActivity() {
                     if (showStrip) BandStrip(band, dial)
                 }
                 Text("peak ${(peak * 100).toInt()}%", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
-                Text("Heard · ${heard.size} saved · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Heard · ${heard.size} saved · bridge, not WSJT-X", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    Button(onClick = { showHeardWindow = true }) { Text("History") }
+                }
                 if (heard.isEmpty()) {
                     Text("No decodes yet.", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                 } else {
@@ -338,7 +350,49 @@ class MainActivity : ComponentActivity() {
                 Button(onClick = { askGrid() }) { Text("Use GPS once") }
                 Text(gridNote, color = Color(0xFF9AA6AE))
             }
+            if (showHeardWindow) HeardWindow()
         }
+    }
+
+    @Composable
+    private fun HeardWindow() {
+        var query by remember { mutableStateOf("") }
+        val rows = heard.filter { item ->
+            query.isBlank() || listOfNotNull(item.callsign, item.grid, item.report, item.text)
+                .any { it.contains(query, ignoreCase = true) }
+        }
+        AlertDialog(
+            onDismissRequest = { showHeardWindow = false },
+            title = { Text("Heard history · ${rows.size} matches") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search callsign, grid, report, message") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                        items(rows, key = { "${it.utc}-${it.text}" }) { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (selectedHeard == item) Color(0xFF25303A) else Color.Transparent)
+                                    .clickable { selectedHeard = item; showHeardWindow = false }
+                                    .padding(vertical = 6.dp),
+                            ) {
+                                Text(item.utc, Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.callsign ?: "", Modifier.weight(1.1f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.grid ?: item.report.orEmpty(), Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.text, Modifier.weight(2.3f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { showHeardWindow = false }) { Text("Close") } },
+        )
     }
 
     private fun pickBand(name: String) {

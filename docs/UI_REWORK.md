@@ -8,6 +8,8 @@ The target is a compact, utilitarian radio console—not a tabbed social app and
 
 ## Information hierarchy
 
+The main screen is an operational console. Dense lists are opened in windows and must be independently scrollable and searchable: Heard history, receiver selection, and the ADIF log.
+
 1. **Receive bar** — callsign, listener state, input/source, UTC, and the active dial. It remains visible before the waterfall.
 2. **Frequency control** — one dial field plus compact band and mode pickers. The banner explains the calling-frequency match without repeating status paragraphs.
 3. **Waterfall** — the primary visual object. Retain the 0–3000 Hz shared strip and its WSJT-X-compatible 2.9 Hz bins.
