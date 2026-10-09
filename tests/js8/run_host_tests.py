@@ -104,3 +104,16 @@ for speed_name, code in [('Fast',1),('Turbo',2),('Slow',4),('Ultra',8)]:
 # A Fast waveform must not be accepted by the Normal decoder.
 assert decode(ROOT/'fixtures/js8-fast-cq-kn4crd.wav')[1] != 'KN4CRD: CQ CQ CQ EM73'
 print('Fast is not Normal: PASS')
+lib.qrg_decode_js8_wav_all.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+lib.qrg_decode_js8_wav_all.restype = ctypes.c_int
+def decode_all(path):
+    out = ctypes.create_string_buffer(4096)
+    n = lib.qrg_decode_js8_wav_all(os.fsencode(path), out, len(out))
+    return n, out.value.decode()
+for speed_name in ['Normal', 'Fast', 'Turbo', 'Slow', 'Ultra']:
+    wav = ROOT/'fixtures'/('js8-normal-cq-kn4crd.wav' if speed_name == 'Normal' else f'js8-{speed_name.lower()}-cq-kn4crd.wav')
+    n, text = decode_all(wav)
+    assert f'{speed_name}\tKN4CRD: CQ CQ CQ EM73' in text.splitlines(), (speed_name, n, text)
+    others = [line for line in text.splitlines() if line and not line.startswith(speed_name + '\t')]
+    assert others == [], (speed_name, others)
+print('all speeds decode without a selected speed: PASS')

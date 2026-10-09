@@ -5,5 +5,7 @@ package com.drummonds.qrg
 object Js8Bridge {
     init { System.loadLibrary("qrgft8") }
     private external fun decodeWavNative(path: String, speed: Int): String
+    private external fun decodeWavAllNative(path: String): String
     fun decodeWav(path: String, speed: Int = 0): String = decodeWavNative(path, speed)
+    fun decodeAll(path: String): String = decodeWavAllNative(path)
 }

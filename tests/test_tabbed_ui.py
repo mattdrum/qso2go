@@ -52,9 +52,15 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_js8_is_decoded_separately_from_ft8(self):
         s = SOURCE.read_text()
-        slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun askMic')[0]
-        self.assertIn('decodeReceivedWav', slot)
-        self.assertIn('slotMode != "FT8" && slotMode != "JS8"', slot)
+        slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun decodeJs8Slot')[0]
+        self.assertIn('slotMode != "FT8"', slot)
+        self.assertNotIn('Js8Bridge', slot)
+        js8 = s.split('private fun decodeJs8Slot')[1].split('private fun askMic')[0]
+        self.assertIn('Js8Bridge.decodeWav', js8)
+        self.assertIn('js8Speed = slot.speed', js8)
+        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve)', s)
+        self.assertNotIn('pickJs8Speed', s)
+        self.assertNotIn('JS8 speed', s)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
         self.assertIn('mode == "JS8"', receive)
         self.assertNotIn('JS8 decoder unavailable', s)

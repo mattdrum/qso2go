@@ -10,6 +10,7 @@ data class HeardDecode(
     val band: String? = null,
     val mode: String? = null,
     val dialMhz: String? = null,
+    val js8Speed: String? = null,
 )
 
 private val gridPattern = Regex("""^[A-R]{2}\d{2}(?:[A-X]{2})?$""")
@@ -33,6 +34,15 @@ fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: Strin
     return HeardDecode(utc, text, callsign, grid, report, band, mode, dialMhz)
 }
 
+fun parseJs8AllSpeeds(raw: String, utc: String, band: String, dialMhz: String): List<HeardDecode> =
+    raw.lineSequence().mapNotNull { line ->
+        val tab = line.indexOf('\t')
+        if (tab <= 0) return@mapNotNull null
+        val speed = line.substring(0, tab)
+        if (speed !in listOf("Normal", "Fast", "Turbo", "Slow", "Ultra")) return@mapNotNull null
+        parseHeardDecode(line.substring(tab + 1), utc, band, "JS8", dialMhz)?.copy(js8Speed = speed)
+    }.toList()
+
 fun historyForContext(entries: List<HeardDecode>, band: String, mode: String): List<HeardDecode> =
     entries.filter { it.band == band && it.mode == mode }
 
@@ -44,4 +54,4 @@ fun mergeHeardDecodes(
     incoming: List<HeardDecode>,
     limit: Int = 100,
 ): List<HeardDecode> =
-    (incoming.asReversed() + existing).distinctBy { it.text }.take(limit)
+    (incoming.asReversed() + existing).distinctBy { it.text to it.js8Speed }.take(limit)

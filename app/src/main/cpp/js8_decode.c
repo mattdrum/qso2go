@@ -401,3 +401,27 @@ int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len
     free(freqdata); free(timedata); free(frame); free(window); free(work); free(wf.mag); free(signal);
     return result;
 }
+
+int qrg_decode_js8_wav_all(const char *path, char *out, int out_len) {
+    static const int codes[] = {0, 1, 2, 4, 8};
+    static const char *names[] = {"Normal", "Fast", "Turbo", "Slow", "Ultra"};
+    if (!out || out_len < 16) return -1;
+    out[0] = 0;
+    int found = 0, written = 0;
+    for (int i = 0; i < 5; ++i) {
+        char one[1024];
+        int n = qrg_decode_js8_wav_speed(path, codes[i], one, sizeof one);
+        if (n <= 0 || !strcmp(one, "no decode") || !strncmp(one, "wav error", 9)) continue;
+        for (char *line = one; line && *line; ) {
+            char *next = strchr(line, '\n');
+            if (next) *next = 0;
+            int added = snprintf(out + written, out_len - written, "%s%s\t%s", written ? "\n" : "", names[i], line);
+            if (added < 0 || added >= out_len - written) return found;
+            written += added;
+            found++;
+            line = next ? next + 1 : NULL;
+        }
+    }
+    if (!found) snprintf(out, out_len, "no decode");
+    return found;
+}
