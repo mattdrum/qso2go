@@ -288,31 +288,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Button(onClick = {
-                        showReceivers = !showReceivers
-                        if (showReceivers) refreshReceivers()
-                    }) { Text(if (showReceivers) "Close" else "Choose") }
-                }
-                if (showReceivers) {
-                    Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    groupByPlace(listings, userLat, userLon).forEach { (place, rows) ->
-                        Text(place, color = Color(0xFFE0A100), fontSize = 12.sp)
-                        rows.forEach { row ->
-                            val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
-                                " · ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
-                            } else ""
-                            val slot = when {
-                                row.open -> "${row.users}/${row.usersMax}"
-                                row.usersMax > 0 && row.users >= row.usersMax - 1 -> "full"
-                                else -> "web only"
-                            }
-                            Button(
-                                onClick = { chooseReceiver(row); showReceivers = false },
-                                enabled = row.open,
-                                colors = chipColors(row.host == selectedHost),
-                                modifier = Modifier.fillMaxWidth().height(40.dp),
-                            ) { Text("${row.name} · $slot$km", fontSize = 11.sp, maxLines = 1) }
-                        }
-                    }
+                        showReceivers = true
+                        refreshReceivers()
+                    }) { Text("Choose") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Mic") }
@@ -340,6 +318,7 @@ class MainActivity : ComponentActivity() {
             }
             if (showHeardWindow) HeardWindow()
             if (showTunePicker) TunePickerWindow()
+            if (showReceivers) ReceiverPickerWindow()
         }
     }
 
@@ -372,6 +351,49 @@ class MainActivity : ComponentActivity() {
                 }
             },
             confirmButton = { Button(onClick = { showTunePicker = false }) { Text("Close") } },
+        )
+    }
+
+    @Composable
+    private fun ReceiverPickerWindow() {
+        var query by remember { mutableStateOf("") }
+        val available = filterReceivers(listings.filter { it.open }, query)
+        val order = listOf("NW", "NE", "SW", "SE", "Central")
+        val groups = available.groupBy(::receiverRegion).toList().sortedWith(
+            compareBy<Pair<String, List<KiwiListing>>> { order.indexOf(it.first).let { index -> if (index < 0) Int.MAX_VALUE else index } }
+                .thenBy { it.first },
+        )
+        AlertDialog(
+            onDismissRequest = { showReceivers = false },
+            title = { Text("Public SDR receivers · ${available.size} available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search receiver, place, country") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                        groups.forEach { (region, rows) ->
+                            item(key = "region-$region") { Text(region, color = Color(0xFFE0A100), fontSize = 12.sp) }
+                            items(rows, key = { it.host }) { row ->
+                                val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
+                                    " · ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
+                                } else ""
+                                Button(
+                                    onClick = { chooseReceiver(row); showReceivers = false },
+                                    colors = chipColors(row.host == selectedHost),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                ) { Text("${row.name} · ${row.users}/${row.usersMax}$km", fontSize = 11.sp, maxLines = 1) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { showReceivers = false }) { Text("Close") } },
         )
     }
 

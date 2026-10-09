@@ -116,6 +116,28 @@ fun nearestOpen(listings: List<KiwiListing>, lat: Double?, lon: Double?): KiwiLi
         ?: open.firstOrNull()
 }
 
+fun filterReceivers(listings: List<KiwiListing>, query: String): List<KiwiListing> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return listings
+    return listings.filter { row ->
+        listOf(row.name, row.place, row.country, row.host).any { it.contains(needle, ignoreCase = true) }
+    }
+}
+
+fun receiverRegion(row: KiwiListing): String {
+    if (row.country != "USA") return row.country
+    val lat = row.lat ?: return "Central"
+    val lon = row.lon ?: return "Central"
+    val north = lat >= 37.5
+    return when {
+        lon <= -108.0 && north -> "NW"
+        lon <= -108.0 -> "SW"
+        lon >= -90.0 && north -> "NE"
+        lon >= -90.0 -> "SE"
+        else -> "Central"
+    }
+}
+
 fun groupByPlace(listings: List<KiwiListing>, lat: Double?, lon: Double?): List<Pair<String, List<KiwiListing>>> {
     val userInUsa = lat != null && lon != null && inUnitedStates(lat, lon)
     return listings.groupBy { it.country }
