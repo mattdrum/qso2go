@@ -29,7 +29,7 @@ fun QsoLogEntry.toAdif(): String = buildString {
     append("<EOR>")
 }
 
-fun qsoFromHeard(heard: HeardDecode, band: String, dialMhz: String, dateUtc: String): QsoLogEntry? {
+fun qsoFromHeard(heard: HeardDecode, band: String, dialMhz: String, dateUtc: String, mode: String = "FT8"): QsoLogEntry? {
     val callsign = heard.callsign ?: return null
     return QsoLogEntry(
         dateUtc = dateUtc,
@@ -37,7 +37,7 @@ fun qsoFromHeard(heard: HeardDecode, band: String, dialMhz: String, dateUtc: Str
         callsign = callsign,
         band = band,
         freqMhz = dialMhz,
-        mode = "FT8",
+        mode = mode,
         grid = heard.grid,
         rstRcvd = heard.report,
         decodedText = heard.text,

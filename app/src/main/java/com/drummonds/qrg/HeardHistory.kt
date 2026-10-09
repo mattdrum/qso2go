@@ -18,14 +18,19 @@ private fun readHistoryField(value: String): String? {
 
 fun encodeHeardHistory(entries: List<HeardDecode>, limit: Int = 500): String =
     entries.take(limit).joinToString("\n") { entry ->
-        listOf(entry.utc, entry.text, entry.callsign, entry.grid, entry.report)
+        listOf(entry.utc, entry.text, entry.callsign, entry.grid, entry.report, entry.band, entry.mode, entry.dialMhz)
             .joinToString("\t") { historyField(it) }
     }
 
 fun decodeHeardHistory(stored: String): List<HeardDecode> = stored.lineSequence().mapNotNull { line ->
     val fields = line.split('\t')
-    if (fields.size != 5) return@mapNotNull null
+    if (fields.size !in listOf(5, 8)) return@mapNotNull null
     val utc = readHistoryField(fields[0]) ?: return@mapNotNull null
     val text = readHistoryField(fields[1]) ?: return@mapNotNull null
-    HeardDecode(utc, text, readHistoryField(fields[2]), readHistoryField(fields[3]), readHistoryField(fields[4]))
+    HeardDecode(
+        utc, text, readHistoryField(fields[2]), readHistoryField(fields[3]), readHistoryField(fields[4]),
+        fields.getOrNull(5)?.let(::readHistoryField),
+        fields.getOrNull(6)?.let(::readHistoryField),
+        fields.getOrNull(7)?.let(::readHistoryField),
+    )
 }.toList()

@@ -74,6 +74,14 @@ class FreqMatchTest {
     }
 
     @Test
+    fun modeAndDialChoicesStaySeparate() {
+        assertTrue(modesOn("20m").contains("FT8"))
+        val ft8Dials = dialsFor("20m", "FT8")
+        assertEquals(listOf(14_074_000L), ft8Dials.map { it.dialHz })
+        assertEquals("FT8", ft8Dials.single().mode)
+    }
+
+    @Test
     fun sevenOhSevenFourIsFortyMeters() {
         assertEquals("40m", bandNear(7_074_000))
         assertEquals("20m", bandNear(14_074_000))

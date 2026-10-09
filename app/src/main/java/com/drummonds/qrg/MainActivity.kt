@@ -181,8 +181,8 @@ class MainActivity : ComponentActivity() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Band & mode", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                        Text("$band · $mode", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
+                        Text("Band · mode · dial", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                        Text("$band · $mode · $dial MHz", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                     }
                     Button(onClick = { showTunePicker = true }) { Text("Change") }
                 }
@@ -326,7 +326,7 @@ class MainActivity : ComponentActivity() {
     private fun TunePickerWindow() {
         AlertDialog(
             onDismissRequest = { showTunePicker = false },
-            title = { Text("Band & mode") },
+            title = { Text("Band · mode · dial") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
@@ -338,12 +338,22 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { pickBand(name) }, colors = chipColors(name == band)) { Text(name) }
                         }
                     }
-                    Text("Decode on $band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp)) {
-                        items(tunesOn(band), key = { "${it.band}-${it.mode}-${it.dialHz}" }) { tune ->
+                    Text("Mode", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        modesOn(band).forEach { candidate ->
+                            Button(onClick = { mode = candidate }, colors = chipColors(candidate == mode)) { Text(candidate) }
+                        }
+                    }
+                    val dials = dialsFor(band, mode)
+                    Text(if (dials.size > 1) "Dial frequency — choose one" else "Dial frequency", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(220.dp)) {
+                        items(dials, key = { "${it.band}-${it.mode}-${it.dialHz}" }) { tune ->
                             Button(
                                 onClick = { showTune(tune); showTunePicker = false },
-                                colors = chipColors(tune.mode == mode),
+                                colors = chipColors(mhzText(tune.dialHz) == dial),
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             ) { Text(tune.label, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                         }
@@ -425,10 +435,13 @@ class MainActivity : ComponentActivity() {
                                     .clickable { selectedHeard = item; showHeardWindow = false }
                                     .padding(vertical = 6.dp),
                             ) {
-                                Text(item.utc, Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.callsign ?: "", Modifier.weight(1.1f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.grid ?: item.report.orEmpty(), Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.text, Modifier.weight(2.3f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                                Text(item.utc, Modifier.weight(0.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.band ?: "?", Modifier.weight(0.55f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.mode ?: "?", Modifier.weight(0.7f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.dialMhz ?: "?", Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.callsign ?: "", Modifier.weight(1.0f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.grid ?: item.report.orEmpty(), Modifier.weight(0.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(item.text, Modifier.weight(1.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                             }
                         }
                     }
@@ -440,9 +453,8 @@ class MainActivity : ComponentActivity() {
 
     private fun pickBand(name: String) {
         band = name
-        val same = tuneFor(mode, name)
-        if (same != null) showTune(same)
-        else dialBanner = "No $name $mode calling frequency. Pick a decode below."
+        if (mode !in modesOn(name)) mode = modesOn(name).firstOrNull() ?: mode
+        dialBanner = "Select a $name $mode dial, or enter one manually."
     }
 
     private fun showTune(tune: DecodeTune) {
@@ -702,7 +714,10 @@ class MainActivity : ComponentActivity() {
             decodeBusy = false
             mainHandler.post {
                 status = "Bridge, not WSJT-X. $text"
-                val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, utcNow()) }.toList()
+                val capturedBand = band
+                val capturedMode = mode
+                val capturedDial = dial
+                val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, utcNow(), capturedBand, capturedMode, capturedDial) }.toList()
                 if (incoming.isNotEmpty()) {
                     heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
                     saveHeardHistory(heard)
@@ -899,7 +914,7 @@ class MainActivity : ComponentActivity() {
 
     private fun logSelectedDecode() {
         val selected = selectedHeard ?: return
-        val qso = qsoFromHeard(selected, band, dial, utcDateNow())
+        val qso = qsoFromHeard(selected, selected.band ?: band, selected.dialMhz ?: dial, utcDateNow(), selected.mode ?: mode)
         if (qso == null) {
             status = "That decode has no callsign to log."
             return

@@ -11,7 +11,7 @@ The target is a compact, utilitarian radio console—not a tabbed social app and
 The main screen is an operational console. Dense lists are opened in windows and must be independently scrollable and searchable: Heard history, receiver selection, and the ADIF log.
 
 1. **Receive bar** — callsign, listener state, input/source, UTC, and the active dial. It remains visible before the waterfall.
-2. **Frequency control** — one dial field and a compact `Band & mode` summary. The picker window selects a band first, then only valid modes/frequencies on that band. The banner explains the calling-frequency match without repeating status paragraphs.
+2. **Frequency control** — separate `Band`, `Mode`, and `Dial` choices. A mode does not imply a single dial: after selecting a band and decoder mode, the picker must show all valid dial frequencies when more than one exists. The dial field remains independently editable. The banner explains the calling-frequency match without repeating status paragraphs.
 3. **Waterfall** — the primary visual object. Retain the 0–3000 Hz shared strip and its WSJT-X-compatible 2.9 Hz bins.
 4. **Action rail** — receive/stop and compact source selection. Receiver choices open a searchable, scrollable window. Only receivers with a currently open public API slot are shown. US receivers group as NW / NE / SW / SE / Central; receivers elsewhere group by country. Speaker and fixture are diagnostic actions; they must leave the ordinary operating path.
 5. **Heard table** — UTC, callsign, grid, report, and original message. Tap chooses a decode; selection is visually distinct.

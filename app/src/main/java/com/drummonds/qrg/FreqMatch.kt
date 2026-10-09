@@ -113,6 +113,11 @@ fun tuneFor(mode: String, band: String): DecodeTune? =
 fun tunesOn(band: String): List<DecodeTune> =
     spots.filter { it.band == band }.map { tuneFrom(it) }
 
+fun modesOn(band: String): List<String> = tunesOn(band).map { it.mode }.distinct()
+
+fun dialsFor(band: String, mode: String): List<DecodeTune> =
+    tunesOn(band).filter { it.mode == mode }
+
 data class ModeSpan(
     val mode: String,
     val startHz: Long,

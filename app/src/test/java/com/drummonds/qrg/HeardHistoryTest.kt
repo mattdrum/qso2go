@@ -8,8 +8,8 @@ class HeardHistoryTest {
     @Test
     fun historyRoundTripsWithoutLosingItsColumns() {
         val entries = listOf(
-            HeardDecode("12:34:45", "CQ DX OA4ENG FH17", "OA4ENG", "FH17", null),
-            HeardDecode("12:35:00", "SP9UPH F6DQZ +17", "F6DQZ", null, "+17"),
+            HeardDecode("12:34:45", "CQ DX OA4ENG FH17", "OA4ENG", "FH17", null, band = "20m", mode = "FT8", dialMhz = "14.074"),
+            HeardDecode("12:35:00", "SP9UPH F6DQZ +17", "F6DQZ", null, "+17", band = "40m", mode = "FT8", dialMhz = "7.074"),
         )
         assertEquals(entries, decodeHeardHistory(encodeHeardHistory(entries)))
     }
