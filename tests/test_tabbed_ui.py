@@ -65,6 +65,14 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('mode == "JS8"', receive)
         self.assertNotIn('JS8 decoder unavailable', s)
 
+    def test_live_sdr_resampling_preserves_phase_across_packets(self):
+        s = SOURCE.read_text()
+        live = s.split('private fun onSdrPcm')[1].split('private fun pushSdrWaterfall')[0]
+        self.assertIn('decodeResampler.push(pcm)', live)
+        self.assertIn('waterfallResampler.push(pcm)', live)
+        self.assertNotIn('resampleShorts(pcm, rate, 12_000)', live)
+        self.assertIn('decodeResampler = StreamingPcmResampler(rate, 12_000)', s)
+
     def test_log_is_confirmed_without_manufactured_date(self):
         s = SOURCE.read_text()
         log = s.split('private fun logSelectedDecode')[1].split('private fun stopAll')[0]

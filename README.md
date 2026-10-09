@@ -2,7 +2,7 @@
 
 Receive-first digital HF companion for Android. Operator callsign defaults to K4MBD. GPL-3.0-or-later, local-only repository; no remotes or publishing.
 
-## Current build: 0.6.3 / 35
+## Current build: 0.6.4 / 36
 
 - **Main** starts the app: source/setup, compact selected public SDR, searchable receiver popup, separate Band / Mode / Dial selectors, manual dial, grid and Start / Stop. Band/mode changes automatically choose the main existing table dial and retune the active SDR socket. Manual or alternate dial choices remain until the next band/mode change.
 - **Receive** shows the real-input waterfall with a directly adjacent reference strip on the same 0–3000 Hz axis. The public SDR path feeds a temporary FT8 `ft8_lib` bridge and a separate JS8 unpacker. JS8 receive tries Normal, Fast, Turbo, Slow, and Ultra together on the JS8 calling dial. There is no receive speed control. The microphone feeds the waterfall only. Other listed modes explicitly say **decoder unavailable**. They never run FT8 under another label.

@@ -183,7 +183,7 @@ fun dialKhz(hz: Long): Double = hz / 1_000.0
 
 /** Kiwi SND payload, including the 3-byte SND tag. Big-endian samples. Null if compressed. */
 fun parseKiwiSnd(message: ByteArray): ShortArray? {
-    if (message.size < 10) return null
+    if (message.size < 10 || message.size > 10 + 8_192 * 2) return null
     if (message[0] != 'S'.code.toByte() || message[1] != 'N'.code.toByte() || message[2] != 'D'.code.toByte()) {
         return null
     }
@@ -199,6 +199,47 @@ fun parseKiwiSnd(message: ByteArray): ShortArray? {
         p += 2
     }
     return out
+}
+
+fun acceptedKiwiAudioRate(value: String): Int? = value.toIntOrNull()?.takeIf { it in 8_000..96_000 }
+
+/** Stateful linear resampling: output phase and interpolation span packet boundaries. */
+class StreamingPcmResampler(private val inRate: Int, private val outRate: Int) {
+    init {
+        require(inRate in 8_000..96_000 && outRate in 8_000..48_000)
+    }
+    private var inputIndex = 0L
+    private var nextOutputNumerator = 0L
+    private var previous = 0
+
+    fun reset() {
+        inputIndex = 0
+        nextOutputNumerator = 0
+        previous = 0
+    }
+
+    fun push(input: ShortArray): ShortArray {
+        if (input.isEmpty()) return ShortArray(0)
+        val output = ArrayList<Short>((input.size.toLong() * outRate / inRate + 2).toInt())
+        for (sample in input) {
+            val current = sample.toInt()
+            val rightNumerator = inputIndex * outRate
+            if (inputIndex == 0L) {
+                output.add(sample)
+                nextOutputNumerator += inRate
+            } else {
+                val leftNumerator = (inputIndex - 1) * outRate
+                while (nextOutputNumerator <= rightNumerator) {
+                    val fraction = (nextOutputNumerator - leftNumerator).toDouble() / outRate
+                    output.add((previous + (current - previous) * fraction).toInt().toShort())
+                    nextOutputNumerator += inRate
+                }
+            }
+            previous = current
+            inputIndex++
+        }
+        return output.toShortArray()
+    }
 }
 
 fun resampleShorts(input: ShortArray, inRate: Int, outRate: Int): ShortArray {

@@ -9,6 +9,53 @@ import org.junit.Test
 
 class KiwiAudioTest {
     @Test
+    fun streamingResamplerKeepsPhaseAcrossKiwiPackets() {
+        val signal = ShortArray(20_250) { i ->
+            (12_000 * kotlin.math.sin(2 * Math.PI * 125.0 * i / 20_250)).toInt().toShort()
+        }
+        val whole = StreamingPcmResampler(20_250, 12_000).push(signal)
+        val packetized = StreamingPcmResampler(20_250, 12_000)
+        val parts = ArrayList<Short>()
+        for (start in signal.indices step 512) {
+            parts.addAll(packetized.push(signal.copyOfRange(start, minOf(start + 512, signal.size))).toList())
+        }
+        assertEquals(12_000, whole.size)
+        assertEquals(whole.toList(), parts)
+    }
+
+    @Test
+    fun untrustedKiwiRateCannotExpandOnePacketIntoMillionsOfSamples() {
+        assertNull(acceptedKiwiAudioRate("1"))
+        assertNull(acceptedKiwiAudioRate("999999999"))
+        assertNull(acceptedKiwiAudioRate("oops"))
+        assertEquals(20_250, acceptedKiwiAudioRate("20250"))
+        try {
+            StreamingPcmResampler(1, 48_000)
+            throw AssertionError("1 Hz must not be accepted")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test
+    fun waterfallPacketsMatchWholeStreamAfterResampling() {
+        val signal = ShortArray(20_250) { i -> (10_000 * kotlin.math.sin(i * 0.13)).toInt().toShort() }
+        val whole = StreamingPcmResampler(20_250, 48_000).push(signal)
+        val packetized = StreamingPcmResampler(20_250, 48_000)
+        val parts = ArrayList<Short>()
+        for (start in signal.indices step 512) {
+            parts.addAll(packetized.push(signal.copyOfRange(start, minOf(start + 512, signal.size))).toList())
+        }
+        assertEquals(whole.toList(), parts)
+    }
+
+    @Test
+    fun streamingResamplerResetsWithNewConnection() {
+        val first = shortArrayOf(10, 20, 30, 40)
+        val r = StreamingPcmResampler(20_250, 12_000)
+        r.push(first)
+        r.reset()
+        assertEquals(StreamingPcmResampler(20_250, 12_000).push(first).toList(), r.push(first).toList())
+    }
+    @Test
     fun closedApiOrLastSlotIsNotTaken() {
         assertFalse(kiwiSlotOpen(mapOf("ext_api" to "0", "users" to "0", "users_max" to "4")))
         assertFalse(kiwiSlotOpen(mapOf("users" to "0", "users_max" to "4")))
@@ -27,6 +74,12 @@ class KiwiAudioTest {
         val compressed = msg.copyOf()
         compressed[3] = 0x10
         assertNull(parseKiwiSnd(compressed))
+    }
+
+    @Test
+    fun oversizedKiwiPacketIsRejectedBeforeResampling() {
+        val header = byteArrayOf('S'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 0, 0, 0, 0, 0, 0, 0)
+        assertNull(parseKiwiSnd(header + ByteArray(8_193 * 2)))
     }
 
     @Test

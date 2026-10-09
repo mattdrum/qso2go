@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
     private var sdrWrite = 0
     private var sdrHave = 0
     private var sdrHop = 0
+    private var sdrInputRate = 0
+    private var decodeResampler = StreamingPcmResampler(12_000, 12_000)
+    private var waterfallResampler = StreamingPcmResampler(12_000, SAMPLE_RATE)
     private val js8Collectors = listOf("Normal", "Fast", "Turbo", "Slow", "Ultra").map { Js8Collector(it) }
     private val ft8Slot = ShortArray(15 * 12_000)
     private var slotFill = 0
@@ -689,6 +692,7 @@ class MainActivity : ComponentActivity() {
         sdrWrite = 0
         sdrHave = 0
         sdrHop = 0
+        sdrInputRate = 0
         collecting = false
         js8Collectors.forEach { it.collecting = false; it.fill = 0 }
         val gen = sdrGen
@@ -699,9 +703,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray) {
-        pushSdrWaterfall(shortsToFloat(resampleShorts(pcm, rate, SAMPLE_RATE)))
+        if (rate <= 0) return
+        if (rate != sdrInputRate) {
+            sdrInputRate = rate
+            decodeResampler = StreamingPcmResampler(rate, 12_000)
+            waterfallResampler = StreamingPcmResampler(rate, SAMPLE_RATE)
+            collecting = false
+            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+        }
+        pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)))
+        val twelve = decodeResampler.push(pcm)
         if (!supportsWidebandReceive(mode)) { collecting = false; return }
-        val twelve = resampleShorts(pcm, rate, 12_000)
         if (mode == "JS8") {
             for (collector in js8Collectors) feedJs8(collector, twelve)
             return

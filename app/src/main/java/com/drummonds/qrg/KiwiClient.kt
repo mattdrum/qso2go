@@ -104,7 +104,13 @@ class KiwiClient(
         if (!armed && (text.startsWith("audio_init") || text.contains("audio_rate="))) {
             for (part in text.replace(",", " ").split(' ')) {
                 if (part.startsWith("audio_rate=")) {
-                    audioRate = part.substringAfter("=").toFloatOrNull()?.toInt() ?: audioRate
+                    val rate = acceptedKiwiAudioRate(part.substringAfter('='))
+                    if (rate == null) {
+                        onText("SDR refused: invalid audio rate")
+                        stop()
+                        return
+                    }
+                    audioRate = rate
                 }
             }
             webSocket.send("SET ident_user=QRG")
