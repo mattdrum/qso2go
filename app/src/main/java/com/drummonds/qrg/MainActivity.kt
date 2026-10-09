@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
+    private var showTunePicker by mutableStateOf(false)
     private var showHeardWindow by mutableStateOf(false)
     private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
@@ -174,29 +175,16 @@ class MainActivity : ComponentActivity() {
                     Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
                     Text(state.name.uppercase(), color = if (state == EarState.Listening) Color(0xFFE0A100) else Color(0xFF9AA6AE), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
-                Text("Band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    bands().forEach { name ->
-                        Button(
-                            onClick = { pickBand(name) },
-                            colors = chipColors(name == band),
-                        ) { Text(name) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Band & mode", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                        Text("$band · $mode", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
                     }
-                }
-                Text("Decode on $band", color = Color(0xFF9AA6AE))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    tunesOn(band).forEach { tune ->
-                        Button(
-                            onClick = { showTune(tune) },
-                            colors = chipColors(tune.mode == mode),
-                        ) { Text(tune.label, fontSize = 12.sp) }
-                    }
+                    Button(onClick = { showTunePicker = true }) { Text("Change") }
                 }
                 OutlinedTextField(
                     value = dial,
@@ -351,7 +339,40 @@ class MainActivity : ComponentActivity() {
                 Text(gridNote, color = Color(0xFF9AA6AE))
             }
             if (showHeardWindow) HeardWindow()
+            if (showTunePicker) TunePickerWindow()
         }
+    }
+
+    @Composable
+    private fun TunePickerWindow() {
+        AlertDialog(
+            onDismissRequest = { showTunePicker = false },
+            title = { Text("Band & mode") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        bands().forEach { name ->
+                            Button(onClick = { pickBand(name) }, colors = chipColors(name == band)) { Text(name) }
+                        }
+                    }
+                    Text("Decode on $band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                        items(tunesOn(band), key = { "${it.band}-${it.mode}-${it.dialHz}" }) { tune ->
+                            Button(
+                                onClick = { showTune(tune); showTunePicker = false },
+                                colors = chipColors(tune.mode == mode),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            ) { Text(tune.label, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { showTunePicker = false }) { Text("Close") } },
+        )
     }
 
     @Composable
