@@ -22,11 +22,11 @@ class AdifLogTest {
     }
 
     @Test
-    fun manualLogRetainsAReceivedReportButNeverFakesSentReport() {
+    fun decodedReportIsNotOurReceivedReport() {
         val heard = HeardDecode("12:34:45", "SP9UPH F6DQZ +17", "F6DQZ", null, "+17")
         val qso = qsoFromHeard(heard, band = "20m", dialMhz = "14.074", dateUtc = "20261008")!!
-        assertEquals("+17", qso.rstRcvd)
-        assertTrue(qso.toAdif().contains("<RST_RCVD:3>+17"))
+        assertEquals(null, qso.rstRcvd)
+        assertFalse(qso.toAdif().contains("RST_RCVD"))
         assertFalse(qso.toAdif().contains("RST_SENT"))
     }
 

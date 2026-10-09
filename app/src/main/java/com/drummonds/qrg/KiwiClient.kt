@@ -82,7 +82,9 @@ class KiwiClient(
     fun tune(khz: Double) {
         freqKhz = khz
         if (armed) {
-            socket?.send("SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(khz)}")
+            val command = "SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(java.util.Locale.US, khz)}"
+            if (socket?.send(command) == true) onText("SDR queued: $command")
+            else onText("SDR tuning failed: connection is closed")
         }
     }
 
@@ -107,7 +109,7 @@ class KiwiClient(
             }
             webSocket.send("SET ident_user=QRG")
             webSocket.send("SET compression=0")
-            webSocket.send("SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(freqKhz)}")
+            webSocket.send("SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(java.util.Locale.US, freqKhz)}")
             webSocket.send("SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50")
             webSocket.send("SET AR OK in=$audioRate out=$audioRate")
             armed = true

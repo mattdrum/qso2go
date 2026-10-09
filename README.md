@@ -1,37 +1,34 @@
 # QRG
 
-Digital HF companion for Android. Operator callsign defaults to K4MBD. This repo is local-only. GPL-3.0-or-later.
+Receive-first digital HF companion for Android. Operator callsign defaults to K4MBD. GPL-3.0-or-later, local-only repository; no remotes or publishing.
 
-## This build
+## Current build: 0.6.0 / 32
 
-Mic and speaker, not at the same time. Listen opens the phone mic and draws a level trace. Speaker plays a one-second 1 kHz tone, and only when the mic is closed. Grid is typed, or filled from one GPS fix.
+- **Main** starts the app: source/setup, compact selected public SDR, searchable receiver popup, separate Band / Mode / Dial selectors, manual dial, grid and Start / Stop. Band/mode changes automatically choose the main existing table dial and retune the active SDR socket. Manual or alternate dial choices remain until the next band/mode change.
+- **Receive** shows the real-input waterfall with a directly adjacent reference strip on the same 0–3000 Hz axis. The public SDR path feeds a temporary FT8 `ft8_lib` bridge; the microphone feeds the waterfall only. All other listed modes explicitly say **decoder unavailable** and remain calling-frequency references. They never run FT8 under another label.
+- **History** is persisted, searchable and scrollable, scoped to the current band and mode across that pair's dials. Other context and unknown legacy metadata are excluded from the view, not erased. Receive's decode list is scoped more narrowly to the exact dial.
+- **Log** separately displays searchable, scrollable saved ADIF. A heard decode is not a QSO. Logging requires completed-contact confirmation and an operator-entered actual UTC date; no default to today's date or current tuning. Decoded message reports are not receiver SNR and are not copied into RST_RCVD. Legacy log records are preserved and labeled potentially unverified.
 
-## Verified on device
+Switching tabs does not stop receive. Stop stays available in the fixed header. Mic capture and the speaker diagnostic are never active together. Grid is typed or filled from a one-shot GPS fix. Speaker/fixture tests are collapsed under Diagnostics; fixtures are not inserted as live traffic.
 
-2026-10-08, S24 Ultra `SM_S928U1` at `192.168.50.67:41239` over the van VPN. Matthew confirmed mic, speaker, and one-shot GPS all work. Mic and speaker were not run at the same time.
+## Limits, not shipped claims
 
-## Later, not this phase
+Only the FT8 bridge is connected to live SDR. WSJT-X is the intended decoder target, **not the implementation in this APK**; there is no parity claim. The bridge ran the included fixture on the S24 previously, and live SDR decode history exists. Mic decoding, USB input routing, other decoders, measured clock offset, map, full-band chart and ADIF import/export/editing are not implemented. Current activity is portrait-only. Audio objects still belong to the Activity with a foreground keepalive service: tab switches were observed with receiving still active, but Home/process death/activity recreation is not fully verified and is not a fully service-owned receive lifecycle.
 
-Band chart: a separate page, not the strip under the waterfall. FCC privilege by license class, ARRL plan sections (CW, data, phone), and the mode spots. Zoom and scroll. License class is still unknown, so the edges are not in the app.
+This is not a transmitter: no CAT, PTT, auto-log, LoTW or invented SNR/DT/frequency offsets. Missing history dates prevent automatic QSO dating; the confirmation flow requires the actual date. Existing ADIF is shown raw rather than pretending a full parser/editor exists.
 
-## Decode
+## Verification
 
-The shipped decoder is still WSJT-X 3.0.2. The phone hook is the `ft8_lib` bridge, because NDK r26 has no Fortran compiler. On 2026-10-08 the S24 ran that hook on `fixtures/ft8-k1abc-w9xyz.wav` and logged `K1ABC W9XYZ EN37`. Live mic and SDR audio are not wired to it. Do not treat that line as WSJT-X parity.
-
-## Build
+See [UI rework](docs/UI_REWORK.md) and [device/review evidence](docs/UI_QA.md). Prior audio confirmation: 2026-10-08, Matthew confirmed mic, speaker (separately) and one-shot GPS on S24 Ultra SM-S928U1. Current test/device observations are kept separate from that user confirmation.
 
 ```bash
 export JAVA_HOME=$HOME/android-toolchain/jdk-17.0.20.1+1
 export PATH="$JAVA_HOME/bin:$HOME/android-toolchain/android-sdk/platform-tools:$PATH"
 cd ~/projects/qrg
+python -m unittest discover -s tests -p test_tabbed_ui.py
 $HOME/android-toolchain/gradle-8.7/bin/gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Host UI tests enforce source wiring; they are not a substitute for on-device interactions.
 
-Install when the S24 is on adb. The old wireless address in the Skyfall notes may be stale. Do not hardcode it.
-
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.drummonds.qrg/.MainActivity
-```
+Discover the current wireless adb target; do not assume an old port remains valid. Upgrade with `adb -s <device> install -r app/build/outputs/apk/debug/app-debug.apk` and launch `adb -s <device> shell am start -n com.drummonds.qrg/.MainActivity`. Never install an APK from a Gradle invocation whose unit tests failed.

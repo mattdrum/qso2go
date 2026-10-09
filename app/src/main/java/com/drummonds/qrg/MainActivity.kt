@@ -33,6 +33,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +50,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,11 +95,28 @@ class MainActivity : ComponentActivity() {
     private var waterfallTick by mutableStateOf(0)
     private var showStrip by mutableStateOf(true)
     private var showTunePicker by mutableStateOf(false)
-    private var showHeardWindow by mutableStateOf(false)
+    private var activeTab by mutableStateOf("Main")
+    private var inputSource by mutableStateOf("Public SDR")
+    private var showSourcePicker by mutableStateOf(false)
+    private var tuneSection by mutableStateOf("Band")
+    private var confirmLog by mutableStateOf(false)
+    private var historyQuery by mutableStateOf("")
+    private var receiveQuery by mutableStateOf("")
+    private var logQuery by mutableStateOf("")
+    private var savedAdif by mutableStateOf("")
+    private val mainScroll = ScrollState(0)
+    private val historyScroll = LazyListState()
+    private val receiveScroll = LazyListState()
+    private val logScroll = LazyListState()
+    @Volatile private var tuneGeneration = 0
+    private var slotGeneration = 0
+    private var slotBand = ""
+    private var slotMode = ""
+    private var slotDial = ""
+    private var slotUtc = ""
     private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var selectedHeard by mutableStateOf<HeardDecode?>(null)
-    private var adifCount by mutableStateOf(0)
     private var userLat: Double? = null
     private var userLon: Double? = null
     private var listings by mutableStateOf(emptyList<KiwiListing>())
@@ -102,7 +125,8 @@ class MainActivity : ComponentActivity() {
     private var receiverNote by mutableStateOf("Receivers appear after they answer.")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
-    private var sdrGen = 0
+    @Volatile private var sdrGen = 0
+    @Volatile private var collectAfterMs = 0L
     private val sdrRing = FloatArray(FFT_N)
     private var sdrWrite = 0
     private var sdrHave = 0
@@ -133,7 +157,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         heard = loadHeardHistory()
-        adifCount = loadAdifCount()
+        savedAdif = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE).getString(ADIF_KEY, "").orEmpty()
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
         val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -153,213 +177,222 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        val colors = darkColorScheme(
-            background = Color(0xFF0E1114),
-            surface = Color(0xFF1A1F24),
-            primary = Color(0xFFE0A100),
-            onBackground = Color(0xFFE8EEF2),
+        MaterialTheme(colorScheme = darkColorScheme(
+            background = Color(0xFF0E1114), surface = Color(0xFF1A1F24),
+            primary = Color(0xFFE0A100), onBackground = Color(0xFFE8EEF2),
             onSurface = Color(0xFFE8EEF2),
-        )
-        MaterialTheme(colorScheme = colors) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF0E1114))
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("QRG  $CALLSIGN", color = Color(0xFFE0A100), fontFamily = FontFamily.Monospace)
-                    Text(state.name.uppercase(), color = if (state == EarState.Listening) Color(0xFFE0A100) else Color(0xFF9AA6AE), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Band · mode · dial", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                        Text("$band · $mode · $dial MHz", color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace)
-                    }
-                    Button(onClick = { showTunePicker = true }) { Text("Change") }
-                }
-                OutlinedTextField(
-                    value = dial,
-                    onValueChange = {
-                        dial = it
-                        dialBanner = matchFrequency(it).banner
-                        parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
-                        retuneIfListening()
-                    },
-                    label = { Text("Dial MHz") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                Text(dialBanner, color = Color(0xFFE8EEF2))
-                Text(status, color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp)
-                            .background(Color(0xFF000000))
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            waterfallTick
-                            drawImage(
-                                image = waterfall.bitmap.asImageBitmap(),
-                                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                            )
+        )) {
+            Scaffold(
+                topBar = {
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("QRG · $CALLSIGN", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                            Text(state.name.uppercase(), fontSize = 12.sp)
                         }
-                        FrequencyTicks()
-                    }
-                    if (showStrip) BandStrip(band, dial)
-                }
-                val liveHeard = decodesForContext(heard, band, mode, dial)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Live · $band · $mode · $dial", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    Button(onClick = { showHeardWindow = true }) { Text("History") }
-                }
-                if (liveHeard.isEmpty()) {
-                    Text("No live decodes on this dial.", color = Color(0xFF9AA6AE), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                } else {
-                    val headerColor = Color(0xFF9AA6AE)
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("UTC", Modifier.weight(1.0f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                        Text("CALL", Modifier.weight(1.15f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                        Text("GRID", Modifier.weight(0.8f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                        Text("RPT", Modifier.weight(0.65f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                        Text("MESSAGE", Modifier.weight(2.4f), color = headerColor, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    }
-                    liveHeard.take(5).forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (selectedHeard == item) Color(0xFF25303A) else Color.Transparent)
-                                .clickable { selectedHeard = item },
-                        ) {
-                            Text(item.utc, Modifier.weight(1.0f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
-                            Text(item.callsign ?: "", Modifier.weight(1.15f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
-                            Text(item.grid ?: "", Modifier.weight(0.8f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
-                            Text(item.report ?: "", Modifier.weight(0.65f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
-                            Text(item.text, Modifier.weight(2.4f), color = Color(0xFFE8EEF2), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
+                        Text("$band · $mode · $dial MHz", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        if (state != EarState.Idle) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(sourceLabel, Modifier.weight(1f), fontSize = 11.sp)
+                                Button(onClick = { stopAll() }) { Text("Stop") }
+                            }
                         }
                     }
-                    val selected = selectedHeard
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            selected?.let { "Selected ${it.callsign ?: "decode"}" }
-                                ?: "Select a decode to log a confirmed QSO.",
-                            modifier = Modifier.weight(1f),
-                            color = Color(0xFF9AA6AE),
-                            fontSize = 11.sp,
-                        )
-                        Button(onClick = { logSelectedDecode() }, enabled = selected?.callsign != null) { Text("Log QSO") }
+                },
+                bottomBar = {
+                    NavigationBar {
+                        listOf("Main", "Receive", "History", "Log").forEach { name ->
+                            NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
+                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; else -> "✓" }) },
+                                label = { Text(name) })
+                        }
+                    }
+                },
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                    when (activeTab) {
+                        "Main" -> MainTab()
+                        "Receive" -> ReceiveTab()
+                        "History" -> DecodeList(historyForContext(heard, band, mode), true)
+                        "Log" -> LogTab()
                     }
                 }
-                val selectedReceiver = listings.firstOrNull { it.host == selectedHost }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Public SDR", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                        Text(
-                            selectedReceiver?.name ?: "Automatic nearest receiver",
-                            color = Color(0xFFE8EEF2),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    Button(onClick = {
-                        showReceivers = true
-                        refreshReceivers()
-                    }) { Text("Choose") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { askMic() }, enabled = state != EarState.Listening) { Text("Mic") }
-                    Button(onClick = { startSdr() }, enabled = state == EarState.Idle) { Text("SDR") }
-                    Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
-                    Button(onClick = { showTools = !showTools }) { Text(if (showTools) "Close tools" else "Tools") }
-                }
-                if (showTools) {
-                    Text("Diagnostic tools", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker test") }
-                        Button(onClick = { showStrip = !showStrip }) { Text(if (showStrip) "Hide strip" else "Show strip") }
-                        Button(onClick = { decodeFixture() }) { Text("FT8 fixture") }
-                    }
-                }
-                OutlinedTextField(
-                    value = grid,
-                    onValueChange = { grid = it.uppercase().take(6) },
-                    label = { Text("Grid") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                Button(onClick = { askGrid() }) { Text("Use GPS once") }
-                Text(gridNote, color = Color(0xFF9AA6AE))
             }
-            if (showHeardWindow) HeardWindow()
             if (showTunePicker) TunePickerWindow()
             if (showReceivers) ReceiverPickerWindow()
+            if (showSourcePicker) SourcePicker()
+            if (confirmLog) ConfirmLogWindow()
         }
     }
 
     @Composable
+    private fun MainTab() {
+        Column(Modifier.fillMaxSize().verticalScroll(mainScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Station setup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text("Input / source", color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(inputSource)
+                    if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: "Automatic receiver · nearest with GPS", fontSize = 12.sp)
+                }
+                Button(onClick = { showSourcePicker = true }) { Text("Source") }
+                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true; refreshReceivers() }) { Text("Choose") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f)) { Text("Band: $band", fontSize = 12.sp) }
+                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f)) { Text("Mode: $mode", fontSize = 12.sp) }
+                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f)) { Text("Dials", fontSize = 12.sp) }
+            }
+            OutlinedTextField(value = dial, onValueChange = {
+                dial = it; dialBanner = matchFrequency(it).banner
+                parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
+                retuneIfListening()
+            }, label = { Text("Dial MHz · manual entry") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text(dialBanner, fontSize = 12.sp)
+            Text(if (mode == "FT8") "FT8 bridge on public SDR only. Not WSJT-X. Mic: waterfall only." else "$mode decoder unavailable · frequency reference and waterfall only.", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
+                Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
+            }
+            Text(status, fontSize = 12.sp)
+            OutlinedTextField(value = grid, onValueChange = { grid = it.uppercase().take(6) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { askGrid() }) { Text("Use GPS once") }
+                Text(gridNote, Modifier.padding(start = 8.dp), fontSize = 11.sp)
+            }
+            TextButton(onClick = { showTools = !showTools }) { Text(if (showTools) "Hide diagnostics" else "Diagnostics") }
+            if (showTools) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { playTone() }, enabled = state == EarState.Idle) { Text("Speaker test") }
+                    Button(onClick = { decodeFixture() }, enabled = state == EarState.Idle && !decodeBusy) { Text("FT8 fixture") }
+                }
+                Text("Fixture output is diagnostic only; never saved as heard traffic.", fontSize = 11.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun SourcePicker() {
+        AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text("Receive input") }, text = {
+            Column {
+                listOf("Mic", "Public SDR", "USB audio (unavailable)").forEach { source ->
+                    Button(onClick = {
+                        if (inputSource != source && state != EarState.Idle) stopAll()
+                        inputSource = source; showSourcePicker = false
+                    }, modifier = Modifier.fillMaxWidth(), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(source) }
+                }
+                Text("Mic is capture-only. USB routing is not implemented in this build.", fontSize = 12.sp)
+            }
+        }, confirmButton = { TextButton(onClick = { showSourcePicker = false }) { Text("Close") } })
+    }
+
+    @Composable
+    private fun ReceiveTab() {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text(if (state == EarState.Listening) sourceLabel else "No active input · start on Main. Last waterfall retained.", fontSize = 11.sp)
+            Column {
+                Box(Modifier.fillMaxWidth().height(110.dp).background(Color.Black)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        waterfallTick
+                        drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                    }
+                    FrequencyTicks()
+                }
+                if (showStrip) BandStrip(band, dial)
+            }
+            TextButton(onClick = { showStrip = !showStrip }) { Text(if (showStrip) "Hide frequency reference" else "Show frequency reference") }
+            if (mode != "FT8") {
+                Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
+                Text("This mode is a calling-frequency reference only. No text, image or audio decoder is connected. FT8 is not run under this mode.", fontSize = 13.sp)
+            } else {
+                Text("SDR FT8 bridge · clock not measured", fontSize = 10.sp)
+                Text("Reports are message content, not receiver SNR.", fontSize = 10.sp)
+                Box(Modifier.weight(1f)) { DecodeList(decodesForContext(heard, band, mode, dial), false) }
+            }
+        }
+    }
+
+    @Composable
+    private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
+        val query = if (history) historyQuery else receiveQuery
+        val rows = entries.filter { item -> query.isBlank() || listOfNotNull(item.utc, item.band, item.mode, item.dialMhz, item.callsign, item.grid, item.report, item.text).any { it.contains(query, true) } }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(if (history) "Search history · call, grid, band, mode, dial" else "Search active FT8 decodes") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text("${rows.size} matches · ${entries.size} stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 11.sp)
+            if (rows.isEmpty()) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
+            LazyColumn(Modifier.weight(1f), state = if (history) historyScroll else receiveScroll, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(rows) { item ->
+                    Column(Modifier.fillMaxWidth().background(if (selectedHeard == item) Color(0xFF25303A) else MaterialTheme.colorScheme.surface).clickable { selectedHeard = item }.padding(12.dp)) {
+                        Text("${item.utc} UTC · ${item.callsign ?: "unknown call"} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        Text("${item.band ?: "unknown band"} · ${item.mode ?: "unknown mode"} · ${item.dialMhz ?: "unknown dial"} MHz", fontSize = 11.sp)
+                        Text(item.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        if (item.report != null) Text("Message report: ${item.report} (not receiver SNR)", fontSize = 11.sp)
+                    }
+                }
+            }
+            selectedHeard?.let { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Selected ${item.callsign ?: "decode"} · not proof of a QSO", Modifier.weight(1f), fontSize = 11.sp)
+                    Button(onClick = { confirmLog = true }, enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LogTab() {
+        val records = savedAdif.split("<EOR>").filter { it.isNotBlank() }
+        val rows = records.filter { it.contains(logQuery, true) }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Local QSO log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text("Saved ADIF, separate from heard history. Legacy records may contain unverified defaults. No export, import or editing yet.", fontSize = 12.sp)
+            OutlinedTextField(value = logQuery, onValueChange = { logQuery = it }, label = { Text("Search saved ADIF · call, date, band, mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text("${rows.size} matches · ${records.size} saved records", fontSize = 11.sp)
+            if (rows.isEmpty()) Text(if (logQuery.isBlank()) "No confirmed QSOs logged." else "No matching records.")
+            LazyColumn(Modifier.weight(1f), state = logScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(rows) { record -> Text(record + "<EOR>", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ConfirmLogWindow() {
+        var date by remember { mutableStateOf("") }
+        val item = selectedHeard ?: return
+        val validDate = runCatching { java.time.LocalDate.parse(date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isSuccess && date.length == 8
+        AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text("Confirm completed QSO") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Only log if you completed this contact. A decode is not a QSO.")
+                Text("${item.callsign} · ${item.band} · ${item.mode} · ${item.dialMhz} MHz · ${item.utc} UTC")
+                Text("History has no date. Enter the actual UTC contact date. Reports are omitted: the decoded report is not your received report.", fontSize = 12.sp)
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Actual UTC date YYYYMMDD") }, singleLine = true)
+            }
+        }, confirmButton = { Button(onClick = { logSelectedDecode(date); confirmLog = false }, enabled = validDate) { Text("Confirm and save") } }, dismissButton = { TextButton(onClick = { confirmLog = false }) { Text("Cancel") } })
+    }
+
+    @Composable
     private fun TunePickerWindow() {
-        AlertDialog(
-            onDismissRequest = { showTunePicker = false },
-            title = { Text("Band · mode · dial") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Band", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        bands().forEach { name ->
-                            Button(onClick = { pickBand(name) }, colors = chipColors(name == band)) { Text(name) }
+        var query by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { showTunePicker = false }, title = { Text("Choose $tuneSection") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("$band · $mode · band/mode changes set the main listed dial. Dials allows alternatives.", fontSize = 12.sp)
+                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search $tuneSection") }, singleLine = true)
+                LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
+                    when (tuneSection) {
+                        "Band" -> items(bands().filter { it.contains(query, true) }) { name ->
+                            Button(onClick = { pickBand(name); showTunePicker = false }, modifier = Modifier.fillMaxWidth(), colors = chipColors(name == band)) { Text(name) }
                         }
-                    }
-                    Text("Mode", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        modesOn(band).forEach { candidate ->
-                            Button(onClick = { mode = candidate }, colors = chipColors(candidate == mode)) { Text(candidate) }
+                        "Mode" -> items(modesOn(band).filter { it.contains(query, true) }) { candidate ->
+                            Button(onClick = { pickMode(candidate); showTunePicker = false }, modifier = Modifier.fillMaxWidth(), colors = chipColors(candidate == mode)) { Text(candidate) }
                         }
-                    }
-                    val dials = dialsFor(band, mode)
-                    Text(if (dials.size > 1) "Dial frequency — choose one" else "Dial frequency", color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(220.dp)) {
-                        items(dials, key = { "${it.band}-${it.mode}-${it.dialHz}" }) { tune ->
-                            Button(
-                                onClick = { showTune(tune); showTunePicker = false },
-                                colors = chipColors(mhzText(tune.dialHz) == dial),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            ) { Text(tune.label, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                        else -> items(dialsFor(band, mode).filter { it.label.contains(query, true) }) { tune ->
+                            Button(onClick = { showTune(tune); showTunePicker = false }, modifier = Modifier.fillMaxWidth(), colors = chipColors(mhzText(tune.dialHz) == dial)) { Text(tune.label, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                         }
                     }
                 }
-            },
-            confirmButton = { Button(onClick = { showTunePicker = false }) { Text("Close") } },
-        )
+            }
+        }, confirmButton = { TextButton(onClick = { showTunePicker = false }) { Text("Close") } })
     }
 
     @Composable
@@ -408,54 +441,24 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    @Composable
-    private fun HeardWindow() {
-        var query by remember { mutableStateOf("") }
-        val rows = heard.filter { item ->
-            query.isBlank() || listOfNotNull(item.callsign, item.grid, item.report, item.text)
-                .any { it.contains(query, ignoreCase = true) }
-        }
-        AlertDialog(
-            onDismissRequest = { showHeardWindow = false },
-            title = { Text("Heard history · ${rows.size} matches") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Search callsign, grid, report, message") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
-                        items(rows, key = { "${it.utc}-${it.text}" }) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(if (selectedHeard == item) Color(0xFF25303A) else Color.Transparent)
-                                    .clickable { selectedHeard = item; showHeardWindow = false }
-                                    .padding(vertical = 6.dp),
-                            ) {
-                                Text(item.utc, Modifier.weight(0.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.band ?: "?", Modifier.weight(0.55f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.mode ?: "?", Modifier.weight(0.7f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.dialMhz ?: "?", Modifier.weight(0.9f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.callsign ?: "", Modifier.weight(1.0f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.grid ?: item.report.orEmpty(), Modifier.weight(0.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                                Text(item.text, Modifier.weight(1.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { Button(onClick = { showHeardWindow = false }) { Text("Close") } },
-        )
-    }
-
     private fun pickBand(name: String) {
         band = name
-        if (mode !in modesOn(name)) mode = modesOn(name).firstOrNull() ?: mode
-        dialBanner = "Select a $name $mode dial, or enter one manually."
+        applyPrimaryDial()
+    }
+
+    private fun pickMode(name: String) {
+        mode = name
+        applyPrimaryDial()
+    }
+
+    private fun applyPrimaryDial() {
+        val primary = tuneFor(mode, band)
+        if (primary == null) {
+            tuneGeneration++
+            stopAll()
+            dial = ""
+            dialBanner = "No listed $band $mode dial. Choose another pair or enter a dial manually."
+        } else showTune(primary)
     }
 
     private fun showTune(tune: DecodeTune) {
@@ -531,7 +534,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         Text(
-            "Same 0–3000 Hz window as the waterfall. Gold is a dial window. Blue is a signal.",
+            "0–3000 Hz USB · gold: dial · blue: signal",
             color = Color(0xFF9AA6AE),
             fontSize = 12.sp,
         )
@@ -554,6 +557,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun retuneIfListening() {
+        tuneGeneration++
+        collectAfterMs = System.currentTimeMillis() + 1_000
+        collecting = false
+        slotFill = 0
         val hz = parseFrequency(dial) ?: return
         if (bandNear(hz) == null) return
         collecting = false
@@ -591,6 +598,7 @@ class MainActivity : ComponentActivity() {
     private fun chooseReceiver(row: KiwiListing) {
         if (!row.open) return
         selectedHost = row.host
+        inputSource = "Public SDR"
         val plan = receiverSelectionPlan(state, kiwi != null)
         if (plan.stopCurrent) {
             sdrGen++
@@ -649,18 +657,24 @@ class MainActivity : ComponentActivity() {
         collecting = false
         val gen = sdrGen
         kiwi = KiwiClient(
-            onPcm = { rate, samples -> onSdrPcm(rate, samples) },
-            onText = { line -> mainHandler.post { if (gen == sdrGen) status = line } },
+            onPcm = { rate, samples -> if (gen == sdrGen) onSdrPcm(rate, samples) },
+            onText = { line -> Log.i("QRG", line); mainHandler.post { if (gen == sdrGen) status = line } },
         ).also { it.start(listing, dialKhz(hz)) }
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray) {
         pushSdrWaterfall(shortsToFloat(resampleShorts(pcm, rate, SAMPLE_RATE)))
+        if (mode != "FT8") { collecting = false; return }
         val into = System.currentTimeMillis() % 15_000
         if (!collecting) {
-            if (into < 500) {
+            if (into < 500 && System.currentTimeMillis() >= collectAfterMs) {
                 collecting = true
                 slotFill = 0
+                slotGeneration = tuneGeneration
+                slotBand = band
+                slotMode = mode
+                slotDial = dial
+                slotUtc = utcNow()
             }
             return
         }
@@ -704,28 +718,37 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun decodeSlot(pcm: ShortArray) {
+        if (mode != "FT8") return
+        if (slotGeneration != tuneGeneration || slotMode != "FT8") return
+        val capturedBand = slotBand
+        val capturedMode = slotMode
+        val capturedDial = slotDial
+        val capturedUtc = slotUtc
+        val gen = sdrGen
+        val tuning = tuneGeneration
         if (decodeBusy) {
             mainHandler.post { status = "Bridge busy. Slot skipped." }
             return
         }
         decodeBusy = true
         Thread {
-            val file = java.io.File(cacheDir, "sdr-slot.wav")
-            writePcmWav(file.absolutePath, pcm, 12_000)
-            val text = Ft8Bridge.decodeWav(file.absolutePath)
-            Log.i("QRG", "sdr bridge: $text")
-            decodeBusy = false
-            mainHandler.post {
-                status = "Bridge, not WSJT-X. $text"
-                val capturedBand = band
-                val capturedMode = mode
-                val capturedDial = dial
-                val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, utcNow(), capturedBand, capturedMode, capturedDial) }.toList()
-                if (incoming.isNotEmpty()) {
-                    heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
-                    saveHeardHistory(heard)
+            try {
+                val file = java.io.File(cacheDir, "sdr-slot.wav")
+                writePcmWav(file.absolutePath, pcm, 12_000)
+                val text = Ft8Bridge.decodeWav(file.absolutePath)
+                Log.i("QRG", "sdr bridge: $text")
+                mainHandler.post {
+                    if (gen != sdrGen || tuning != tuneGeneration) return@post
+                    status = "FT8 bridge, not WSJT-X. $text"
+                    val incoming = text.lineSequence().mapNotNull { parseHeardDecode(it, capturedUtc, capturedBand, capturedMode, capturedDial) }.filter { it.callsign != null }.toList()
+                    if (incoming.isNotEmpty()) {
+                        heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
+                        saveHeardHistory(heard)
+                    }
                 }
-            }
+            } catch (error: Exception) {
+                mainHandler.post { if (gen == sdrGen) status = "FT8 bridge failed: ${error.message}" }
+            } finally { decodeBusy = false }
         }.start()
     }
 
@@ -912,21 +935,19 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    private fun loadAdifCount(): Int = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE)
-        .getString(ADIF_KEY, "").orEmpty().split("<EOR>").count { it.isNotBlank() }
-
-    private fun logSelectedDecode() {
+    private fun logSelectedDecode(dateUtc: String) {
         val selected = selectedHeard ?: return
-        val qso = qsoFromHeard(selected, selected.band ?: band, selected.dialMhz ?: dial, utcDateNow(), selected.mode ?: mode)
-        if (qso == null) {
-            status = "That decode has no callsign to log."
-            return
-        }
+        val capturedBand = selected.band ?: return
+        val capturedDial = selected.dialMhz ?: return
+        val capturedMode = selected.mode ?: return
+        if (dateUtc.length != 8 || runCatching { java.time.LocalDate.parse(dateUtc, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isFailure) return
+        val qso = qsoFromHeard(selected, capturedBand, capturedDial, dateUtc, capturedMode) ?: return
         val prefs = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE)
         val current = prefs.getString(ADIF_KEY, "").orEmpty()
         prefs.edit().putString(ADIF_KEY, current + qso.toAdif()).apply()
-        adifCount++
-        status = "Logged ${qso.callsign} to local ADIF."
+        savedAdif = prefs.getString(ADIF_KEY, "").orEmpty()
+        selectedHeard = null
+        status = "Logged confirmed ${qso.callsign} to local ADIF."
     }
 
     private fun stopAll() {
@@ -975,10 +996,6 @@ class MainActivity : ComponentActivity() {
 
 private fun Double.format(): String = "%.4f".format(this)
 private fun utcNow(): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
-    .withZone(java.time.ZoneOffset.UTC)
-    .format(java.time.Instant.now())
-
-private fun utcDateNow(): String = java.time.format.DateTimeFormatter.BASIC_ISO_DATE
     .withZone(java.time.ZoneOffset.UTC)
     .format(java.time.Instant.now())
 

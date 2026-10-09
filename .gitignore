@@ -16,3 +16,4 @@ third_party/ft8_lib/decode_ft8
 third_party/ft8_lib/libft8.a
 third_party/ft8_lib/gen_ft8
 third_party/ft8_lib/test_ft8
+tests/__pycache__/

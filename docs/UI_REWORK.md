@@ -1,34 +1,27 @@
-# QRG listen-surface rework
+# QRG tabbed operating surface
 
-## Direction: compact radio console
+## Current direction
 
-QRG has passed its initial proof phase: mic, SDR, GPS, live bridge decodes, the waterfall, foreground receive, and local history have all been exercised on the S24. The normal surface must now privilege operating over test controls.
+Main is the starting tab: input/source, compact selected SDR and a temporary searchable receiver popup, separate Band / Mode / Dial pickers, manual dial, grid and Start / Stop. Band or mode changes select the main listed dial (`tuneFor`, first matching table row) and retune the existing SDR socket; no new frequencies are invented. Alternate dial selection and manual entry remain until the next band/mode change. If the pair has no listed dial, clear the dial and stop stale receive rather than choosing an unrelated mode. Receiver choices close immediately. Mic remains available; USB is explicitly unavailable, not an alias for the mic. Diagnostics are collapsed.
 
-The target is a compact, utilitarian radio console—not a tabbed social app and not a WSJT-X clone.
+The fixed header and bottom navigation stay outside each tab's scrolling content. Receive is not stopped on tab change. Stop is available in the header while receiving. Each workspace owns its search and scroll state across tab switches.
 
-## Information hierarchy
+- **Receive:** real-input waterfall and immediately adjacent frequency reference on the same 0–3000 Hz axis. FT8 has a searchable active-context decode list. Other modes show an explicit decoder-unavailable surface: calling-frequency references and waterfall only, no counterfeit text/image/audio outputs. Only the public SDR path currently feeds the FT8 bridge. Mic is waterfall-only. The bridge is not WSJT-X and clock offset has not been measured.
+- **History:** local persisted decodes scoped to the current band and mode, across all dials for that pair. Title and counts identify that scope; search applies only within it. Other bands/modes and legacy unknown band/mode entries are excluded without destroying them or inventing context. Readable multiline rows instead of clipped tiny columns; no five-row limit. No unsolicited All toggle.
+- **Log:** independently searchable/scrollable raw saved ADIF records. This is not a heard list. Legacy records may have unverified defaults. Import/export/editing are not implemented.
 
-The main screen is an operational console. Dense lists are opened in windows and must be independently scrollable and searchable: Heard history, receiver selection, and the ADIF log.
+## Honesty and logging
 
-1. **Receive bar** — callsign, listener state, input/source, UTC, and the active dial. It remains visible before the waterfall.
-2. **Frequency control** — separate `Band`, `Mode`, and `Dial` choices. A mode does not imply a single dial: after selecting a band and decoder mode, the picker must show all valid dial frequencies when more than one exists. The dial field remains independently editable. The banner explains the calling-frequency match without repeating status paragraphs.
-3. **Waterfall** — the primary visual object. Retain the 0–3000 Hz shared strip and its WSJT-X-compatible 2.9 Hz bins.
-4. **Action rail** — receive/stop and compact source selection. Receiver choices open a searchable, scrollable window. Only receivers with a currently open public API slot are shown. US receivers group as Northwest USA / Northeast USA / Southwest USA / Southeast USA / Central USA; receivers elsewhere group by country. Speaker and fixture are diagnostic actions; they must leave the ordinary operating path.
-5. **Heard table** — UTC, callsign, grid, report, and original message. Tap chooses a decode; selection is visually distinct.
-6. **Manual log rail** — selected decode, an explicit reminder that a decode is not proof of a QSO, and `Log QSO`. It never auto-logs.
+A message report belongs to the on-air message, not our receiver SNR, and is not automatically copied to RST_RCVD. No invented receiver SNR, DT, offset or confidence percentage.
 
-## Interaction rules
+Logging requires a selected decode with saved band/mode/dial, an explicit completed-QSO confirmation and a manually supplied valid UTC date. History does not currently store the decode date, so today's date must not be silently substituted. No fallback to current tuning for old rows. No auto-log, no manufactured sent report. Confirmation displays the saved time/context for operator review. Cancel must leave the log unchanged. Full ADIF parsing, operator report editing and timestamp/history migration remain follow-ups.
 
-- Selecting an open receiver starts it immediately and is the source-selection action.
-- A dial/band/mode change retunes the active SDR.
-- The receiver browser is a compact, temporary panel. It closes after a choice.
-- The Heard table is local history, not an ADIF log.
-- ADIF is opt-in: an operator taps a real decode, confirms the contact is completed, then taps `Log QSO`.
-- The debug fixture remains available only until the shipped decoder replaces the bridge, but it should be demoted behind a small tools affordance in the next visual pass.
+## Receive integrity
 
-## Follow-up implementation slices
+Unsupported modes bypass FT8 slot collection/decoding. Tuning changes invalidate an in-flight slot; saved context comes from slot capture, not completion. Late results after Stop, receiver switch or retune are discarded. Tab clicks change only the workspace, not the audio path. Existing persisted history is loaded without destructive migration.
 
-1. Apply the compact header and action rail; move test-only Speaker/Fixture controls out of the normal flow.
-2. Put receiver choices in a bottom sheet / dialog with a fixed header and scrollable compact rows.
-3. Add a real local ADIF log view and Android document export. Never export automatically.
-4. Add the map and full-band reference as separately opened views, not a bottom tab bar.
+## Verification
+
+Run `python -m unittest discover -s tests -p test_tabbed_ui.py` for host UI wiring contracts and Gradle `:app:testDebugUnitTest :app:assembleDebug`. Source contracts are not Compose interaction tests; real S24 UIAutomator checks are required. Device observations and independent review are recorded in `docs/UI_QA.md`.
+
+Portrait remains the existing Android activity orientation. Full landscape/tablet adaptation, USB audio, additional decoders, map, band-plan chart, measured clock and a service-owned capture lifecycle are not added by this redesign.

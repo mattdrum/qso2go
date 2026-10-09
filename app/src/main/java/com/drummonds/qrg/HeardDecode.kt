@@ -29,6 +29,9 @@ fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: Strin
     return HeardDecode(utc, text, callsign, grid, report, band, mode, dialMhz)
 }
 
+fun historyForContext(entries: List<HeardDecode>, band: String, mode: String): List<HeardDecode> =
+    entries.filter { it.band == band && it.mode == mode }
+
 fun decodesForContext(entries: List<HeardDecode>, band: String, mode: String, dialMhz: String): List<HeardDecode> =
     entries.filter { it.band == band && it.mode == mode && it.dialMhz == dialMhz }
 

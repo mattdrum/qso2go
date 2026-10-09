@@ -39,7 +39,8 @@ fun qsoFromHeard(heard: HeardDecode, band: String, dialMhz: String, dateUtc: Str
         freqMhz = dialMhz,
         mode = mode,
         grid = heard.grid,
-        rstRcvd = heard.report,
+        // A message report describes someone else's reception, not ours.
+        rstRcvd = null,
         decodedText = heard.text,
     )
 }
