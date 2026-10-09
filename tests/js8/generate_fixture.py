@@ -37,18 +37,18 @@ def compound(call, grid, cq=True):
     assert len(bits) == 72
     return ''.join(ALPHA72[int(bits[i:i+6], 2)] for i in range(0, 72, 6))
 
-def render(tones, path, frequency=1000.0, start=0.5):
-    # Continuous-phase 8-FSK, 1920 samples/symbol, cosine edge taper.
-    # The JS8 on-air channel symbols are genuine; generator is not a recording.
+def render(tones, path, frequency=1000.0, start=0.5, symbol_samples=1920, spacing=6.25, seconds=15):
+    # Continuous-phase 8-FSK. Channel symbols come from the upstream encoder.
     rate = 12000
-    pcm = array.array('h', [0] * (15 * rate))
+    pcm = array.array('h', [0] * (seconds * rate))
     phase = 0.0
     offset = round(start * rate)
+    span = 79 * symbol_samples
     for symbol, tone in enumerate(tones):
-        for i in range(1920):
-            pos = symbol * 1920 + i
-            phase += 2 * math.pi * (frequency + 6.25 * tone) / rate
-            edge = min(pos / 120, (79 * 1920 - 1 - pos) / 120, 1)
+        for i in range(symbol_samples):
+            pos = symbol * symbol_samples + i
+            phase += 2 * math.pi * (frequency + spacing * tone) / rate
+            edge = min(pos / 120, (span - 1 - pos) / 120, 1)
             envelope = 0.5 - 0.5 * math.cos(math.pi * max(edge, 0))
             pcm[offset + pos] = round(14000 * math.sin(phase) * envelope)
     if sys.byteorder != 'little':

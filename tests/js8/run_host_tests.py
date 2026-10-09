@@ -92,3 +92,15 @@ print('unsupported compound and malformed dense frames: PASS')
 assert lib.qrg_decode_js8_wav(os.fsencode(p),out,4) == -1
 assert lib.qrg_decode_js8_wav(None,out,len(out)) == -1
 print('null path and small output buffer: PASS')
+lib.qrg_decode_js8_wav_speed.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+lib.qrg_decode_js8_wav_speed.restype = ctypes.c_int
+for speed_name, code in [('Fast',1),('Turbo',2),('Slow',4),('Ultra',8)]:
+    wav = ROOT/'fixtures'/f'js8-{speed_name.lower()}-cq-kn4crd.wav'
+    expected = json.loads(wav.with_suffix('.json').read_text())['expected']
+    out = ctypes.create_string_buffer(2048)
+    n = lib.qrg_decode_js8_wav_speed(os.fsencode(wav), code, out, len(out))
+    assert (n, out.value.decode()) == (1, expected), (speed_name, n, out.value)
+    print(speed_name, out.value.decode())
+# A Fast waveform must not be accepted by the Normal decoder.
+assert decode(ROOT/'fixtures/js8-fast-cq-kn4crd.wav')[1] != 'KN4CRD: CQ CQ CQ EM73'
+print('Fast is not Normal: PASS')

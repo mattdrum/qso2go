@@ -2,7 +2,13 @@
 package com.drummonds.qrg
 
 /** Immutable tuning snapshot saved when an audio slot starts, not on completion. */
-data class ReceiveContext(val band: String, val mode: String, val dialMhz: String, val utc: String) {
+data class ReceiveContext(
+    val band: String,
+    val mode: String,
+    val dialMhz: String,
+    val utc: String,
+    val js8Speed: String = "Normal",
+) {
     fun parse(text: String): List<HeardDecode> = text.lineSequence().mapNotNull {
         parseHeardDecode(it, utc, band, mode, dialMhz)
     }.toList()
@@ -10,8 +16,26 @@ data class ReceiveContext(val band: String, val mode: String, val dialMhz: Strin
 
 fun supportsWidebandReceive(mode: String): Boolean = mode == "FT8" || mode == "JS8"
 
+fun js8SpeedCode(name: String): Int = when (name) {
+    "Fast" -> 1
+    "Turbo" -> 2
+    "Slow" -> 4
+    "Ultra" -> 8
+    else -> 0
+}
+
+fun js8PeriodMs(name: String): Long = when (js8SpeedCode(name)) {
+    1 -> 10_000
+    2 -> 6_000
+    4 -> 30_000
+    8 -> 4_000
+    else -> 15_000
+}
+
+fun js8SlotSamples(name: String): Int = (js8PeriodMs(name) / 1000L * 12_000L).toInt()
+
 fun decodeReceivedWav(path: String, context: ReceiveContext): String = when (context.mode) {
     "FT8" -> Ft8Bridge.decodeWav(path)
-    "JS8" -> Js8Bridge.decodeWav(path)
+    "JS8" -> Js8Bridge.decodeWav(path, js8SpeedCode(context.js8Speed))
     else -> "no decode"
 }

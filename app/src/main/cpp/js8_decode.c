@@ -229,7 +229,7 @@ static int js8_load_wav(const char *path, float *signal) {
                 || le32(header+8)!=24000 || le16(header+12)!=2 || le16(header+14)!=16) goto done;
             have_format = 1;
         } else if (!memcmp(header,"data",4)) {
-            if (!have_format || size%2 || size/2<79*1920 || size/2>180000) goto done;
+            if (!have_format || size%2 || size/2 < 79*384 || size/2 > 32*12000) goto done;
             for (unsigned i=0;i<size/2;++i) {
                 unsigned char sample[2];
                 if (fread(sample,1,2,file)!=2) goto done;
@@ -249,7 +249,7 @@ int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     if (!path) { snprintf(out,out_len,"wav error"); return -1; }
-    float *signal = malloc(180000 * sizeof *signal);
+    float *signal = malloc(32 * 12000 * sizeof *signal);
     if (!signal) { snprintf(out,out_len,"memory error"); return -1; }
     int count = js8_load_wav(path,signal);
     if (count < 0) {
@@ -277,4 +277,127 @@ int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
     monitor_free(&mon);
     if(!decoded) snprintf(out,out_len,"no decode");
     return decoded;
+}
+
+static int js8_find_speed_candidates(const ftx_waterfall_t *wf, const int costas[3][7], ftx_candidate_t candidates[140]) {
+    int count = 0;
+    for (int time = -8; time < 40; ++time)
+    for (int ts = 0; ts < wf->time_osr; ++ts)
+    for (int fs = 0; fs < wf->freq_osr; ++fs)
+    for (int freq = 0; freq + 7 < wf->num_bins; ++freq) {
+        int sum = 0, samples = 0;
+        for (int group = 0; group < 3; ++group)
+        for (int s = 0; s < 7; ++s) {
+            int block = time + 36*group + s;
+            if (block < 0 || block >= wf->num_blocks) continue;
+            int off = (((block*wf->time_osr+ts)*wf->freq_osr+fs)*wf->num_bins)+freq;
+            const WF_ELEM_T *mag = wf->mag + off;
+            int tone = costas[group][s];
+            for (int other=0; other<8; ++other) if (other != tone) {
+                sum += WF_ELEM_MAG_INT(mag[tone]) - WF_ELEM_MAG_INT(mag[other]);
+                ++samples;
+            }
+        }
+        int score = samples ? sum/samples : 0;
+        if (score < 10) continue;
+        ftx_candidate_t candidate = {.time_offset=time,.time_sub=ts,.freq_offset=freq,.freq_sub=fs,.score=score};
+        if (count < 140) candidates[count++] = candidate;
+        else {
+            int worst = 0;
+            for (int i=1; i<count; ++i) if (candidates[i].score < candidates[worst].score) worst=i;
+            if (score > candidates[worst].score) candidates[worst] = candidate;
+        }
+    }
+    for (int i=1; i<count; ++i) {
+        ftx_candidate_t value = candidates[i]; int j=i;
+        while(j>0 && candidates[j-1].score < value.score) {candidates[j]=candidates[j-1]; --j;}
+        candidates[j]=value;
+    }
+    return count;
+}
+
+static int js8_decode_grid(const ftx_waterfall_t *wf, const int costas[3][7], char *out, int out_len) {
+    ftx_candidate_t candidates[140];
+    int total = js8_find_speed_candidates(wf, costas, candidates);
+    uint8_t seen[50][75]; int decoded=0, written=0;
+    for (int c=0;c<total && decoded<50;++c) {
+        float llr[174]; uint8_t bits[87]; char text[256];
+        if (!js8_extract(wf,&candidates[c],llr) || !js8_bp(llr,bits)) continue;
+        if (!unpack_js8(bits,text,sizeof text)) continue;
+        int duplicate=0;
+        for(int i=0;i<decoded;++i) if(!memcmp(bits,seen[i],75)) duplicate=1;
+        if(duplicate) continue;
+        int n=snprintf(out+written,out_len-written,"%s%s",written ? "\n" : "",text);
+        if(n<0 || n>=out_len-written) break;
+        memcpy(seen[decoded++],bits,75); written+=n;
+    }
+    if(!decoded) snprintf(out,out_len,"no decode");
+    return decoded;
+}
+
+int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len) {
+    static const int original[3][7] = {{4,2,5,6,1,3,0},{4,2,5,6,1,3,0},{4,2,5,6,1,3,0}};
+    static const int modified[3][7] = {{0,6,2,3,5,4,1},{1,5,0,2,3,6,4},{2,5,0,6,4,1,3}};
+    int samples = 0;
+    switch (speed) {
+        case 0: samples = 1920; break;
+        case 1: samples = 1200; break;
+        case 2: samples = 600; break;
+        case 4: samples = 3840; break;
+        case 8: samples = 384; break;
+        default: if (out && out_len > 0) snprintf(out,out_len,"no decode"); return 0;
+    }
+    if (speed == 0) return qrg_decode_js8_wav(path, out, out_len);
+    if (!out || out_len < 16) return -1;
+    out[0] = 0;
+    if (!path) { snprintf(out,out_len,"wav error"); return -1; }
+    float *signal = malloc(32 * 12000 * sizeof *signal);
+    if (!signal) { snprintf(out,out_len,"memory error"); return -1; }
+    int count = js8_load_wav(path, signal);
+    if (count < 79 * samples) {
+        free(signal); snprintf(out,out_len, count < 0 ? "wav error: expected 12 kHz mono PCM slot" : "no decode"); return count < 0 ? -1 : 0;
+    }
+    const int time_osr = 2, freq_osr = 2, nfft = samples * freq_osr;
+    const int min_bin = (int)(200.0 * samples / 12000.0);
+    const int max_bin = (int)(3000.0 * samples / 12000.0) + 8;
+    const int num_bins = max_bin - min_bin;
+    const int max_blocks = count / samples;
+    ftx_waterfall_t wf = {.max_blocks=max_blocks,.num_blocks=0,.num_bins=num_bins,.time_osr=time_osr,.freq_osr=freq_osr,
+        .block_stride=time_osr*freq_osr*num_bins,.protocol=FTX_PROTOCOL_FT8};
+    wf.mag = calloc((size_t)max_blocks * wf.block_stride, sizeof *wf.mag);
+    size_t work_size = 0;
+    kiss_fftr_alloc(nfft, 0, 0, &work_size);
+    void *work = malloc(work_size);
+    kiss_fftr_cfg cfg = kiss_fftr_alloc(nfft, 0, work, &work_size);
+    float *window = malloc(nfft * sizeof *window);
+    float *frame = calloc(nfft, sizeof *frame);
+    kiss_fft_scalar *timedata = malloc(nfft * sizeof *timedata);
+    kiss_fft_cpx *freqdata = malloc((nfft/2+1) * sizeof *freqdata);
+    for (int i = 0; i < nfft; ++i) { float x = sinf((float)M_PI * i / nfft); window[i] = (2.0f / nfft) * x * x; }
+    int result = 0;
+    if (wf.mag && cfg && window && frame && timedata && freqdata) {
+        for (int block = 0; block < max_blocks; ++block) {
+            int offset = block * wf.block_stride;
+            int frame_pos = block * samples;
+            for (int time_sub = 0; time_sub < time_osr; ++time_sub) {
+                int shift = samples / time_osr;
+                memmove(frame, frame + shift, (nfft - shift) * sizeof *frame);
+                for (int pos = nfft - shift; pos < nfft; ++pos) frame[pos] = signal[frame_pos++];
+                for (int pos = 0; pos < nfft; ++pos) timedata[pos] = window[pos] * frame[pos];
+                kiss_fftr(cfg, timedata, freqdata);
+                for (int freq_sub = 0; freq_sub < freq_osr; ++freq_sub)
+                for (int bin = min_bin; bin < max_bin; ++bin) {
+                    int src = bin * freq_osr + freq_sub;
+                    float mag2 = freqdata[src].i * freqdata[src].i + freqdata[src].r * freqdata[src].r;
+                    float db = 10.0f * log10f(1E-12f + mag2);
+                    int scaled = (int)(2 * db + 240);
+                    wf.mag[offset++] = (scaled < 0) ? 0 : (scaled > 255 ? 255 : scaled);
+                }
+            }
+            wf.num_blocks++;
+        }
+        result = js8_decode_grid(&wf, speed == 0 ? original : modified, out, out_len);
+    } else snprintf(out,out_len,"memory error");
+    free(freqdata); free(timedata); free(frame); free(window); free(work); free(wf.mag); free(signal);
+    return result;
 }

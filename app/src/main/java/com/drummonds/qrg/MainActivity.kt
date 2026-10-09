@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
     private var slotMode = ""
     private var slotDial = ""
     private var slotUtc = ""
+    private var slotJs8Speed = "Normal"
+    private var slotSamples = 15 * 12_000
     private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var selectedHeard by mutableStateOf<HeardDecode?>(null)
@@ -131,11 +133,12 @@ class MainActivity : ComponentActivity() {
     private var sdrWrite = 0
     private var sdrHave = 0
     private var sdrHop = 0
-    private val slot12 = ShortArray(15 * 12_000)
+    private val slot12 = ShortArray(30 * 12_000)
     private var slotFill = 0
     private var collecting = false
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
+    private var js8Speed by mutableStateOf("Normal")
     private var band by mutableStateOf("20m")
     private var dial by mutableStateOf("14.074")
     private var dialBanner by mutableStateOf(tuneFor("FT8", "20m")!!.banner)
@@ -251,9 +254,17 @@ class MainActivity : ComponentActivity() {
             Text(dialBanner, fontSize = 12.sp)
             Text(when (mode) {
                 "FT8" -> "FT8 bridge on public SDR only. Not WSJT-X. Mic: waterfall only."
-                "JS8" -> "JS8 Normal bridge on public SDR only. Not JS8Call parity. Mic: waterfall only."
+                "JS8" -> "JS8 $js8Speed on public SDR. Not JS8Call parity. Mic: waterfall only. Same JS8 dial."
                 else -> "$mode decoder unavailable · frequency reference and waterfall only."
             }, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            if (mode == "JS8") {
+                Text("JS8 speed · dial stays on the JS8 calling frequency", fontSize = 11.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Normal", "Fast", "Turbo", "Slow", "Ultra").forEach { name ->
+                        Button(onClick = { pickJs8Speed(name) }, colors = chipColors(js8Speed == name)) { Text(name, fontSize = 12.sp) }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
                 Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
@@ -311,7 +322,7 @@ class MainActivity : ComponentActivity() {
                 Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
                 Text("This mode is a calling-frequency reference only. No text, image or audio decoder is connected. FT8 is not run under this mode.", fontSize = 13.sp)
             } else {
-                Text(if (mode == "JS8") "JS8 Normal bridge · not JS8Call parity · clock not measured" else "SDR FT8 bridge · clock not measured", fontSize = 10.sp)
+                Text(if (mode == "JS8") "JS8 $js8Speed · not JS8Call parity · clock not measured" else "SDR FT8 bridge · clock not measured", fontSize = 10.sp)
                 Text("Reports are message content, not receiver SNR.", fontSize = 10.sp)
                 Box(Modifier.weight(1f)) { DecodeList(decodesForContext(heard, band, mode, dial), false) }
             }
@@ -565,19 +576,42 @@ class MainActivity : ComponentActivity() {
     private fun decodeJs8Fixture() {
         Thread {
             try {
-                val results = listOf("js8-normal-cq-kn4crd.wav", "js8-normal-hello-world.wav").map { name ->
+                val results = listOf(
+                    "js8-normal-cq-kn4crd.wav" to 0,
+                    "js8-normal-hello-world.wav" to 0,
+                    "js8-fast-cq-kn4crd.wav" to 1,
+                    "js8-turbo-cq-kn4crd.wav" to 2,
+                    "js8-slow-cq-kn4crd.wav" to 4,
+                    "js8-ultra-cq-kn4crd.wav" to 8,
+                ).map { (name, speed) ->
                     val file = java.io.File(cacheDir, name)
                     assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
-                    Js8Bridge.decodeWav(file.absolutePath)
+                    name to Js8Bridge.decodeWav(file.absolutePath, speed)
                 }
-                check(results == listOf("KN4CRD: CQ CQ CQ EM73", "HELLO WORLD")) { "JS8 fixture failed: $results" }
-                Log.i("QRG", "JS8 Normal fixture PASS: ${results.joinToString(" | ")}")
-                runOnUiThread { status = "JS8 Normal fixture PASS: ${results.joinToString(" | ")}" }
+                val expected = mapOf(
+                    "js8-normal-cq-kn4crd.wav" to "KN4CRD: CQ CQ CQ EM73",
+                    "js8-normal-hello-world.wav" to "HELLO WORLD",
+                    "js8-fast-cq-kn4crd.wav" to "KN4CRD: CQ CQ CQ EM73",
+                    "js8-turbo-cq-kn4crd.wav" to "KN4CRD: CQ CQ CQ EM73",
+                    "js8-slow-cq-kn4crd.wav" to "KN4CRD: CQ CQ CQ EM73",
+                    "js8-ultra-cq-kn4crd.wav" to "KN4CRD: CQ CQ CQ EM73",
+                )
+                check(results.all { (name, text) -> text == expected[name] }) { "JS8 fixture failed: $results" }
+                Log.i("QRG", "JS8 speeds fixture PASS: ${results.joinToString(" | ") { "${it.first}=${it.second}" }}")
+                runOnUiThread { status = "JS8 speeds fixture PASS" }
             } catch (error: Exception) {
                 Log.e("QRG", "JS8 fixture failed", error)
                 runOnUiThread { status = "JS8 fixture failed: ${error.message}" }
             }
         }.start()
+    }
+
+    private fun pickJs8Speed(name: String) {
+        js8Speed = name
+        tuneGeneration++
+        collecting = false
+        slotFill = 0
+        collectAfterMs = System.currentTimeMillis() + 1_000
     }
 
     private fun retuneIfListening() {
@@ -689,7 +723,8 @@ class MainActivity : ComponentActivity() {
     private fun onSdrPcm(rate: Int, pcm: ShortArray) {
         pushSdrWaterfall(shortsToFloat(resampleShorts(pcm, rate, SAMPLE_RATE)))
         if (!supportsWidebandReceive(mode)) { collecting = false; return }
-        val into = System.currentTimeMillis() % 15_000
+        val period = if (mode == "JS8") js8PeriodMs(js8Speed) else 15_000L
+        val into = System.currentTimeMillis() % period
         if (!collecting) {
             if (into < 500 && System.currentTimeMillis() >= collectAfterMs) {
                 collecting = true
@@ -699,6 +734,8 @@ class MainActivity : ComponentActivity() {
                 slotMode = mode
                 slotDial = dial
                 slotUtc = utcNow()
+                slotJs8Speed = if (mode == "JS8") js8Speed else "Normal"
+                slotSamples = if (mode == "JS8") js8SlotSamples(js8Speed) else 15 * 12_000
             }
             return
         }
@@ -708,9 +745,9 @@ class MainActivity : ComponentActivity() {
             twelve.copyInto(slot12, slotFill, 0, n)
             slotFill += n
         }
-        if (slotFill >= slot12.size) {
+        if (slotFill >= slotSamples) {
             collecting = false
-            decodeSlot(slot12.copyOf())
+            decodeSlot(slot12.copyOf(slotSamples))
         }
     }
 
@@ -748,6 +785,7 @@ class MainActivity : ComponentActivity() {
         val capturedMode = slotMode
         val capturedDial = slotDial
         val capturedUtc = slotUtc
+        val capturedSpeed = slotJs8Speed
         val gen = sdrGen
         val tuning = tuneGeneration
         if (decodeBusy) {
@@ -759,12 +797,12 @@ class MainActivity : ComponentActivity() {
             try {
                 val file = java.io.File(cacheDir, "sdr-slot.wav")
                 writePcmWav(file.absolutePath, pcm, 12_000)
-                val context = ReceiveContext(capturedBand, capturedMode, capturedDial, capturedUtc)
+                val context = ReceiveContext(capturedBand, capturedMode, capturedDial, capturedUtc, capturedSpeed)
                 val text = decodeReceivedWav(file.absolutePath, context)
-                Log.i("QRG", "${context.mode} bridge: $text")
+                Log.i("QRG", "${context.mode} ${context.js8Speed} bridge: $text")
                 mainHandler.post {
                     if (gen != sdrGen || tuning != tuneGeneration) return@post
-                    status = if (context.mode == "JS8") "JS8 Normal bridge, not JS8Call. $text" else "FT8 bridge, not WSJT-X. $text"
+                    status = if (context.mode == "JS8") "JS8 ${context.js8Speed} bridge, not JS8Call. $text" else "FT8 bridge, not WSJT-X. $text"
                     val incoming = context.parse(text)
                     if (incoming.isNotEmpty()) {
                         heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)

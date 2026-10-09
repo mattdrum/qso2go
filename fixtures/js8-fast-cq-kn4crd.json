@@ -1,0 +1,11 @@
+{
+  "speed": "Fast",
+  "expected": "KN4CRD: CQ CQ CQ EM73",
+  "tones": "0623541146161250352572646062371705341502364024276635076705671565130067002506413",
+  "symbol_samples": 1200,
+  "spacing_hz": 10.0,
+  "start_s": 0.2,
+  "seconds": 10,
+  "sample_rate": 12000,
+  "provenance": "Upstream JS8 encoder data tones with the pinned modified Costas arrays for non-Normal speeds."
+}

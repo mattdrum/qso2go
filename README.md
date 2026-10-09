@@ -2,10 +2,10 @@
 
 Receive-first digital HF companion for Android. Operator callsign defaults to K4MBD. GPL-3.0-or-later, local-only repository; no remotes or publishing.
 
-## Current build: 0.6.1 / 33
+## Current build: 0.6.2 / 34
 
 - **Main** starts the app: source/setup, compact selected public SDR, searchable receiver popup, separate Band / Mode / Dial selectors, manual dial, grid and Start / Stop. Band/mode changes automatically choose the main existing table dial and retune the active SDR socket. Manual or alternate dial choices remain until the next band/mode change.
-- **Receive** shows the real-input waterfall with a directly adjacent reference strip on the same 0–3000 Hz axis. The public SDR path feeds a temporary FT8 `ft8_lib` bridge and a separate JS8 Normal unpacker. The microphone feeds the waterfall only. Other listed modes explicitly say **decoder unavailable**. They never run FT8 under another label.
+- **Receive** shows the real-input waterfall with a directly adjacent reference strip on the same 0–3000 Hz axis. The public SDR path feeds a temporary FT8 `ft8_lib` bridge and a separate JS8 unpacker for Normal, Fast, Turbo, Slow, and Ultra. JS8 speeds share the JS8 calling dial. The microphone feeds the waterfall only. Other listed modes explicitly say **decoder unavailable**. They never run FT8 under another label.
 - **History** is persisted, searchable and scrollable, scoped to the current band and mode across that pair's dials. Other context and unknown legacy metadata are excluded from the view, not erased. Receive's decode list is scoped more narrowly to the exact dial.
 - **Log** separately displays searchable, scrollable saved ADIF. A heard decode is not a QSO. Logging requires completed-contact confirmation and an operator-entered actual UTC date; no default to today's date or current tuning. Decoded message reports are not receiver SNR and are not copied into RST_RCVD. Legacy log records are preserved and labeled potentially unverified.
 
@@ -13,7 +13,7 @@ Switching tabs does not stop receive. Stop stays available in the fixed header. 
 
 ## Limits, not shipped claims
 
-Only the FT8 bridge and JS8 Normal unpacker are connected to live SDR. WSJT-X is the intended FT8 decoder target, **not the implementation in this APK**; there is no parity claim. JS8 Slow, Fast, and Turbo are not implemented, and JS8 Normal is not claimed to match JS8Call. Mic decoding, USB input routing, other decoders, measured clock offset, map, full-band chart and ADIF import/export/editing are not implemented. Current activity is portrait-only. Audio objects still belong to the Activity with a foreground keepalive service: tab switches were observed with receiving still active, but Home/process death/activity recreation is not fully verified and is not a fully service-owned receive lifecycle.
+Only the FT8 bridge and JS8 Normal, Fast, Turbo, Slow, and Ultra unpackers are connected to live SDR. Each JS8 speed has its own symbol length and Costas sync; none is a relabeled FT8 or Normal decode. WSJT-X is the intended FT8 decoder target, **not the implementation in this APK**. JS8 is not claimed to match JS8Call. Ultra is defined by the pinned source and is rarely used on the air. Mic decoding, USB input routing, other decoders, measured clock offset, map, full-band chart and ADIF import/export/editing are not implemented. Current activity is portrait-only. Audio objects still belong to the Activity with a foreground keepalive service: tab switches were observed with receiving still active, but Home/process death/activity recreation is not fully verified and is not a fully service-owned receive lifecycle.
 
 This is not a transmitter: no CAT, PTT, auto-log, LoTW or invented SNR/DT/frequency offsets. Missing history dates prevent automatic QSO dating; the confirmation flow requires the actual date. Existing ADIF is shown raw rather than pretending a full parser/editor exists.
 

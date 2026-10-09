@@ -7,6 +7,7 @@
 #include <string_view>
 #include <stdexcept>
 #include <iostream>
+#include <cstring>
 #include <boost/crc.hpp>
 namespace JS8 { namespace Costas { using Array = std::array<std::array<int,7>,3>; } }
 namespace {
@@ -294,8 +295,13 @@ namespace JS8 {
     }
 }
 int main(int argc, char **argv) {
- if(argc != 3) return 2;
- JS8::Costas::Array costas = {{{4,2,5,6,1,3,0},{4,2,5,6,1,3,0},{4,2,5,6,1,3,0}}};
- int tones[79]; JS8::encode(std::stoi(argv[1]),costas,argv[2],tones);
+ if(argc < 3 || argc > 4) return 2;
+ JS8::Costas::Array original{{{{4,2,5,6,1,3,0}},{{4,2,5,6,1,3,0}},{{4,2,5,6,1,3,0}}}};
+ JS8::Costas::Array modified{{{{0,6,2,3,5,4,1}},{{1,5,0,2,3,6,4}},{{2,5,0,6,4,1,3}}}};
+ const char *speed = argc == 4 ? argv[3] : "Normal";
+ bool other = std::strcmp(speed, "Normal") != 0;
+ if(other && std::strcmp(speed, "Fast") && std::strcmp(speed, "Turbo")
+    && std::strcmp(speed, "Slow") && std::strcmp(speed, "Ultra")) return 2;
+ int tones[79]; JS8::encode(std::stoi(argv[1]), other ? modified : original, argv[2], tones);
  for(int t:tones) std::cout << t; std::cout << "\n";
 }

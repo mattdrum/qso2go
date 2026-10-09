@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qrg
 
-/** JS8 Normal only. Not a relabeled FT8 decoder. */
+/** JS8 receive. Speed selects the physical waveform; it is not an FT8 relabel. */
 object Js8Bridge {
     init { System.loadLibrary("qrgft8") }
-    external fun decodeWav(path: String): String
+    private external fun decodeWavNative(path: String, speed: Int): String
+    fun decodeWav(path: String, speed: Int = 0): String = decodeWavNative(path, speed)
 }
