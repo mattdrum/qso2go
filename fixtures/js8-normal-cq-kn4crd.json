@@ -1,0 +1,12 @@
+{
+  "upstream_revision": "a7ff1be0b389d287fdc56e2ea0d06962aa68127d",
+  "packed": "2Y-pe-ukvkfO",
+  "i3bit": 0,
+  "tones": "4256130146161250352572646062371705344256130024276635076705671565130067004256130",
+  "expected": "KN4CRD: CQ CQ CQ EM73",
+  "speed": "Normal",
+  "frequency_hz": 1000,
+  "start_s": 0.5,
+  "sample_rate": 12000,
+  "provenance": "Generated continuous-phase 8-FSK from verbatim upstream JS8 encoder; not an off-air recording."
+}

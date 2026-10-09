@@ -23,7 +23,11 @@ fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: Strin
     val callWords = words.filter { word ->
         callsignPattern.matches(word) && word.any(Char::isDigit) && !gridPattern.matches(word) && !reportPattern.matches(word)
     }
-    val callsign = if (words.firstOrNull() == "CQ") callWords.firstOrNull() else callWords.getOrNull(1) ?: callWords.firstOrNull()
+    val callsign = if (mode == "JS8") {
+        words.firstOrNull()?.removeSuffix(":")?.takeIf { sender ->
+            words.first().endsWith(":") && callsignPattern.matches(sender) && sender.any(Char::isDigit)
+        }
+    } else if (words.firstOrNull() == "CQ") callWords.firstOrNull() else callWords.getOrNull(1) ?: callWords.firstOrNull()
     val grid = words.firstOrNull { gridPattern.matches(it) }
     val report = words.firstOrNull { reportPattern.matches(it) }
     return HeardDecode(utc, text, callsign, grid, report, band, mode, dialMhz)

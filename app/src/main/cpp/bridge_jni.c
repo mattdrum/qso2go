@@ -2,6 +2,20 @@
 #include <stdlib.h>
 
 int qrg_decode_ft8_wav(const char* path, char* out, int out_len);
+int qrg_decode_js8_wav(const char* path, char* out, int out_len);
+
+JNIEXPORT jstring JNICALL
+Java_com_drummonds_qrg_Js8Bridge_decodeWav(JNIEnv* env, jobject object, jstring path)
+{
+    (void)object;
+    if (path == NULL) return (*env)->NewStringUTF(env, "wav error: null path");
+    const char* cpath = (*env)->GetStringUTFChars(env, path, NULL);
+    if (cpath == NULL) return NULL;
+    char out[4096];
+    qrg_decode_js8_wav(cpath, out, sizeof(out));
+    (*env)->ReleaseStringUTFChars(env, path, cpath);
+    return (*env)->NewStringUTF(env, out);
+}
 
 JNIEXPORT jstring JNICALL
 Java_com_drummonds_qrg_Ft8Bridge_decodeWav(JNIEnv* env, jclass clazz, jstring path)

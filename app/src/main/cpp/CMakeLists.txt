@@ -6,6 +6,7 @@ set(FT8 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8_lib)
 add_library(qrgft8 SHARED
     bridge_decode.c
     bridge_jni.c
+    js8_decode.c
     ${FT8}/ft8/constants.c
     ${FT8}/ft8/crc.c
     ${FT8}/ft8/decode.c

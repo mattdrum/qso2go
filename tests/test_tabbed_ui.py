@@ -16,8 +16,8 @@ class TabbedUiTest(unittest.TestCase):
     def test_unsupported_modes_do_not_enter_ft8_decoder(self):
         s = SOURCE.read_text()
         slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun askMic')[0]
-        self.assertIn('if (mode != "FT8") return', slot)
-        self.assertIn('val capturedMode = slotMode', slot.split('Thread {')[0])
+        self.assertIn('if (!supportsWidebandReceive(mode))', s)
+        self.assertNotIn('Ft8Bridge.decodeWav', slot)
         self.assertIn('decoder unavailable', s)
 
     def test_receive_reserves_space_for_output_at_large_font(self):
@@ -49,6 +49,15 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('if (gen == sdrGen) onSdrPcm(rate, samples)', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
         self.assertIn('System.currentTimeMillis() >= collectAfterMs', s)
+
+    def test_js8_is_decoded_separately_from_ft8(self):
+        s = SOURCE.read_text()
+        slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun askMic')[0]
+        self.assertIn('decodeReceivedWav', slot)
+        self.assertIn('slotMode != "FT8" && slotMode != "JS8"', slot)
+        receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
+        self.assertIn('mode == "JS8"', receive)
+        self.assertNotIn('JS8 decoder unavailable', s)
 
     def test_log_is_confirmed_without_manufactured_date(self):
         s = SOURCE.read_text()
