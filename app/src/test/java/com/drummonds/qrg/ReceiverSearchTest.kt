@@ -16,8 +16,8 @@ class ReceiverSearchTest {
         assertEquals(listOf("one"), filterReceivers(available, "virginia").map { it.host })
         assertEquals(listOf("one"), filterReceivers(available, "usa").map { it.host })
         assertEquals(listOf("two"), filterReceivers(available, "dab").map { it.host })
-        assertEquals("NE", receiverRegion(rows[0]))
-        assertEquals("SW", receiverRegion(rows[2]))
+        assertEquals("Northeast USA", receiverRegion(rows[0]))
+        assertEquals("Southwest USA", receiverRegion(rows[2]))
         assertEquals("Germany", receiverRegion(rows[1]))
     }
 }

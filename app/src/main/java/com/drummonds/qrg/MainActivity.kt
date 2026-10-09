@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private var userLon: Double? = null
     private var listings by mutableStateOf(emptyList<KiwiListing>())
     private var showReceivers by mutableStateOf(false)
+    private var receiversLoading by mutableStateOf(false)
     private var receiverNote by mutableStateOf("Receivers appear after they answer.")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
@@ -368,7 +370,7 @@ class MainActivity : ComponentActivity() {
     private fun ReceiverPickerWindow() {
         var query by remember { mutableStateOf("") }
         val available = filterReceivers(listings.filter { it.open }, query)
-        val order = listOf("NW", "NE", "SW", "SE", "Central")
+        val order = listOf("Northwest USA", "Northeast USA", "Southwest USA", "Southeast USA", "Central USA")
         val groups = available.groupBy(::receiverRegion).toList().sortedWith(
             compareBy<Pair<String, List<KiwiListing>>> { order.indexOf(it.first).let { index -> if (index < 0) Int.MAX_VALUE else index } }
                 .thenBy { it.first },
@@ -378,7 +380,10 @@ class MainActivity : ComponentActivity() {
             title = { Text("Public SDR receivers · ${available.size} available") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 11.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (receiversLoading) CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
+                        Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 11.sp)
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -561,12 +566,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshReceivers() {
+        receiversLoading = true
         receiverNote = "Reading the KiwiSDR directory, then checking who answers. USA first."
         Thread {
             val lookup = KiwiClient.loadLive()
             val live = lookup.listings
             val nearest = nearestOpen(live, userLat, userLon)
             mainHandler.post {
+                receiversLoading = false
                 listings = live
                 if (selectedHost.isEmpty()) selectedHost = nearest?.host ?: ""
                 val usa = live.count { it.country == "USA" }

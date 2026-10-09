@@ -126,15 +126,15 @@ fun filterReceivers(listings: List<KiwiListing>, query: String): List<KiwiListin
 
 fun receiverRegion(row: KiwiListing): String {
     if (row.country != "USA") return row.country
-    val lat = row.lat ?: return "Central"
-    val lon = row.lon ?: return "Central"
+    val lat = row.lat ?: return "Central USA"
+    val lon = row.lon ?: return "Central USA"
     val north = lat >= 37.5
     return when {
-        lon <= -108.0 && north -> "NW"
-        lon <= -108.0 -> "SW"
-        lon >= -90.0 && north -> "NE"
-        lon >= -90.0 -> "SE"
-        else -> "Central"
+        lon <= -108.0 && north -> "Northwest USA"
+        lon <= -108.0 -> "Southwest USA"
+        lon >= -90.0 && north -> "Northeast USA"
+        lon >= -90.0 -> "Southeast USA"
+        else -> "Central USA"
     }
 }
 
