@@ -15,7 +15,7 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_unsupported_modes_do_not_enter_ft8_decoder(self):
         s = SOURCE.read_text()
-        slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun askMic')[0]
+        slot = s.split('private fun decodeSlot(pcm: ShortArray, connectionGen: Int)')[1].split('private fun askMic')[0]
         self.assertIn('if (!supportsWidebandReceive(mode))', s)
         self.assertNotIn('Ft8Bridge.decodeWav', slot)
         self.assertIn('decoder unavailable', s)
@@ -46,19 +46,19 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_old_receiver_pcm_and_retune_settling_are_guarded(self):
         s = SOURCE.read_text()
-        self.assertIn('if (gen == sdrGen) onSdrPcm(rate, samples)', s)
+        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) }', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
         self.assertIn('System.currentTimeMillis() >= collectAfterMs', s)
 
     def test_js8_is_decoded_separately_from_ft8(self):
         s = SOURCE.read_text()
-        slot = s.split('private fun decodeSlot(pcm: ShortArray)')[1].split('private fun decodeJs8Slot')[0]
+        slot = s.split('private fun decodeSlot(pcm: ShortArray, connectionGen: Int)')[1].split('private fun decodeJs8Slot')[0]
         self.assertIn('slotMode != "FT8"', slot)
         self.assertNotIn('Js8Bridge', slot)
         js8 = s.split('private fun decodeJs8Slot')[1].split('private fun askMic')[0]
         self.assertIn('Js8Bridge.decodeWav', js8)
         self.assertIn('js8Speed = slot.speed', js8)
-        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve)', s)
+        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen)', s)
         self.assertNotIn('pickJs8Speed', s)
         self.assertNotIn('JS8 speed', s)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
@@ -72,6 +72,32 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('waterfallResampler.push(pcm)', live)
         self.assertNotIn('resampleShorts(pcm, rate, 12_000)', live)
         self.assertIn('decodeResampler = StreamingPcmResampler(rate, 12_000)', s)
+
+    def test_terminal_sdr_connection_clears_listening_state(self):
+        activity = SOURCE.read_text()
+        kiwi = (ROOT / 'app/src/main/java/com/drummonds/qrg/KiwiClient.kt').read_text()
+        self.assertIn('onTerminal = { reason ->', activity)
+        self.assertIn('if (gen != sdrGen) return@post', activity)
+        self.assertIn('QrgListeningService.stop(this)', activity)
+        self.assertIn('state = EarState.Idle', activity)
+        self.assertIn('terminate("SDR refused the connection")', kiwi)
+        self.assertIn('terminate("SDR closed:', kiwi)
+        self.assertIn('onTerminal(reason)', kiwi)
+
+    def test_sdr_pcm_teardown_excludes_inflight_callbacks(self):
+        source = SOURCE.read_text()
+        self.assertIn('private val sdrLock = Any()', source)
+        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) }', source)
+        self.assertIn('synchronized(sdrLock) {', source.split('onTerminal = { reason ->')[1].split(').also')[0])
+        self.assertIn('decodeJs8Slot(slot, slot.pcm.copyOf(slot.samples), connectionGen)', source)
+        self.assertIn('decodeSlot(ft8Slot.copyOf(15 * 12_000), connectionGen)', source)
+
+    def test_all_decode_status_posts_are_generation_guarded(self):
+        s = SOURCE.read_text()
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "Bridge busy. Slot skipped."', s)
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} busy. Slot skipped."', s)
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "FT8 bridge failed:', s)
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} failed:', s)
 
     def test_log_is_confirmed_without_manufactured_date(self):
         s = SOURCE.read_text()

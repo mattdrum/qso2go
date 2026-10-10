@@ -83,6 +83,33 @@ class KiwiAudioTest {
     }
 
     @Test
+    fun refusedKiwiConnectionEmitsOneTerminalEvent() {
+        val events = mutableListOf<String>()
+        val socket = java.lang.reflect.Proxy.newProxyInstance(
+            okhttp3.WebSocket::class.java.classLoader,
+            arrayOf(okhttp3.WebSocket::class.java),
+        ) { _, _, _ -> null } as okhttp3.WebSocket
+        val client = KiwiClient(onPcm = { _, _ -> throw AssertionError("unexpected PCM") },
+            onText = { throw AssertionError("unexpected status: $it") }, onTerminal = { events.add(it) })
+        client.handleText(socket, "too_busy=1")
+        client.handleText(socket, "badp=1")
+        assertEquals(listOf("SDR refused the connection"), events)
+    }
+
+    @Test
+    fun invalidKiwiRateEmitsTerminalEventInsteadOfOpeningAudio() {
+        val events = mutableListOf<String>()
+        val socket = java.lang.reflect.Proxy.newProxyInstance(
+            okhttp3.WebSocket::class.java.classLoader,
+            arrayOf(okhttp3.WebSocket::class.java),
+        ) { _, _, _ -> null } as okhttp3.WebSocket
+        val client = KiwiClient(onPcm = { _, _ -> throw AssertionError("unexpected PCM") },
+            onText = { throw AssertionError("unexpected status: $it") }, onTerminal = { events.add(it) })
+        client.handleText(socket, "audio_init audio_rate=1")
+        assertEquals(listOf("SDR refused: invalid audio rate"), events)
+    }
+
+    @Test
     fun dialHzBecomesKiwiKhz() {
         assertEquals(14074.0, dialKhz(14_074_000), 0.001)
         assertEquals(7074.0, dialKhz(7_074_000), 0.001)

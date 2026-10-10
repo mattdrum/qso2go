@@ -25,6 +25,7 @@ data class KiwiLookup(
 class KiwiClient(
     private val onPcm: (rate: Int, samples: ShortArray) -> Unit,
     private val onText: (String) -> Unit,
+    private val onTerminal: (String) -> Unit,
 ) {
     private val http = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -70,11 +71,11 @@ class KiwiClient(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (!closed.get()) onText("SDR closed: ${t.message ?: "failed"}")
+                terminate("SDR closed: ${t.message ?: "failed"}")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (!closed.get()) onText("SDR closed")
+                terminate("SDR closed: $reason")
             }
         })
     }
@@ -95,10 +96,17 @@ class KiwiClient(
         http.dispatcher.executorService.shutdown()
     }
 
-    private fun handleText(webSocket: WebSocket, text: String) {
+    private fun terminate(reason: String) {
+        if (!closed.compareAndSet(false, true)) return
+        socket?.close(1000, "QRG stop")
+        socket = null
+        http.dispatcher.executorService.shutdown()
+        onTerminal(reason)
+    }
+
+    internal fun handleText(webSocket: WebSocket, text: String) {
         if (text.contains("too_busy=1") || text.contains("badp=1")) {
-            onText("SDR refused the connection")
-            stop()
+            terminate("SDR refused the connection")
             return
         }
         if (!armed && (text.startsWith("audio_init") || text.contains("audio_rate="))) {
@@ -106,8 +114,7 @@ class KiwiClient(
                 if (part.startsWith("audio_rate=")) {
                     val rate = acceptedKiwiAudioRate(part.substringAfter('='))
                     if (rate == null) {
-                        onText("SDR refused: invalid audio rate")
-                        stop()
+                        terminate("SDR refused: invalid audio rate")
                         return
                     }
                     audioRate = rate

@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     private var receiverNote by mutableStateOf("Receivers appear after they answer.")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
+    private val sdrLock = Any()
     @Volatile private var sdrGen = 0
     @Volatile private var collectAfterMs = 0L
     private val sdrRing = FloatArray(FFT_N)
@@ -594,16 +595,16 @@ class MainActivity : ComponentActivity() {
         if (name.endsWith("hello-world.wav")) "HELLO WORLD" else "KN4CRD: CQ CQ CQ EM73"
 
     private fun retuneIfListening() {
-        tuneGeneration++
-        collectAfterMs = System.currentTimeMillis() + 1_000
-        collecting = false
-        slotFill = 0
-        js8Collectors.forEach { it.collecting = false; it.fill = 0 }
-        val hz = parseFrequency(dial) ?: return
-        if (bandNear(hz) == null) return
-        collecting = false
-        slotFill = 0
-        kiwi?.tune(dialKhz(hz))
+        synchronized(sdrLock) {
+            tuneGeneration++
+            collectAfterMs = System.currentTimeMillis() + 1_000
+            collecting = false
+            slotFill = 0
+            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+            val hz = parseFrequency(dial) ?: return
+            if (bandNear(hz) == null) return
+            kiwi?.tune(dialKhz(hz))
+        }
     }
 
     private fun refreshReceivers() {
@@ -639,9 +640,13 @@ class MainActivity : ComponentActivity() {
         inputSource = "Public SDR"
         val plan = receiverSelectionPlan(state, kiwi != null)
         if (plan.stopCurrent) {
-            sdrGen++
-            kiwi?.stop()
-            kiwi = null
+            synchronized(sdrLock) {
+                sdrGen++
+                kiwi?.stop()
+                kiwi = null
+                collecting = false
+                js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+            }
             stopListenNow()
             stopPlayback()
         }
@@ -660,7 +665,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         stopListenNow()
-        val gen = ++sdrGen
+        val gen = synchronized(sdrLock) { ++sdrGen }
         state = EarState.Listening
         status = "Checking which receivers answer."
         sourceLabel = "SDR · bridge, not WSJT-X"
@@ -697,12 +702,28 @@ class MainActivity : ComponentActivity() {
         js8Collectors.forEach { it.collecting = false; it.fill = 0 }
         val gen = sdrGen
         kiwi = KiwiClient(
-            onPcm = { rate, samples -> if (gen == sdrGen) onSdrPcm(rate, samples) },
+            onPcm = { rate, samples -> synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) } },
             onText = { line -> Log.i("QRG", line); mainHandler.post { if (gen == sdrGen) status = line } },
+            onTerminal = { reason ->
+                Log.i("QRG", reason)
+                mainHandler.post {
+                    synchronized(sdrLock) {
+                        if (gen != sdrGen) return@post
+                        sdrGen++
+                        kiwi?.stop()
+                        kiwi = null
+                        collecting = false
+                        js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+                    }
+                    QrgListeningService.stop(this)
+                    state = EarState.Idle
+                    status = reason
+                }
+            },
         ).also { it.start(listing, dialKhz(hz)) }
     }
 
-    private fun onSdrPcm(rate: Int, pcm: ShortArray) {
+    private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int) {
         if (rate <= 0) return
         if (rate != sdrInputRate) {
             sdrInputRate = rate
@@ -715,7 +736,7 @@ class MainActivity : ComponentActivity() {
         val twelve = decodeResampler.push(pcm)
         if (!supportsWidebandReceive(mode)) { collecting = false; return }
         if (mode == "JS8") {
-            for (collector in js8Collectors) feedJs8(collector, twelve)
+            for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen)
             return
         }
         val into = System.currentTimeMillis() % 15_000L
@@ -738,11 +759,11 @@ class MainActivity : ComponentActivity() {
         }
         if (slotFill >= 15 * 12_000) {
             collecting = false
-            decodeSlot(ft8Slot.copyOf(15 * 12_000))
+            decodeSlot(ft8Slot.copyOf(15 * 12_000), connectionGen)
         }
     }
 
-    private fun feedJs8(slot: Js8Collector, twelve: ShortArray) {
+    private fun feedJs8(slot: Js8Collector, twelve: ShortArray, connectionGen: Int) {
         val into = System.currentTimeMillis() % js8PeriodMs(slot.speed)
         if (!slot.collecting) {
             if (into < 500 && System.currentTimeMillis() >= collectAfterMs) {
@@ -762,7 +783,7 @@ class MainActivity : ComponentActivity() {
         }
         if (slot.fill >= slot.samples) {
             slot.collecting = false
-            decodeJs8Slot(slot, slot.pcm.copyOf(slot.samples))
+            decodeJs8Slot(slot, slot.pcm.copyOf(slot.samples), connectionGen)
         }
     }
 
@@ -793,17 +814,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun decodeSlot(pcm: ShortArray) {
+    private fun decodeSlot(pcm: ShortArray, connectionGen: Int) {
         if (slotMode != "FT8") return
         if (slotGeneration != tuneGeneration) return
         val capturedBand = slotBand
         val capturedMode = slotMode
         val capturedDial = slotDial
         val capturedUtc = slotUtc
-        val gen = sdrGen
+        val gen = connectionGen
         val tuning = tuneGeneration
         if (decodeBusy) {
-            mainHandler.post { status = "Bridge busy. Slot skipped." }
+            mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "Bridge busy. Slot skipped." }
             return
         }
         decodeBusy = true
@@ -824,23 +845,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
-                mainHandler.post { if (gen == sdrGen) status = "FT8 bridge failed: ${error.message}" }
+                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "FT8 bridge failed: ${error.message}" }
             } finally { decodeBusy = false }
         }.start()
     }
 
-    private fun decodeJs8Slot(slot: Js8Collector, pcm: ShortArray) {
+    private fun decodeJs8Slot(slot: Js8Collector, pcm: ShortArray, connectionGen: Int) {
         if (slot.generation != tuneGeneration) return
+        val gen = connectionGen
+        val tuning = tuneGeneration
         if (slot.busy) {
-            mainHandler.post { status = "JS8 ${slot.speed} busy. Slot skipped." }
+            mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} busy. Slot skipped." }
             return
         }
         slot.busy = true
         val capturedBand = slot.band
         val capturedDial = slot.dial
         val capturedUtc = slot.utc
-        val gen = sdrGen
-        val tuning = tuneGeneration
         Thread {
             try {
                 val file = java.io.File(cacheDir, "sdr-js8-${slot.speed.lowercase()}.wav")
@@ -859,7 +880,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
-                mainHandler.post { if (gen == sdrGen) status = "JS8 ${slot.speed} failed: ${error.message}" }
+                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} failed: ${error.message}" }
             } finally { slot.busy = false }
         }.start()
     }
@@ -1064,11 +1085,13 @@ class MainActivity : ComponentActivity() {
 
     private fun stopAll() {
         QrgListeningService.stop(this)
-        sdrGen++
-        kiwi?.stop()
-        kiwi = null
-        collecting = false
-        js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+        synchronized(sdrLock) {
+            sdrGen++
+            kiwi?.stop()
+            kiwi = null
+            collecting = false
+            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+        }
         stopListenNow()
         stopPlayback()
         state = EarState.Idle
