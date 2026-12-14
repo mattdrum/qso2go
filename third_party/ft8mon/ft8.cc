@@ -14,6 +14,7 @@
 #include <complex>
 #include <vector>
 #include <algorithm>
+#include <array>
 #include <complex>
 #include <sys/time.h>
 #include <string.h>
@@ -87,7 +88,8 @@ double pass0_frac = 1.0;
 int reduce_how = 2;
 double go_extra = 3.5;
 int do_reduce = 1;
-int pass_threshold = 1;
+int min_sync = 0; // minimum correctly placed Costas tones before LDPC
+int candidate_misses = 240; // consecutive failed candidates per full-band pass
 int strength_how = 4;
 int known_strength_how = 7;
 int coarse_strength_how = 6;
@@ -420,7 +422,14 @@ public:
   int start_; // sample number of 0.5 seconds into samples[]
   int rate_;  // samples/second
   double deadline_; // start time + budget
-  double final_deadline_; // keep going this long if no decodes
+  int miss_limit_;
+  int npasses_;
+  struct Cancellation {
+    std::array<int, 91> bits;
+    double hz;
+    double offset;
+  };
+  std::vector<Cancellation> cancellations_;
   std::vector<int> hints1_;
   std::vector<int> hints2_;
   int pass_;
@@ -440,13 +449,14 @@ public:
   std::vector<cdecode> prevdecs_;
 
   Plan *plan32_;
+  const std::vector<std::complex<double>> *pass_bins_ = nullptr;
 
   FT8(const std::vector<double> &samples,
       double min_hz,
       double max_hz,
       int start, int rate,
       int hints1[], int hints2[], double deadline,
-      double final_deadline, cb_t cb,
+      int miss_limit, cb_t cb,
       std::vector<cdecode> prevdecs)
   {
     samples_ = samples;
@@ -456,7 +466,7 @@ public:
     start_ = start;
     rate_ = rate;
     deadline_ = deadline;
-    final_deadline_ = final_deadline;
+    miss_limit_ = miss_limit;
     cb_ = cb;
     down_hz_ = 0;
 
@@ -482,7 +492,7 @@ public:
 // strength of costas block of signal with tone 0 at bi0,
 // and symbol zero at si0.
 double
-one_coarse_strength(const ffts_t &bins, int bi0, int si0)
+one_coarse_strength(const std::vector<std::vector<double>> &bins, int bi0, int si0)
 {
   int costas[] = { 3, 1, 4, 0, 6, 5, 2 };
 
@@ -498,7 +508,7 @@ one_coarse_strength(const ffts_t &bins, int bi0, int si0)
       int mxi = -1;
       double sum = 0;
       for(int i = 0; i < 8; i++){
-        double x = std::abs(bins[si0+si][bi0+i]);
+        double x = bins[si0+si][bi0+i];
         sum += x;
         if(mxi < 0 || x > mx){
           mxi = i;
@@ -506,15 +516,15 @@ one_coarse_strength(const ffts_t &bins, int bi0, int si0)
         }
       }
       if(si >= 0 && si < 7){
-        double x = std::abs(bins[si0+si][bi0+costas[si-0]]);
+        double x = bins[si0+si][bi0+costas[si-0]];
         sig += x;
         noise += sum - x;
       } else if(si >= 36 && si < 36+7){
-        double x = std::abs(bins[si0+si][bi0+costas[si-36]]);
+        double x = bins[si0+si][bi0+costas[si-36]];
         sig += x;
         noise += sum - x;
       } else if(si >= 72 && si < 72+7){
-        double x = std::abs(bins[si0+si][bi0+costas[si-72]]);
+        double x = bins[si0+si][bi0+costas[si-72]];
         sig += x;
         noise += sum - x;
       } else {
@@ -528,9 +538,9 @@ one_coarse_strength(const ffts_t &bins, int bi0, int si0)
     for(int si = 0; si < 7; si++){
       for(int bi = 0; bi < 8; bi++){
         double x = 0;
-        x += std::abs(bins[si0+si][bi0+bi]);
-        x += std::abs(bins[si0+36+si][bi0+bi]);
-        x += std::abs(bins[si0+72+si][bi0+bi]);
+        x += bins[si0+si][bi0+bi];
+        x += bins[si0+36+si][bi0+bi];
+        x += bins[si0+72+si][bi0+bi];
         if(bi == costas[si]){
           sig += x;
         } else {
@@ -554,7 +564,7 @@ one_coarse_strength(const ffts_t &bins, int bi0, int si0)
     return sig / (sig + noise);
   } else if(coarse_strength_how == 6){
     // this is it.
-    return sig / noise;
+    return noise == 0.0 && sig == 0.0 ? 0.0 : sig / noise;
   } else {
     assert(0);
   }
@@ -593,12 +603,23 @@ coarse(const ffts_t &bins, int si0, int si1)
   int min_bin = min_hz_ / bin_hz;
   int max_bin = max_hz_ / bin_hz;
 
+  // Each magnitude is used by many time offsets and adjacent tones.
+  const int end_bin = std::min(max_bin, nbins - 7);
+  std::vector<std::vector<double>> magnitudes(bins.size());
+  for(size_t si = 0; si < bins.size(); ++si){
+    auto &row = magnitudes[si];
+    row.resize(std::min(end_bin + 7, nbins));
+    for(int bi = min_bin; bi < (int) row.size(); ++bi)
+      row[bi] = std::abs(bins[si][bi]);
+  }
+
   std::vector<Strength> strengths;
-  
+  std::vector<Strength> sv;
+  sv.reserve(std::max(0, si1 - si0));
   for(int bi = min_bin; bi < max_bin && bi+8 <= nbins; bi++){
-    std::vector<Strength> sv;
+    sv.clear();
     for(int si = si0; si < si1 && si + 79 < (int) bins.size(); si++){
-      double s = one_coarse_strength(bins, bi, si);
+      double s = one_coarse_strength(magnitudes, bi, si);
       Strength st;
       st.strength_ = s;
       st.hz_ = bi * 6.25;
@@ -713,6 +734,9 @@ reduce_rate(const std::vector<double> &a, double hz0, double hz1,
 void
 go(int npasses)
 {
+  if(now() >= deadline_)
+    return;
+  npasses_ = npasses;
   plan32_ = get_plan(32, "cache32");
     
   if(0){
@@ -829,6 +853,8 @@ go(int npasses)
 
   int any = 0;
   for(int i = 0; i < (int) prevdecs_.size(); i++){
+    if(now() >= deadline_)
+      return;
     auto d = prevdecs_[i];
     if(d.hz0 >= min_hz_ && d.hz0 <= max_hz_){
       // reconstruct correct 79 symbols from LDPC output.
@@ -843,7 +869,7 @@ go(int npasses)
                         best_hz, best_off);
 
       // subtract from nsamples_.
-      subtract(re79, best_hz, best_hz, best_off);
+      subtract(re79, best_hz, best_off);
       any += 1;
     }
   }
@@ -851,15 +877,16 @@ go(int npasses)
     samples_ = nsamples_;
   }
 
-  for(pass_ = 0; pass_ < npasses; pass_++){
+  for(pass_ = 0; pass_ < npasses && now() < deadline_; pass_++){
     double total_remaining = deadline_ - now();
     double remaining = total_remaining / (npasses - pass_);
     if(pass_ == 0){
       remaining *= pass0_frac;
     }
-    double deadline = now() + remaining;
+    const double pass_deadline = std::min(now() + remaining, deadline_);
     
-    int new_decodes = 0;
+    int misses = 0;
+    const size_t previous_cancellations = cancellations_.size();
     samples_ = nsamples_;
 
     std::vector<Strength> order;
@@ -875,6 +902,8 @@ go(int npasses)
                                                      "go1", 0);
 
     for(int hz_frac_i = 0; hz_frac_i < coarse_hz_n; hz_frac_i++){
+      if(now() >= deadline_)
+        return;
       // shift down by hz_frac
       double hz_frac = hz_frac_i * (6.25 / coarse_hz_n);
       std::vector<double> samples1;
@@ -885,6 +914,8 @@ go(int npasses)
       }
       
       for(int off_frac_i = 0; off_frac_i < coarse_off_n; off_frac_i++){
+        if(now() >= deadline_)
+          return;
         int off_frac = off_frac_i * (block / coarse_off_n);
         ffts_t bins = ffts(samples1, off_frac, block, "go2");
         std::vector<Strength> oo = coarse(bins, si0, si1);
@@ -907,27 +938,55 @@ go(int npasses)
     for(int i = 0; i < (int)(sizeof(already)/sizeof(already[0])); i++)
       already[i] = 0;
     
+    // Adjacent seeds give the second-stage search almost the same grid.
+    // Keep a record by coarse frequency and offset so a failed cluster
+    // does not use the whole miss allowance.
+    const double hz_step = 6.25 / coarse_hz_n;
+    const int off_step = std::max(1, block / coarse_off_n);
+    const int min_hz_cell = int(min_hz_ / 6.25) * coarse_hz_n;
+    const int hz_cells = (int(max_hz_ / 6.25) + 1) * coarse_hz_n - min_hz_cell;
+    const int off_cells = (si1 + 1) * block / off_step + 1;
+    std::vector<unsigned char> tried(hz_cells * off_cells);
+    pass_bins_ = &bins;
     for(int ii = 0; ii < (int) order.size(); ii++){
-      double tt = now();
-      if(ii > 0 &&
-         tt > deadline &&
-         (tt > deadline_ || new_decodes >= pass_threshold) &&
-         (pass_ < npasses-1 || tt > final_deadline_)){
+      const bool can_refine = cancellations_.size() > previous_cancellations;
+      const double limit = can_refine ? pass_deadline : deadline_;
+      if(now() >= limit || misses >= miss_limit_)
         break;
-      }
 
       double hz = order[ii].hz_;
-      if(already[(int)round(hz / already_hz)])
+      int bucket = round(hz / already_hz);
+      if(already[bucket])
         continue;
       int off = order[ii].off_;
+      int hz_cell = round(hz / hz_step) - min_hz_cell;
+      int off_cell = off / off_step;
+      int cell = hz_cell * off_cells + off_cell;
+      if(tried[cell])
+        continue;
+      if(do_second && coarse_off_n > 1 && coarse_hz_n > 1){
+        if(off_cell > 0)
+          tried[cell - 1] = 1;
+        if(off_cell + 1 < off_cells)
+          tried[cell + 1] = 1;
+        if(hz_cell > 0)
+          tried[cell - off_cells] = 1;
+        if(hz_cell + 1 < hz_cells)
+          tried[cell + off_cells] = 1;
+      }
+      tried[cell] = 1;
       int ret = one(bins, samples_.size(), hz, off);
-      if(ret){
-        if(ret == 2){
-          new_decodes++;
-        }
-        already[(int)round(hz / already_hz)] = 1;
+      if(ret)
+        already[bucket] = 1;
+      if(ret == 2){
+        misses = 0;
+      } else {
+        ++misses;
       }
     }
+    pass_bins_ = nullptr;
+    if(cancellations_.size() == previous_cancellations)
+      break;
   }
 }
 
@@ -949,7 +1008,34 @@ one_strength(const std::vector<double> &samples200, double hz, int off)
   for(int which = 0; which < 3; which++){
     int start = starts[which];
     for(int si = 0; si < 7; si++){
-      auto fft = one_fft(samples200, off+(si+start)*32, 32, "one_strength", plan32_);
+      const int sample = off + (si + start) * 32;
+      if(strength_how == 4){
+        // The default metric reads just one coefficient from each symbol.
+        struct Weights {
+          double real[32], imag[32];
+        };
+        static const auto weights = [] {
+          std::array<Weights, 17> rows{};
+          for(int bin = 0; bin < 17; ++bin){
+            for(int i = 0; i < 32; ++i){
+              double phase = -2 * M_PI * bin * i / 32;
+              rows[bin].real[i] = cos(phase);
+              rows[bin].imag[i] = sin(phase);
+            }
+          }
+          return rows;
+        }();
+        assert(sample >= 0 && sample + 32 <= (int) samples200.size());
+        const auto &tone = weights[bin0 + costas[si]];
+        double real = 0.0, imag = 0.0;
+        for(int i = 0; i < 32; ++i){
+          real += tone.real[i] * samples200[sample + i];
+          imag += tone.imag[i] * samples200[sample + i];
+        }
+        sig += std::hypot(real, imag);
+        continue;
+      }
+      auto fft = one_fft(samples200, sample, 32, "one_strength", plan32_);
       for(int bi = 0; bi < 8; bi++){
         double x = std::abs(fft[bin0+bi]);
         if(bi == costas[si]){
@@ -1164,7 +1250,8 @@ search_both_known(const std::vector<double> &samples,
                   const std::vector<int> &syms,
                   double hz0,
                   double off_secs0, // seconds
-                  double &hz_out, double &off_out)
+                  double &hz_out, double &off_out,
+                  const std::vector<std::complex<double>> *pass_bins = nullptr)
 {
   assert(hz0 >= 0 && hz0+50 < rate / 2);
 
@@ -1182,7 +1269,9 @@ search_both_known(const std::vector<double> &samples,
   int best_off = 0;
   double best_strength = 0;
 
-  std::vector<std::complex<double>> bins = one_fft(samples, 0, samples.size(), "stfk", 0);
+  const auto own_bins = pass_bins ? std::vector<std::complex<double>>()
+                                  : one_fft(samples, 0, samples.size(), "stfk", 0);
+  const auto &bins = pass_bins ? *pass_bins : own_bins;
 
   double hz_start, hz_inc, hz_end;
   if(third_hz_n > 1){
@@ -2077,6 +2166,7 @@ soft_decode_triples(const ffts_t &m79x,
   for(int si = 0; si < 79; si += 3){
     double mx = 0;
     double corrs[8*8*8];
+    double best_tone[3][8]{};
     for(int s1 = 0; s1 < 8; s1++){
       for(int s2 = 0; s2 < 8; s2++){
         for(int s3 = 0; s3 < 8; s3++){
@@ -2093,60 +2183,20 @@ soft_decode_triples(const ffts_t &m79x,
 
           all.add(x);
 
-          // first symbol
-          int i = map[s1];
-          for(int bit = 0; bit < 3; bit++){
-            int bitind = (si + 0) * 3 + (2 - bit);
-            if((i & (1 << bit))){
-              // symbol i would make this bit a one.
-              if(x > bitinfo[bitind].one){
-                bitinfo[bitind].one = x;
-              }
-            } else {
-              // symbol i would make this bit a zero.
-              if(x > bitinfo[bitind].zero){
-                bitinfo[bitind].zero = x;
-              }
-            }
-          }
-
-          // second symbol
-          if(si + 1 < 79){
-            i = map[s2];
-            for(int bit = 0; bit < 3; bit++){
-              int bitind = (si + 1) * 3 + (2 - bit);
-              if((i & (1 << bit))){
-                // symbol i would make this bit a one.
-                if(x > bitinfo[bitind].one){
-                  bitinfo[bitind].one = x;
-                }
-              } else {
-                // symbol i would make this bit a zero.
-                if(x > bitinfo[bitind].zero){
-                  bitinfo[bitind].zero = x;
-                }
-              }
-            }
-          }
-
-          // third symbol
-          if(si + 2 < 79){
-            i = map[s3];
-            for(int bit = 0; bit < 3; bit++){
-              int bitind = (si + 2) * 3 + (2 - bit);
-              if((i & (1 << bit))){
-                // symbol i would make this bit a one.
-                if(x > bitinfo[bitind].one){
-                  bitinfo[bitind].one = x;
-                }
-              } else {
-                // symbol i would make this bit a zero.
-                if(x > bitinfo[bitind].zero){
-                  bitinfo[bitind].zero = x;
-                }
-              }
-            }
-          }
+          best_tone[0][s1] = std::max(best_tone[0][s1], x);
+          best_tone[1][s2] = std::max(best_tone[1][s2], x);
+          best_tone[2][s3] = std::max(best_tone[2][s3], x);
+        }
+      }
+    }
+    // A bit's maximum over triples is the maximum over the tones
+    // carrying that bit value, regardless of its neighboring tones.
+    for(int sym = 0; sym < 3 && si + sym < 79; ++sym){
+      for(int tone = 0; tone < 8; ++tone){
+        for(int bit = 0; bit < 3; ++bit){
+          auto &info = bitinfo[(si + sym) * 3 + (2 - bit)];
+          double &best = map[tone] & (1 << bit) ? info.one : info.zero;
+          best = std::max(best, best_tone[sym][tone]);
         }
       }
     }
@@ -2234,7 +2284,8 @@ fbandpass(const std::vector<std::complex<double>> &bins0,
           double low_outer,  // start of transition
           double low_inner,  // start of flat area
           double high_inner, // end of flat area
-          double high_outer) // end of transition
+          double high_outer, // end of transition
+          int down = 0, int output_bins = 0)
 {
   // assert(low_outer >= 0);
   assert(low_outer <= low_inner);
@@ -2243,9 +2294,12 @@ fbandpass(const std::vector<std::complex<double>> &bins0,
   // assert(high_outer <= bin_hz * bins0.size());
 
   int nbins = bins0.size();
-  std::vector<std::complex<double>> bins1(nbins);
+  std::vector<std::complex<double>> bins1(output_bins ? output_bins : nbins);
 
-  for(int i = 0; i < nbins; i++){
+  for(int i = 0; i < (int) bins1.size(); i++){
+    const int source = i + down;
+    if(source < 0 || source >= nbins)
+      continue;
     double ihz = i * bin_hz;
     // cos(x)+flat+cos(x) taper
     double factor;
@@ -2276,7 +2330,7 @@ fbandpass(const std::vector<std::complex<double>> &bins0,
     } else {
       factor = 1.0;
     }
-    bins1[i] = bins0[i] * factor;
+    bins1[i] = bins0[source] * factor;
   }
 
   return bins1;
@@ -2303,19 +2357,8 @@ down_v7(const std::vector<double> &samples, double hz)
 std::vector<double>
 down_v7_f(const std::vector<std::complex<double>> &bins, int len, double hz)
 {
-  int nbins = bins.size();
-
   double bin_hz = rate_ / (double) len;
   int down = round((hz - 25) / bin_hz);
-  std::vector<std::complex<double>> bins1(nbins);
-  for(int i = 0; i < nbins; i++){
-    int j = i + down;
-    if(j >= 0 && j < nbins){
-      bins1[i] = bins[j];
-    } else {
-      bins1[i] = 0;
-    }
-  }
 
   // now filter to fit in 200 samples/second.
 
@@ -2328,18 +2371,11 @@ down_v7_f(const std::vector<std::complex<double>> &bins, int len, double hz)
   if(high_outer > 100)
     high_outer = 100;
 
-  bins1 = fbandpass(bins1, bin_hz,
-                    low_outer, low_inner,
-                    high_inner, high_outer);
-
-  // convert back to time domain and down-sample to 200 samples/second.
+  // Only form the bins the 200 Hz inverse transform will use.
   int blen = round(len * (200.0 / rate_));
-  std::vector<std::complex<double>> bbins(blen / 2 + 1);
-  for(int i = 0; i < (int) bbins.size(); i++)
-    bbins[i] = bins1[i];
-  std::vector<double> out = one_ifft(bbins, "down_v7b");
-  
-  return out;
+  auto bbins = fbandpass(bins, bin_hz, low_outer, low_inner,
+                        high_inner, high_outer, down, blen / 2 + 1);
+  return one_ifft(bbins, "down_v7b");
 }
 
 //
@@ -2390,7 +2426,7 @@ one_iter(const std::vector<double> &samples200, int best_off, double hz_for_cb)
               [](const Strength &a, const Strength &b) -> bool
               { return a.strength_ > b.strength_; } );
     
-    for(int i = 0; i < (int) strengths.size() && i < second_count; i++){
+    for(int i = 0; i < (int) strengths.size() && i < second_count && now() < deadline_; i++){
       double hz = strengths[i].hz_;
       int off = strengths[i].off_;
       int ret = one_iter1(samples200, off, hz, hz_for_cb, hz_for_cb);
@@ -2667,6 +2703,22 @@ one_iter1(const std::vector<double> &samples200x,
     }
   }
 
+  if(min_sync > 0){
+    const int costas[] = {3, 1, 4, 0, 6, 5, 2};
+    int matching = 0;
+    for(int start : {0, 36, 72}){
+      for(int sym = 0; sym < 7; ++sym){
+        const auto &tones = m79[start + sym];
+        const auto strongest = std::max_element(
+          tones.begin(), tones.end(),
+          [](const auto &a, const auto &b) { return std::norm(a) < std::norm(b); });
+        matching += strongest == tones.begin() + costas[sym];
+      }
+    }
+    if(matching < min_sync)
+      return 0;
+  }
+
   double ll174[174];
 
   if(soft_ones){
@@ -2765,41 +2817,45 @@ one_iter1(const std::vector<double> &samples200x,
 //
 // re79[] holds the error-corrected symbol numbers.
 //
-void
-subtract(const std::vector<int> re79,
-         double hz0,
-         double hz1,
-         double off_sec)
+bool
+subtract(const std::vector<int> &re79, double hz0, double off_sec)
 {
-  int block = blocksize(rate_);
-  double bin_hz = rate_ / (double) block;
-  int off0 = off_sec * rate_;
+  const int block = blocksize(rate_);
+  const int off0 = off_sec * rate_;
+  if(off0 < 0 || off0 + 79 * block > (int) nsamples_.size())
+    return false;
 
-  double mhz = (hz0 + hz1) / 2.0;
-  int bin0 = round(mhz / bin_hz);
-
-  // move nsamples so that signal is centered in bin0.
-  double diff0 = (bin0 * bin_hz) - hz0;
-  double diff1 = (bin0 * bin_hz) - hz1;
-  std::vector<double> moved = hilbert_shift(nsamples_, diff0, diff1, rate_);
-
-  ffts_t bins = ffts(moved, off0, block, "subtract");
-
-  if(bin0 + 8 > (int) bins[0].size())
-    return;
-  if((int) bins.size() < 79)
-    return;
-
-  std::vector<double> phases(79);
-  std::vector<double> amps(79);
-  for(int i = 0; i < 79; i++){
-    int sym = bin0 + re79[i];
-    std::complex<double> c = bins[i][sym];
-    phases[i] = std::arg(c);
-
-    // FFT multiplies magnitudes by number of bins,
-    // or half the number of samples.
-    amps[i] = std::abs(c) / (block / 2.0);
+  // Fit each known symbol at its actual frequency. The two quadratures
+  // need a joint least-squares fit because the tone may fall between bins.
+  double phases[79], amps[79];
+  std::vector<double> cosine(block), sine(block);
+  for(int tone = 0; tone < 8; ++tone){
+    const double step = 2 * M_PI * (hz0 + 6.25 * tone) / rate_;
+    double cc = 0.0, ss = 0.0, cs = 0.0;
+    for(int i = 0; i < block; ++i){
+      cosine[i] = cos(step * i);
+      sine[i] = sin(step * i);
+      cc += cosine[i] * cosine[i];
+      ss += sine[i] * sine[i];
+      cs += cosine[i] * sine[i];
+    }
+    const double det = cc * ss - cs * cs;
+    if(det <= 0)
+      return false;
+    for(int sym = 0; sym < 79; ++sym){
+      if(re79[sym] != tone)
+        continue;
+      const double *samples = nsamples_.data() + off0 + sym * block;
+      double xc = 0.0, xs = 0.0;
+      for(int i = 0; i < block; ++i){
+        xc += samples[i] * cosine[i];
+        xs += samples[i] * sine[i];
+      }
+      const double real = (ss * xc - cs * xs) / det;
+      const double imag = (cs * xc - cc * xs) / det;
+      phases[sym] = atan2(imag, real);
+      amps[sym] = hypot(real, imag);
+    }
   }
 
   int ramp = round(block * subtract_ramp);
@@ -2808,36 +2864,34 @@ subtract(const std::vector<int> re79,
 
   // initial ramp part of first symbol.
   {
-    int sym = bin0 + re79[0];
+    int sym = re79[0];
     double phase = phases[0];
     double amp = amps[0];
-    double hz = 6.25 * sym;
+    double hz = hz0 + 6.25 * sym;
     double dtheta = 2 * M_PI / (rate_ / hz); // advance per sample
     for(int jj = 0; jj < ramp; jj++){
       double theta = phase + jj * dtheta;
+      int iii = off0 + jj;
       double x = amp * cos(theta);
-      x *= jj / (double) ramp;
-      int iii = off0 + block*0 + jj;
-      moved[iii] -= x;
+      nsamples_[iii] -= x * (jj / (double) ramp);
     }
   }
 
   for(int si = 0; si < 79; si++){
-    int sym = bin0 + re79[si];
+    int sym = re79[si];
 
     double phase = phases[si];
     double amp = amps[si];
     
-    double hz = 6.25 * sym;
+    double hz = hz0 + 6.25 * sym;
     double dtheta = 2 * M_PI / (rate_ / hz); // advance per sample
 
     // we've already done the first ramp for this symbol.
     // now for the steady part between ramps.
     for(int jj = ramp; jj < block-ramp; jj++){
       double theta = phase + jj * dtheta;
-      double x = amp * cos(theta);
       int iii = off0 + block*si + jj;
-      moved[iii] -= x;
+      nsamples_[iii] -= amp * cos(theta);
     }
 
     // now the two ramps, from us to the next symbol.
@@ -2854,10 +2908,10 @@ subtract(const std::vector<int> re79,
     double phase1;
     if(si+1 >= 79){
       hz1 = hz;
-      phase1 = phase;
+      phase1 = phase + block * dtheta;
     } else {
-      int sym1 = bin0 + re79[si+1];
-      hz1 = 6.25 * sym1;
+      int sym1 = re79[si+1];
+      hz1 = hz0 + 6.25 * sym1;
       phase1 = phases[si+1];
     }
     double dtheta1 = 2 * M_PI / (rate_ / hz1);
@@ -2875,16 +2929,8 @@ subtract(const std::vector<int> re79,
     // its on-ramp finishes?
     double target = phase1 + dtheta1*ramp;
 
-    // ???
-    while(fabs(target - actual) > M_PI){
-      if(target < actual)
-        target += 2*M_PI;
-      else
-        target -= 2*M_PI;
-    }
-
-    // adj is to be spread evenly over the off-ramp and on-ramp samples.
-    double adj = target - actual;
+    // Spread the shortest phase correction across the two ramps.
+    double adj = remainder(target - actual, 2 * M_PI);
 
     int end = block + ramp;
     if(si == 79-1)
@@ -2898,15 +2944,14 @@ subtract(const std::vector<int> re79,
       if(si == 79-1)
         x *= 1.0 - ((jj - (block - ramp)) / (double) ramp);
       
-      moved[iii] -= x;
+      nsamples_[iii] -= x;
 
       theta += dtheta;
       dtheta += inc;
       theta += adj / (2.0 * ramp);
     }
   }
-
-  nsamples_ = hilbert_shift(moved, -diff0, -diff1, rate_);
+  return true;
 }
 
 //
@@ -2927,7 +2972,7 @@ try_decode(const std::vector<double> &samples200,
   int a174[174];
   std::string comment(comment1);
 
-  if(decode(ll174, a174, use_osd, comment)){
+  if(now() < deadline_ && decode(ll174, a174, use_osd, comment) && now() < deadline_){
     // a174 is corrected 91 bits of plain message plus 83 bits of LDPC parity.
 
     // how many of the corrected 174 bits match the received signal in ll174?
@@ -2961,19 +3006,35 @@ try_decode(const std::vector<double> &samples200,
       // fine-tune offset and hz for better subtraction.
       search_both_known(samples_, rate_, re79,
                         best_hz, best_off,
-                        best_hz, best_off);
+                        best_hz, best_off, pass_bins_);
     }
 
     double snr = guess_snr(m79);
     
     if(cb_ != 0){
-      cb_mu_.lock();
+      std::unique_lock<std::mutex> lock(cb_mu_);
+      if(now() >= deadline_)
+        return 0;
       int ret = cb_(a174, best_hz + down_hz_, best_hz + down_hz_,
                     best_off, comment.c_str(), snr, pass_, correct_bits);
-      cb_mu_.unlock();
-      if(ret == 2){
-        // a new decode. subtract it from nsamples_.
-        subtract(re79, best_hz, best_hz, best_off);
+      lock.unlock();
+      if(ret > 0 && pass_ + 1 < npasses_ && now() < deadline_){
+        // Workers have separate residuals. A decode already reported by
+        // another worker can still expose a weaker signal in this slice.
+        const auto same_signal = [&](const Cancellation &signal) {
+          return std::abs(best_hz - signal.hz) < 6.25 &&
+                 std::abs(best_off - signal.offset) < 0.08 &&
+                 std::equal(signal.bits.begin(), signal.bits.end(), a174);
+        };
+        if(std::none_of(cancellations_.begin(), cancellations_.end(), same_signal)){
+          if(subtract(re79, best_hz, best_off)){
+            Cancellation signal;
+            std::copy_n(a174, signal.bits.size(), signal.bits.begin());
+            signal.hz = best_hz;
+            signal.offset = best_off;
+            cancellations_.push_back(signal);
+          }
+        }
       }
 
       return ret;
@@ -3031,13 +3092,16 @@ entry(double xsamples[], int nsamples, int start, int rate,
       double max_hz,
       int hints1[],
       int hints2[],
-      double time_left, double total_time_left, cb_t cb,
+      double time_left, double /*total_time_left*/, cb_t cb,
       int nprevdecs,
       struct cdecode *xprevdecs)
 {
   double t0 = now();
   double deadline = t0 + time_left;
-  double final_deadline = t0 + total_time_left;
+  // A lone worker runs the more expensive full-band refinement. Give it
+  // half the allowance so a wide streak of misses ends sooner on one core.
+  const int shares = std::max(2, nthreads);
+  const int miss_limit = std::max(1, (candidate_misses + shares - 1) / shares);
 
   // decodes from previous runs, for subtraction.
   std::vector<cdecode> prevdecs;
@@ -3076,7 +3140,7 @@ entry(double xsamples[], int nsamples, int start, int rate,
                        hz0, hz1,
                        start, rate,
                        hints1, hints2,
-                       deadline, final_deadline, cb,
+                       deadline, miss_limit, cb,
                        prevdecs);
 
     int npasses = nprevdecs > 0 ? npasses_two : npasses_one;
@@ -3142,7 +3206,7 @@ set(char *param, char *val)
      { "go_extra", &go_extra, 1 },
      { "reduce_how", &reduce_how, 0 },
      { "do_reduce", &do_reduce, 0 },
-     { "pass_threshold", &pass_threshold, 0 },
+     { "candidate_misses", &candidate_misses, 0 },
      { "strength_how", &strength_how, 0 },
      { "known_strength_how", &known_strength_how, 0 },
      { "reduce_shoulder", &reduce_shoulder, 1 },

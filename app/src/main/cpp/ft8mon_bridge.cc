@@ -1,3 +1,13 @@
+// QRG FT8 defaults: four frequency workers, four passes, and a nine-second
+// slot deadline. QRG_FT8MON_THREADS, QRG_FT8MON_PASSES, and QRG_FT8MON_BUDGET
+// override them. QRG_FT8MON_MISS (580) is divided by the worker count, with a
+// minimum divisor of two, and limits consecutive attempts without a new message.
+// QRG_FT8MON_MIN_SYNC (7 of 21) gates soft decoding by Costas tone agreement.
+// Zero disables the sync gate. Workers skip nearby seeds and stop when a pass
+// leaves their residual unchanged. The slot cap has no final-pass extension.
+// The decoder reuses FFT data, evaluates only needed DFT bins, and fits tones
+// directly for subtraction. Each worker cancels its own signals before the last
+// pass. LDPC check products and triple-symbol bit maxima are reused.
 #include "ft8.h"
 #include "ft8_message_filter.h"
 #include "unpack.h"
@@ -15,11 +25,14 @@
 #include <vector>
 
 extern int nthreads;
+extern int candidate_misses;
+extern int min_sync;
 extern int npasses_one;
 extern double tminus;
 extern double tplus;
 
 namespace {
+constexpr double default_budget_seconds = 9.0;
 constexpr int sample_rate = 12000;
 constexpr int legacy_samples = 15 * sample_rate;
 constexpr int window_samples = 18 * sample_rate;
@@ -80,7 +93,7 @@ bool read_slot(const char* path, std::vector<double>& samples)
     return true;
 }
 
-int positive_int(const char* name, int fallback, int max)
+int bounded_int(const char* name, int fallback, int min, int max)
 {
     const char* value = std::getenv(name);
     if (!value)
@@ -88,7 +101,7 @@ int positive_int(const char* name, int fallback, int max)
     char* end;
     errno = 0;
     const long result = std::strtol(value, &end, 10);
-    return !errno && end != value && !*end && result > 0 && result <= max
+    return !errno && end != value && !*end && result >= min && result <= max
         ? static_cast<int>(result) : fallback;
 }
 
@@ -96,11 +109,11 @@ double budget_seconds()
 {
     const char* value = std::getenv("QRG_FT8MON_BUDGET");
     if (!value)
-        return 5.0;
+        return default_budget_seconds;
     char* end;
     const double seconds = std::strtod(value, &end);
     return end != value && !*end && std::isfinite(seconds) && seconds > 0
-        ? seconds : 5.0;
+        ? seconds : default_budget_seconds;
 }
 
 int collect_message(int* bits, double, double, double offset, const char*, double, int, int)
@@ -116,7 +129,7 @@ int collect_message(int* bits, double, double, double offset, const char*, doubl
                     : qrg_ft8_structured_message_plausible(message.c_str())))
         return 0; // Let the decoder keep looking at this frequency.
     if (std::find(slot->messages.begin(), slot->messages.end(), message) != slot->messages.end())
-        return 1; // Already seen. Skip subtraction.
+        return 1; // Already reported. Workers may still cancel it locally.
     slot->messages.push_back(message);
     slot->dts.push_back(offset - slot->nominal_start);
     return 2; // New decode. Subtract it from the slot.
@@ -146,8 +159,10 @@ extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
         // Keep the slot-specific callback state and ft8mon globals exclusive.
         std::lock_guard<std::mutex> lock(decode_mutex);
         reset_callsign_hashes();
-        nthreads = positive_int("QRG_FT8MON_THREADS", 4, 32);
-        npasses_one = positive_int("QRG_FT8MON_PASSES", 3, 100);
+        nthreads = bounded_int("QRG_FT8MON_THREADS", 4, 1, 32);
+        candidate_misses = bounded_int("QRG_FT8MON_MISS", 580, 1, 100000);
+        min_sync = bounded_int("QRG_FT8MON_MIN_SYNC", 7, 0, 21);
+        npasses_one = bounded_int("QRG_FT8MON_PASSES", 4, 1, 100);
         const double budget = budget_seconds();
         int hints[] = {2, 0}; // CQ
         tminus = extended ? 1.5 : 2.2;

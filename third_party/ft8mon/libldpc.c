@@ -70,43 +70,33 @@ ldpc_decode(double llcodeword[], int iters, int plain[], int *ok)
     codeword[i] = p;
   }
   
-  // m[j][i] tells the j'th check bit the P(zero) of
-  // each of its codeword inputs, based on check
-  // bits other than j.
-  for(int i = 0; i < 174; i++)
-    for(int j = 0; j < 83; j++)
-      m[j][i] = codeword[i];
-
-  // e[j][i]: each check j tells each codeword bit i the
-  // probability of the bit being zero based
-  // on the *other* bits contributing to that check.
-  for(int i = 0; i < 174; i++)
-    for(int j = 0; j < 83; j++)
-      e[j][i] = 0.0;
+  // Only the edges listed in Nm and Mn are ever accessed.
+  for(int j = 0; j < 83; j++){
+    for(int edge = 0; edge < 7; edge++){
+      int bit = Nm[j][edge] - 1;
+      if(bit >= 0)
+        m[j][bit] = codeword[bit];
+    }
+  }
 
   for(int iter = 0; iter < iters; iter++){
-    
     for(int j = 0; j < 83; j++){
-      for(int ii1 = 0; ii1 < 7; ii1++){
-        int i1 = Nm[j][ii1] - 1;
-        if(i1 < 0)
-          continue;
-        REAL a = 1.0;
-        for(int ii2 = 0; ii2 < 7; ii2++){
-          int i2 = Nm[j][ii2] - 1;
-          if(i2 >= 0 && i2 != i1){
-            // tmp ranges from 1.0 to -1.0, for
-            // definitely zero to definitely one.
-            double tmp = 1.0 - 2.0*(1.0-m[j][i2]);
-            a *= tmp;
-          }
-        }
-        // a ranges from 1.0 to -1.0, meaning
-        // bit i1 should be zero .. one.
-        // so e[j][i1] will be 0.0 .. 1.0 meaning
-        // bit i1 is one .. zero.
-        REAL tmp = 0.5 + 0.5*a;
-        e[j][i1] = tmp;
+      // Compute each incoming signed probability once. Prefix products
+      // allow all outgoing check messages to be computed in linear time.
+      double signed_probability[7];
+      double prefix[8];
+      prefix[0] = 1.0;
+      for(int edge = 0; edge < 7; edge++){
+        int bit = Nm[j][edge] - 1;
+        signed_probability[edge] = bit >= 0 ? 1.0 - 2.0*(1.0 - m[j][bit]) : 1.0;
+        prefix[edge + 1] = prefix[edge] * signed_probability[edge];
+      }
+      double suffix = 1.0;
+      for(int edge = 6; edge >= 0; edge--){
+        int bit = Nm[j][edge] - 1;
+        if(bit >= 0)
+          e[j][bit] = 0.5 + 0.5 * (prefix[edge] * suffix);
+        suffix *= signed_probability[edge];
       }
     }
           
