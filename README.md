@@ -1,6 +1,8 @@
-# QRG
+# QSO2Go
 
-QRG is an open-source (GPL-3.0-or-later) digital-mode toolbox for ham radio on Android, by Matthew Drummonds (K4MBD).
+QSO2Go (formerly QRG) is an open-source (GPL-3.0-or-later) digital-mode toolbox for ham radio on Android, by Matthew Drummonds (K4MBD).
+
+*QSO: a successful two-way contact. QSO2Go helps you make one, on any mode, from your phone.* The code still uses the old `qrg` names (package `com.drummonds.qrg`, native library and test names); the rename to `com.drummonds.qso2go` comes after the current decoder fix branch lands.
 
 It is **listen-only by default**. Its first audio input is public web SDRs (KiwiSDR), so it works without a radio on the bench: pick a band, mode and dial, watch the waterfall, and decode. Transmit is **planned as an opt-in** through PTT/CAT and USB audio, with Bluetooth later. Transmit automation is meant to match the desktop apps (WSJT-X, JS8Call, fldigi) and stay opt-in, with their safeguards (TX enable as a separate state, Halt TX, idle TX watchdog). A received decode never turns transmit on by itself. **Transmit is not implemented today.**
 
@@ -92,7 +94,7 @@ Install over an existing build with `adb -s <device> install -r app/build/output
 
 ## License and third-party notices
 
-QRG is licensed under the GNU General Public License, version 3 or later. There is no top-level `LICENSE` file in the repo yet; the GPL-3 text is in the third-party copies below.
+QSO2Go is licensed under the GNU General Public License, version 3 or later. There is no top-level `LICENSE` file in the repo yet; the GPL-3 text is in the third-party copies below.
 
 - `third_party/ft8_lib/`: ft8_lib, MIT License (`LICENSE`)
 - `third_party/js8call/`: JS8Call, GPL-3 (`COPYING`)
