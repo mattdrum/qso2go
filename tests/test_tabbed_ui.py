@@ -15,7 +15,7 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_unsupported_modes_do_not_enter_ft8_decoder(self):
         s = SOURCE.read_text()
-        slot = s.split('private fun decodeSlot(pcm: ShortArray, connectionGen: Int)')[1].split('private fun askMic')[0]
+        slot = s.split('private fun decodeSlot(')[1].split('private fun askMic')[0]
         self.assertIn('if (!supportsWidebandReceive(mode))', s)
         self.assertNotIn('Ft8Bridge.decodeWav', slot)
         self.assertIn('decoder unavailable', s)
@@ -66,12 +66,14 @@ class TabbedUiTest(unittest.TestCase):
         s = SOURCE.read_text()
         self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
-        self.assertIn('System.currentTimeMillis() >= collectAfterMs', s)
+        live = s.split('private fun onSdrPcm')[1].split('private fun resetFt8Collector')[0]
+        self.assertLess(live.index('if (receivedAtMs < collectAfterMs) return'),
+                        live.index('ft8Collector.push(twelve, receivedAtMs)'))
 
     def test_js8_is_decoded_separately_from_ft8(self):
         s = SOURCE.read_text()
-        slot = s.split('private fun decodeSlot(pcm: ShortArray, connectionGen: Int)')[1].split('private fun decodeJs8Slot')[0]
-        self.assertIn('slotMode != "FT8"', slot)
+        slot = s.split('private fun decodeSlot(')[1].split('private fun decodeJs8Slot')[0]
+        self.assertIn('context.mode != "FT8" || tuning != tuneGeneration', slot)
         self.assertNotIn('Js8Bridge', slot)
         js8 = s.split('private fun decodeJs8Slot')[1].split('private fun askMic')[0]
         self.assertIn('Js8Bridge.decodeWav', js8)
@@ -108,7 +110,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', source)
         self.assertIn('synchronized(sdrLock) {', source.split('onTerminal = { reason ->')[1].split(').also')[0])
         self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', source)
-        self.assertIn('decodeSlot(ft8Slot.copyOf(15 * 12_000), connectionGen)', source)
+        self.assertIn('decodeSlot(capture.pcm, connectionGen, context)', source)
 
     def test_all_decode_status_posts_are_generation_guarded(self):
         s = SOURCE.read_text()

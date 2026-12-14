@@ -2,6 +2,8 @@
 #include <stdlib.h>
 
 int qrg_decode_ft8_wav(const char* path, char* out, int out_len);
+double qrg_ft8_last_median_dt(void);
+int qrg_ft8_last_dt_count(void);
 int qrg_decode_js8_wav(const char* path, char* out, int out_len);
 int qrg_decode_js8_wav_speed(const char* path, int speed, char* out, int out_len);
 int qrg_decode_js8_wav_all(const char* path, char* out, int out_len);
@@ -50,4 +52,20 @@ Java_com_drummonds_qrg_Ft8Bridge_decodeWav(JNIEnv* env, jclass clazz, jstring pa
     jstring result = (*env)->NewStringUTF(env, out);
     free(out);
     return result;
+}
+
+JNIEXPORT jdouble JNICALL
+Java_com_drummonds_qrg_Ft8Bridge_lastMedianDt(JNIEnv* env, jobject object)
+{
+    (void)env;
+    (void)object;
+    return qrg_ft8_last_median_dt();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_drummonds_qrg_Ft8Bridge_lastDtCount(JNIEnv* env, jobject object)
+{
+    (void)env;
+    (void)object;
+    return qrg_ft8_last_dt_count();
 }

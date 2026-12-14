@@ -1,4 +1,5 @@
 #include "ft8.h"
+#include "ft8_message_filter.h"
 #include "unpack.h"
 
 #include <algorithm>
@@ -15,14 +16,26 @@
 
 extern int nthreads;
 extern int npasses_one;
+extern double tminus;
+extern double tplus;
 
 namespace {
 constexpr int sample_rate = 12000;
-constexpr int slot_samples = 15 * sample_rate;
+constexpr int legacy_samples = 15 * sample_rate;
+constexpr int window_samples = 18 * sample_rate;
 
 std::mutex decode_mutex;
 // entry() joins its workers before returning and serializes their callbacks.
-std::vector<std::string>* messages;
+struct SlotDecodes {
+    std::vector<std::string> messages;
+    std::vector<double> dts;
+    double nominal_start;
+};
+
+SlotDecodes* slot;
+// Keep each caller's statistics paired with its decode, including across JNI calls.
+thread_local double last_median_dt = 0.0;
+thread_local int last_dt_count = 0;
 
 uint32_t little_endian(const unsigned char* bytes, int size)
 {
@@ -53,11 +66,11 @@ bool read_slot(const char* path, std::vector<double>& samples)
     if (data_size % 2 || uint64_t(data_size) + 36 > little_endian(header + 4, 4))
         return false;
 
-    std::vector<unsigned char> pcm(std::min(data_size, uint32_t(2 * slot_samples)));
+    std::vector<unsigned char> pcm(std::min(data_size, uint32_t(2 * window_samples)));
     if (!pcm.empty() && !wav.read(reinterpret_cast<char*>(pcm.data()), pcm.size()))
         return false;
 
-    samples.resize(slot_samples, 0.0);
+    samples.resize(data_size / 2 > legacy_samples ? window_samples : legacy_samples, 0.0);
     for (size_t i = 0; i < pcm.size() / 2; ++i) {
         int value = little_endian(pcm.data() + 2 * i, 2);
         if (value >= 32768)
@@ -90,18 +103,33 @@ double budget_seconds()
         ? seconds : 5.0;
 }
 
-int collect_message(int* bits, double, double, double, const char*, double, int, int)
+int collect_message(int* bits, double, double, double offset, const char*, double, int, int)
 {
-    const std::string message = unpack(bits);
-    if (std::find(messages->begin(), messages->end(), message) != messages->end())
+    std::string message = unpack(bits);
+    // ft8mon marks unresolved hashes as <...22>/<...12>; WSJT-X shows <...>.
+    for (const char* tag : {"<...22>", "<...12>", "<...10>"}) {
+        for (auto at = message.find(tag); at != std::string::npos; at = message.find(tag))
+            message.replace(at, std::strlen(tag), "<...>");
+    }
+    const bool free_text = std::all_of(bits + 71, bits + 77, [](int bit) { return bit == 0; });
+    if (!(free_text ? qrg_ft8_message_plausible(message.c_str())
+                    : qrg_ft8_structured_message_plausible(message.c_str())))
+        return 0; // Let the decoder keep looking at this frequency.
+    if (std::find(slot->messages.begin(), slot->messages.end(), message) != slot->messages.end())
         return 1; // Already seen. Skip subtraction.
-    messages->push_back(message);
+    slot->messages.push_back(message);
+    slot->dts.push_back(offset - slot->nominal_start);
     return 2; // New decode. Subtract it from the slot.
 }
 } // namespace
 
+extern "C" double qrg_ft8_last_median_dt(void) { return last_median_dt; }
+extern "C" int qrg_ft8_last_dt_count(void) { return last_dt_count; }
+
 extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
 {
+    last_median_dt = 0.0;
+    last_dt_count = 0;
     if (!out || out_len < 8)
         return -1;
     out[0] = '\0';
@@ -112,7 +140,8 @@ extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
         return -1;
     }
 
-    std::vector<std::string> decoded;
+    const bool extended = samples.size() == window_samples;
+    SlotDecodes decoded{{}, {}, extended ? 1.5 : 0.5};
     {
         // Keep the slot-specific callback state and ft8mon globals exclusive.
         std::lock_guard<std::mutex> lock(decode_mutex);
@@ -121,15 +150,26 @@ extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
         npasses_one = positive_int("QRG_FT8MON_PASSES", 3, 100);
         const double budget = budget_seconds();
         int hints[] = {2, 0}; // CQ
-        messages = &decoded;
-        entry(samples.data(), samples.size(), sample_rate / 2, sample_rate,
+        tminus = extended ? 1.5 : 2.2;
+        // Leave headroom above +3.5 s for stations already late at the receiver.
+        // go() keeps the 216000 real samples and noise-pads its search tail.
+        tplus = extended ? 4.4 : 2.4;
+        slot = &decoded;
+        entry(samples.data(), samples.size(), int(decoded.nominal_start * sample_rate), sample_rate,
               150, 3600, hints, hints, budget, budget, collect_message, 0, nullptr);
-        messages = nullptr;
+        slot = nullptr;
+    }
+
+    auto& dts = decoded.dts;
+    last_dt_count = dts.size();
+    if (!dts.empty()) {
+        std::sort(dts.begin(), dts.end());
+        last_median_dt = (dts[(dts.size() - 1) / 2] + dts[dts.size() / 2]) / 2.0;
     }
 
     int written = 0;
     int count = 0;
-    for (const std::string& message : decoded) {
+    for (const std::string& message : decoded.messages) {
         const int n = std::snprintf(out + written, out_len - written, "%s%s",
                                     written ? "\n" : "", message.c_str());
         if (n < 0 || n >= out_len - written)
