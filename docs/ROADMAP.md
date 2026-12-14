@@ -357,6 +357,8 @@ All three are compatible with a GPL-3 app (MIT, Apache-2.0, and a platform API).
 
 **Latency and CPU on phones.** Whisper works on windows of audio (not truly word-by-word), so expect a delay of a few seconds; streaming needs overlapping windows. Real phone timings for tiny/base models on the S24 are **unmeasured**. Transcription competes with decoders for CPU and battery, so it must be switchable and should pause when the app is in the background.
 
+**Decision (2026-12-13): Whisper, on-device, most modern phones.** Matthew's requirement is that most modern phones can run it, not just flagships. Plan: whisper.cpp with quantized models, with the tier picked automatically from device RAM and a short first-run benchmark (for example tiny or base on mid-range and older phones, small or large-v3-turbo quantized on flagships), and the user can override it. An optional setting sends audio to a Whisper server on the user's LAN (such as a GPU box running large-v3) for best accuracy. Real-time factor per tier must be measured on at least one mid-range phone and the S24 before this ships.
+
 **Related accessibility features**
 
 | Feature | Who it helps | Notes |
@@ -624,7 +626,7 @@ Open items for the matrix: which phone/tablet is the test device, USB hub and ch
 | wip/0.6.12 | Stays the home of the unproven decoder until the S24 is attached. |
 | VHF modes | **Reversed 2026-12-13:** in scope for receive (Phase 6), because SDRs provide VHF/UHF. |
 | SDR driver route | Try the driver-app client route first for a spike, then bundle RTL-SDR (4.6). Estimate. |
-| Transcription engine | whisper.cpp or Vosk, chosen after measuring on ham audio (3.8). |
+| Transcription engine | Whisper (whisper.cpp) on-device by default, per Matthew 2026-12-13 (Whisper works well in his SIGINT setup). Model tier picked automatically from phone RAM and a quick benchmark, so most modern phones work; optional LAN Whisper server (large-v3) for full accuracy. Vosk is the fallback for very low-end phones. |
 
 ### 7.3 Still open
 
