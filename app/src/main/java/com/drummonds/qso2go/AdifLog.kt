@@ -22,7 +22,8 @@ fun QsoLogEntry.toAdif(): String = buildString {
     append(adifField("CALL", callsign))
     append(adifField("BAND", band))
     append(adifField("FREQ", freqMhz))
-    append(adifField("MODE", mode))
+    append(adifField("MODE", if (mode == "FT4") "MFSK" else mode))
+    if (mode == "FT4") append(adifField("SUBMODE", "FT4"))
     append(adifField("GRIDSQUARE", grid))
     append(adifField("RST_RCVD", rstRcvd))
     append(adifField("COMMENT", decodedText))
@@ -76,6 +77,13 @@ fun parseAdifFields(record: String): LinkedHashMap<String, String> {
         fields[header[0].uppercase()] = record.substring(valueStart, at)
     }
     return fields
+}
+
+internal fun adifDisplayMode(fields: Map<String, String>): String? {
+    val mode = fields["MODE"]?.trim()
+    return if (mode.equals("MFSK", ignoreCase = true) &&
+        fields["SUBMODE"]?.trim().equals("FT4", ignoreCase = true)
+    ) "FT4" else mode
 }
 
 fun buildAdifRecord(fields: Map<String, String>): String = buildString {

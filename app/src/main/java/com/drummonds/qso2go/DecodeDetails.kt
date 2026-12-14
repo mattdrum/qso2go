@@ -10,7 +10,7 @@ fun attachFt8Details(decodes: List<HeardDecode>, rawText: String, details: Strin
     val byMessage = messages.zip(measurements).groupBy({ it.first }, { it.second })
         .mapValues { (_, lines) -> ArrayDeque(lines) }
     return decodes.map { decode ->
-        if (decode.mode != "FT8") return@map decode
+        if (!isFtMode(decode.mode)) return@map decode
         val fields = byMessage[decode.text]?.removeFirstOrNull()?.split('\t')
         if (fields?.size != 3) return@map decode
         decode.copy(

@@ -14,7 +14,9 @@ data class ReceiveContext(
     }.toList()
 }
 
-fun supportsWidebandReceive(mode: String): Boolean = mode == "FT8" || mode == "JS8"
+internal fun isFtMode(mode: String?): Boolean = mode == "FT8" || mode == "FT4"
+
+fun supportsWidebandReceive(mode: String): Boolean = isFtMode(mode) || mode == "JS8"
 
 fun supportsTextReceive(mode: String): Boolean = mode == "CW" || mode == "PSK31"
 
@@ -38,6 +40,7 @@ fun js8SlotSamples(name: String): Int = (js8PeriodMs(name) / 1000L * 12_000L).to
 
 fun decodeReceivedWav(path: String, context: ReceiveContext): String = when (context.mode) {
     "FT8" -> Ft8Bridge.decodeWav(path)
+    "FT4" -> Ft4Bridge.decodeWav(path)
     "JS8" -> Js8Bridge.decodeWav(path, js8SpeedCode(context.js8Speed))
     else -> "no decode"
 }

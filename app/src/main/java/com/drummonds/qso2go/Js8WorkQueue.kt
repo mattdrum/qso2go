@@ -16,6 +16,8 @@ class Js8WorkQueue<T> {
         }
     }
 
+    fun clearPending() = synchronized(this) { pending = null }
+
     fun finished(): T? = synchronized(this) {
         val next = pending
         pending = null

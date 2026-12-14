@@ -163,7 +163,7 @@ private fun QsoLogRow(record: String, rawAdif: Boolean, onClick: () -> Unit) {
             )
             val frequency = fields["FREQ"]?.takeIf { it.isNotBlank() }
             val frequencyText = frequency?.let { stringResource(R.string.log_frequency, it) }
-            val details = listOfNotNull(fields["BAND"], fields["MODE"], frequencyText, fields["GRIDSQUARE"])
+            val details = listOfNotNull(fields["BAND"], adifDisplayMode(fields), frequencyText, fields["GRIDSQUARE"])
                 .filter { it.isNotBlank() }
             if (details.isNotEmpty()) Text(details.joinToString(separator))
 

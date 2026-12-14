@@ -166,10 +166,11 @@ class MainActivity : ComponentActivity() {
     private var sdrInputRate = 0
     private var decodeResampler = StreamingPcmResampler(12_000, 12_000)
     private var waterfallResampler = StreamingPcmResampler(12_000, SAMPLE_RATE)
-    private val js8Collectors = listOf("Normal", "Fast", "Turbo", "Slow", "Ultra").map { Js8Collector(it) }
+    private val js8Collectors = allJs8Speeds.map { Js8Collector(it) }
     private val ft8Collector = Ft8SlotCollector()
-    private data class Ft8SlotContext(val tuning: Int, val receive: ReceiveContext, val date: String)
-    private val ft8Contexts = mutableMapOf<Long, Ft8SlotContext>()
+    private val ft4Collector = Ft8SlotCollector(periodMs = 7_500, windowSamples = 114_000)
+    private data class FtSlotContext(val tuning: Int, val receive: ReceiveContext, val date: String)
+    private val ftContexts = mutableMapOf<Long, FtSlotContext>()
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
     @Volatile private var textReceiver: TextModeReceiver? = null
@@ -205,6 +206,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) exportAdif(uri)
+    }
+
+    private val ft4WavLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && state == EarState.Idle && !decodeBusy) decodeFt4File(uri)
     }
 
     private val notificationPermission = registerForActivityResult(
@@ -430,6 +435,13 @@ class MainActivity : ComponentActivity() {
                     Button(onClick = { decodeJs8Fixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text(stringResource(R.string.diag_js8_fixture)) }
                 }
                 Text(stringResource(R.string.diag_fixture_notice), fontSize = 12.sp)
+                if (mode == "FT4") {
+                    Button(
+                        onClick = { ft4WavLauncher.launch(arrayOf("audio/*", "application/octet-stream")) },
+                        modifier = Modifier.heightIn(min = MinTouch),
+                        enabled = state == EarState.Idle && !decodeBusy,
+                    ) { Text(stringResource(R.string.diag_ft4_wav)) }
+                }
             }
         }
     }
@@ -505,7 +517,7 @@ class MainActivity : ComponentActivity() {
         val receiveStatus: @Composable () -> Unit = {
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp,
                 maxLines = if (landscape) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (inputSource == "Mic" && !textMode) {
+            if (inputSource == "Mic" && !textMode && !isFtMode(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
@@ -872,6 +884,28 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun decodeFt4File(uri: android.net.Uri) {
+        val context = ReceiveContext(band, "FT4", dial, utcAt(System.currentTimeMillis()))
+        decodeBusy = true
+        Thread {
+            try {
+                val file = java.io.File.createTempFile("ft4-", ".wav", cacheDir)
+                val text = try {
+                    val input = contentResolver.openInputStream(uri) ?: throw java.io.IOException("wav error -1")
+                    input.use { wav -> file.outputStream().use { wav.copyTo(it) } }
+                    decodeReceivedWav(file.absolutePath, context)
+                } finally {
+                    file.delete()
+                }
+                mainHandler.post { status = getString(R.string.status_ft_result, context.mode, text, "") }
+            } catch (error: Exception) {
+                mainHandler.post { status = getString(R.string.status_ft_failed, context.mode, error.message) }
+            } finally {
+                decodeBusy = false
+            }
+        }.start()
+    }
+
     private fun decodeJs8Fixture() {
         Thread {
             try {
@@ -967,7 +1001,7 @@ class MainActivity : ComponentActivity() {
         synchronized(sdrLock) {
             tuneGeneration++
             collectAfterMs = System.currentTimeMillis() + 1_000
-            resetFt8Collector()
+            resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
             val hz = parseFrequency(dial)
             if (kiwi != null && (hz == null || bandNear(hz) == null)) {
@@ -1016,7 +1050,7 @@ class MainActivity : ComponentActivity() {
                 sdrGen++
                 kiwi?.stop()
                 kiwi = null
-                resetFt8Collector()
+                resetFtCollectors()
                 js8Collectors.forEach { it.window.reset() }
             }
             stopListenNow()
@@ -1083,7 +1117,7 @@ class MainActivity : ComponentActivity() {
         sdrHave = 0
         sdrHop = 0
         sdrInputRate = 0
-        resetFt8Collector()
+        resetFtCollectors()
         js8Collectors.forEach { it.window.reset() }
         val gen = sdrGen
         var receivedAudio = false
@@ -1116,7 +1150,7 @@ class MainActivity : ComponentActivity() {
                         kiwi?.stop()
                         kiwi = null
                         closeTextReceiver()
-                        resetFt8Collector()
+                        resetFtCollectors()
                         js8Collectors.forEach { it.window.reset() }
                     }
                     val looksLikeDrop = !reason.contains("refused", ignoreCase = true) &&
@@ -1166,7 +1200,7 @@ class MainActivity : ComponentActivity() {
             sdrInputRate = rate
             decodeResampler = StreamingPcmResampler(rate, 12_000)
             waterfallResampler = StreamingPcmResampler(rate, SAMPLE_RATE)
-            resetFt8Collector()
+            resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)))
@@ -1175,26 +1209,34 @@ class MainActivity : ComponentActivity() {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
             return
         }
-        if (!supportsWidebandReceive(mode)) { resetFt8Collector(); return }
+        if (!supportsWidebandReceive(mode)) { resetFtCollectors(); return }
         if (mode == "JS8") {
-            for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)
+            for (collector in js8Collectors) {
+                if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)
+            }
             return
         }
+        feedFtSlot(twelve, connectionGen, receivedAtMs)
+    }
+
+    private fun feedFtSlot(twelve: ShortArray, connectionGen: Int, receivedAtMs: Long) {
         if (receivedAtMs < collectAfterMs) return
-        val captures = ft8Collector.push(twelve, receivedAtMs) { boundary ->
-            ft8Contexts[boundary] = Ft8SlotContext(
-                tuneGeneration, ReceiveContext(band, mode, dial, utcAt(receivedAtMs)), utcDateAt(receivedAtMs),
+        val collector = if (mode == "FT4") ft4Collector else ft8Collector
+        val captures = collector.push(twelve, receivedAtMs) { boundary ->
+            ftContexts[boundary] = FtSlotContext(
+                tuneGeneration, ReceiveContext(band, mode, dial, utcAt(boundary)), utcDateAt(boundary),
             )
         }
         for (capture in captures) {
-            val context = ft8Contexts.remove(capture.utcStartMs) ?: continue
+            val context = ftContexts.remove(capture.utcStartMs) ?: continue
             decodeSlot(capture.pcm, connectionGen, context)
         }
     }
 
-    private fun resetFt8Collector() {
+    private fun resetFtCollectors() {
         ft8Collector.reset()
-        ft8Contexts.clear()
+        ft4Collector.reset()
+        ftContexts.clear()
     }
 
     private fun feedJs8(slot: Js8Collector, twelve: ShortArray, connectionGen: Int, receivedAtMs: Long) {
@@ -1236,10 +1278,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun decodeSlot(pcm: ShortArray, connectionGen: Int, slot: Ft8SlotContext) {
+    private fun decodeSlot(pcm: ShortArray, connectionGen: Int, slot: FtSlotContext) {
         val context = slot.receive
         val tuning = slot.tuning
-        if (context.mode != "FT8" || tuning != tuneGeneration) return
+        if (!isFtMode(context.mode) || tuning != tuneGeneration) return
         val gen = connectionGen
         if (decodeBusy) {
             mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_bridge_busy) }
@@ -1248,28 +1290,27 @@ class MainActivity : ComponentActivity() {
         decodeBusy = true
         Thread {
             try {
-                val file = java.io.File(cacheDir, "sdr-slot.wav")
+                val file = java.io.File(cacheDir, "ft-slot.wav")
                 writePcmWav(file.absolutePath, pcm, 12_000)
                 val text = decodeReceivedWav(file.absolutePath, context)
-                val details = Ft8Bridge.lastDetails()
-                val dtCount = Ft8Bridge.lastDtCount()
-                val medianDt = Ft8Bridge.lastMedianDt()
-                val logDt = String.format(java.util.Locale.ROOT, "%+.2f", medianDt)
-                val statusDt = if (dtCount > 0) {
+                val details = if (context.mode == "FT4") Ft4Bridge.lastDetails() else Ft8Bridge.lastDetails()
+                val statusDt = if (context.mode == "FT8" && Ft8Bridge.lastDtCount() > 0) {
+                    val medianDt = Ft8Bridge.lastMedianDt()
+                    val logDt = String.format(java.util.Locale.ROOT, "%+.2f", medianDt)
+                    Log.i("QSO2Go", "FT8 slot ${context.utc} median DT $logDt s over ${Ft8Bridge.lastDtCount()} decodes")
                     getString(R.string.status_ft8_dt, String.format(java.util.Locale.ROOT, "%+.1f", medianDt))
                 } else ""
-                Log.i("QSO2Go", "FT8 slot ${context.utc} median DT $logDt s over $dtCount decodes")
                 Log.i("QSO2Go", "${context.mode} bridge: $text")
                 mainHandler.post {
                     if (gen != sdrGen || tuning != tuneGeneration) return@post
-                    status = getString(R.string.status_ft8_result, text, statusDt)
+                    status = getString(R.string.status_ft_result, context.mode, text, statusDt)
                     val incoming = attachFt8Details(context.parse(text), text, details).map { it.copy(utcDate = slot.date) }
                     if (incoming.isNotEmpty()) {
                         addReceivedDecodes(incoming)
                     }
                 }
             } catch (error: Exception) {
-                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft8_failed, error.message) }
+                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft_failed, context.mode, error.message) }
             } finally { decodeBusy = false }
         }.start()
     }
@@ -1284,7 +1325,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runJs8Job(slot: Js8Collector, job: Js8Job) {
-        if (job.tuning != tuneGeneration) {
+        if (job.tuning != tuneGeneration || slot.speed !in settings.js8Speeds) {
             val next = slot.queue.finished()
             if (next != null) runJs8Job(slot, next)
             return
@@ -1305,7 +1346,7 @@ class MainActivity : ComponentActivity() {
                     else -> getString(R.string.status_js8_frames, incoming.size)
                 }
                 mainHandler.post {
-                    if (job.connectionGen != sdrGen || job.tuning != tuneGeneration) return@post
+                    if (job.connectionGen != sdrGen || job.tuning != tuneGeneration || slot.speed !in settings.js8Speeds) return@post
                     if (incoming.isNotEmpty()) {
                         addReceivedDecodes(incoming)
                         val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
@@ -1317,7 +1358,7 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (error: Exception) {
                 mainHandler.post {
-                    if (job.connectionGen == sdrGen && job.tuning == tuneGeneration) {
+                    if (job.connectionGen == sdrGen && job.tuning == tuneGeneration && slot.speed in settings.js8Speeds) {
                         status = getString(R.string.status_js8_failed, slot.speed, error.message)
                     }
                 }
@@ -1337,7 +1378,15 @@ class MainActivity : ComponentActivity() {
 
     private fun updateSettings(updated: AppSettings) {
         if (settings.grid != updated.grid) grid = updated.grid
-        settings = updated
+        synchronized(sdrLock) {
+            for (collector in js8Collectors) {
+                if (collector.speed !in updated.js8Speeds) {
+                    collector.window.reset()
+                    collector.queue.clearPending()
+                }
+            }
+            settings = updated
+        }
         SettingsStore.save(this, updated)
     }
 
@@ -1406,12 +1455,17 @@ class MainActivity : ComponentActivity() {
         recorder.startRecording()
         Qso2goListeningService.start(this, "Mic", dial)
         restartTextReceiver(SAMPLE_RATE)
+        val gen = synchronized(sdrLock) {
+            resetFtCollectors()
+            ++sdrGen
+        }
         listenThread = Thread {
             val ring = FloatArray(FFT_N)
             var write = 0
             var have = 0
             var sinceHop = 0
             val buf = ShortArray(4096)
+            val resampler = StreamingPcmResampler(SAMPLE_RATE, 12_000)
             while (!stopListen) {
                 val receiver = textReceiver
                 val n = recorder.read(buf, 0, buf.size)
@@ -1424,7 +1478,13 @@ class MainActivity : ComponentActivity() {
                     break
                 }
                 if (n == 0) continue
+                val receivedAtMs = System.currentTimeMillis()
                 receiver?.feed(buf, n)
+                synchronized(sdrLock) {
+                    if (gen == sdrGen && isFtMode(mode)) {
+                        feedFtSlot(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
+                    }
+                }
                 var max = 0
                 for (i in 0 until n) {
                     val a = abs(buf[i].toInt())
@@ -1596,7 +1656,7 @@ class MainActivity : ComponentActivity() {
             sdrGen++
             kiwi?.stop()
             kiwi = null
-            resetFt8Collector()
+            resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
         }
         stopListenNow()
@@ -1609,6 +1669,12 @@ class MainActivity : ComponentActivity() {
     private fun stopListenNow() {
         closeTextReceiver()
         stopListen = true
+        if (record != null) {
+            synchronized(sdrLock) {
+                sdrGen++
+                resetFtCollectors()
+            }
+        }
         listenThread?.join(500)
         listenThread = null
         record?.run {

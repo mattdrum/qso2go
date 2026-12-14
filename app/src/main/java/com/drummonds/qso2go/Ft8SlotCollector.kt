@@ -2,22 +2,21 @@
 package com.drummonds.qso2go
 
 /** Collects overlapping 12 kHz windows using the wall-clock receipt time of each packet. */
-class Ft8SlotCollector {
+class Ft8SlotCollector(
+    private val periodMs: Long = 15_000L,
+    private val windowSamples: Int = 216_000,
+    private val leadSamples: Int = 12_000,
+) {
     data class Capture(val utcStartMs: Long, val pcm: ShortArray)
 
-    private data class Pending(val utcStartMs: Long, val start: Long) {
-        val end: Long get() = start + WINDOW_SAMPLES
-    }
+    private data class Pending(val utcStartMs: Long, val start: Long, val end: Long)
 
     private companion object {
-        const val PERIOD_MS = 15_000L
         const val ACQUIRE_MS = 500L
         const val SAMPLES_PER_MS = 12
-        const val LEAD_SAMPLES = 12_000
-        const val WINDOW_SAMPLES = 216_000
     }
 
-    private val history = ShortArray(WINDOW_SAMPLES + ACQUIRE_MS.toInt() * SAMPLES_PER_MS)
+    private val history = ShortArray(windowSamples + ACQUIRE_MS.toInt() * SAMPLES_PER_MS)
     private val pending = mutableListOf<Pending>()
     private var total = 0L
     private var lastBoundary = Long.MIN_VALUE
@@ -33,12 +32,13 @@ class Ft8SlotCollector {
         receivedAtMs: Long,
         onBoundary: (Long) -> Unit = {},
     ): List<Capture> {
-        val elapsedMs = Math.floorMod(receivedAtMs, PERIOD_MS)
+        val elapsedMs = Math.floorMod(receivedAtMs, periodMs)
         val boundary = receivedAtMs - elapsedMs
         val afterPacket = total + packet.size
         if (elapsedMs < ACQUIRE_MS && boundary > lastBoundary) {
             val boundarySample = (afterPacket - elapsedMs * SAMPLES_PER_MS).coerceAtLeast(0)
-            pending += Pending(boundary, boundarySample - LEAD_SAMPLES)
+            val start = boundarySample - leadSamples
+            pending += Pending(boundary, start, start + windowSamples)
             pending.sortBy { it.end }
             lastBoundary = boundary
             onBoundary(boundary)
@@ -50,7 +50,7 @@ class Ft8SlotCollector {
             val next = pending.firstOrNull()
             if (next != null && next.end <= total) {
                 pending.removeAt(0)
-                val pcm = ShortArray(WINDOW_SAMPLES)
+                val pcm = ShortArray(windowSamples)
                 // Missing lead-in immediately after a reset stays silent.
                 val start = maxOf(next.start, 0L, total - history.size)
                 if (start < next.end) {

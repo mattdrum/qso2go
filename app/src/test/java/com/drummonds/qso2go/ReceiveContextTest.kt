@@ -28,7 +28,7 @@ class ReceiveContextTest {
     @Test fun onlyVerifiedReceiveModesAreEnabled() {
         assertTrue(supportsWidebandReceive("JS8"))
         assertTrue(supportsWidebandReceive("FT8"))
-        assertFalse(supportsWidebandReceive("FT4"))
+        assertTrue(supportsWidebandReceive("FT4"))
         assertFalse(supportsWidebandReceive("WSPR"))
     }
 }

@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -128,6 +131,19 @@ fun SettingsScreen(
                 onChange(settings.copy(groupByCallsign = it))
             }
 
+            SettingsHeading(stringResource(R.string.settings_js8))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (speed in allJs8Speeds) {
+                    val selected = speed in settings.js8Speeds
+                    FilterChip(
+                        selected = selected,
+                        enabled = !selected || settings.js8Speeds.size > 1,
+                        onClick = { onChange(settings.copy(js8Speeds = toggleJs8Speed(settings.js8Speeds, speed))) },
+                        label = { Text(speed) },
+                    )
+                }
+            }
+            Text(stringResource(R.string.settings_js8_speeds_help))
             SettingsHeading(stringResource(R.string.settings_js8_filters))
             SettingsSwitch(stringResource(R.string.settings_hide_heartbeats), settings.js8HideHeartbeats) {
                 onChange(settings.copy(js8HideHeartbeats = it))

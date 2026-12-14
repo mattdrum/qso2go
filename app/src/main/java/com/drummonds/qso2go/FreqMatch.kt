@@ -36,7 +36,7 @@ private val spots = listOf(
     spot("40m", "WSPR", 7_038_600, true),
     spot("40m", "PSK31", 7_040_000, false),
     spot("40m", "RTTY", 7_043_000, false),
-    spot("40m", "FT4", 7_048_000, true),
+    spot("40m", "FT4", 7_047_500, true),
     spot("40m", "FT8", 7_074_000, true),
     spot("40m", "JS8", 7_078_000, true),
     spot("30m", "CW", 10_115_000, true),

@@ -75,19 +75,20 @@ class TabbedUiTest(unittest.TestCase):
         s = ACTIVITY
         self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
-        live = s.split('private fun onSdrPcm')[1].split('private fun resetFt8Collector')[0]
+        live = s.split('private fun onSdrPcm')[1].split('private fun resetFtCollectors')[0]
         self.assertLess(live.index('if (receivedAtMs < collectAfterMs) return'),
-                        live.index('ft8Collector.push(twelve, receivedAtMs)'))
+                        live.index('collector.push(twelve, receivedAtMs)'))
+        self.assertIn('val collector = if (mode == "FT4") ft4Collector else ft8Collector', live)
 
     def test_js8_is_decoded_separately_from_ft8(self):
         s = ACTIVITY
         slot = s.split('private fun decodeSlot(')[1].split('private fun decodeJs8Slot')[0]
-        self.assertIn('context.mode != "FT8" || tuning != tuneGeneration', slot)
+        self.assertIn('!isFtMode(context.mode) || tuning != tuneGeneration', slot)
         self.assertNotIn('Js8Bridge', slot)
         js8 = s.split('private fun decodeJs8Slot')[1].split('private fun askMic')[0]
         self.assertIn('Js8Bridge.decodeWav', js8)
         self.assertIn('js8Speed = slot.speed', js8)
-        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
+        self.assertIn('if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
         self.assertNotIn('JS8 speed', SOURCE)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
@@ -95,7 +96,8 @@ class TabbedUiTest(unittest.TestCase):
         # lives in supportsWidebandReceive (FT8 + JS8) and supportsTextReceive (CW + PSK31).
         self.assertIn('!supportsWidebandReceive(mode) && !textMode', receive)
         receive_context = (ROOT / 'app/src/main/java/com/drummonds/qso2go/ReceiveContext.kt').read_text()
-        self.assertIn('fun supportsWidebandReceive(mode: String): Boolean = mode == "FT8" || mode == "JS8"', receive_context)
+        self.assertIn('fun supportsWidebandReceive(mode: String): Boolean = isFtMode(mode) || mode == "JS8"', receive_context)
+        self.assertIn('fun isFtMode(mode: String?): Boolean = mode == "FT8" || mode == "FT4"', receive_context)
         self.assertNotIn('JS8 decoder unavailable', SOURCE)
 
     def test_live_sdr_resampling_preserves_phase_across_packets(self):
@@ -133,11 +135,11 @@ class TabbedUiTest(unittest.TestCase):
         self.assertNotIn('busy. Slot skipped.', SOURCE.replace('Bridge busy. Slot skipped.', ''))
         self.assertIn('slot.queue.offer(job)', s)
         self.assertIn('status = getString(R.string.status_js8_result, slot.speed, summary)', s)
-        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft8_failed, error.message)', s)
-        self.assertIn('if (job.connectionGen == sdrGen && job.tuning == tuneGeneration)', s)
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft_failed, context.mode, error.message)', s)
+        self.assertIn('if (job.connectionGen == sdrGen && job.tuning == tuneGeneration && slot.speed in settings.js8Speeds)', s)
         self.assertIn('status = getString(R.string.status_js8_failed, slot.speed, error.message)', s)
         self.assertIn('name="status_js8_result">JS8 %1$s: %2$s', STRINGS)
-        self.assertIn('name="status_ft8_failed">FT8 bridge failed: %1$s', STRINGS)
+        self.assertIn('name="status_ft_failed">%1$s decoder failed (%2$s)', STRINGS)
         self.assertIn('name="status_js8_failed">JS8 %1$s failed: %2$s', STRINGS)
 
     def test_js8_live_collection_includes_boundary_packet(self):

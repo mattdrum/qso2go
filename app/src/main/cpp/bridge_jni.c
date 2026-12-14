@@ -4,6 +4,8 @@
 #include "textmode_decoder.h"
 
 int qso2go_decode_ft8_wav(const char* path, char* out, int out_len);
+int qso2go_decode_ft4_wav(const char* path, char* out, int out_len);
+const char* qso2go_ft4_last_details(void);
 double qso2go_ft8_last_median_dt(void);
 int qso2go_ft8_last_dt_count(void);
 int qso2go_decode_js8_wav(const char* path, char* out, int out_len);
@@ -54,6 +56,26 @@ Java_com_drummonds_qso2go_Ft8Bridge_decodeWav(JNIEnv* env, jclass clazz, jstring
     jstring result = (*env)->NewStringUTF(env, out);
     free(out);
     return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_drummonds_qso2go_Ft4Bridge_decodeWav(JNIEnv* env, jobject object, jstring path)
+{
+    (void)object;
+    if (path == NULL) return (*env)->NewStringUTF(env, "wav error: null path");
+    const char* cpath = (*env)->GetStringUTFChars(env, path, NULL);
+    if (cpath == NULL) return NULL;
+    char out[8192];
+    qso2go_decode_ft4_wav(cpath, out, sizeof(out));
+    (*env)->ReleaseStringUTFChars(env, path, cpath);
+    return (*env)->NewStringUTF(env, out);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_drummonds_qso2go_Ft4Bridge_lastDetails(JNIEnv* env, jobject object)
+{
+    (void)object;
+    return (*env)->NewStringUTF(env, qso2go_ft4_last_details());
 }
 
 JNIEXPORT jdouble JNICALL

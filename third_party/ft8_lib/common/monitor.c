@@ -64,6 +64,8 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     // const int len_window = 1.8f * me->block_size; // hand-picked and optimized
 
     me->window = (float*)malloc(me->nfft * sizeof(me->window[0]));
+    if (me->window == NULL)
+        return;
     for (int i = 0; i < me->nfft; ++i)
     {
         // window[i] = 1;
@@ -80,6 +82,8 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     size_t fft_work_size = 0;
     kiss_fftr_alloc(me->nfft, 0, 0, &fft_work_size);
     me->fft_work = malloc(fft_work_size);
+    if (me->fft_work == NULL || me->last_frame == NULL)
+        return;
     me->fft_cfg = kiss_fftr_alloc(me->nfft, 0, me->fft_work, &fft_work_size);
 
     LOG(LOG_INFO, "N_FFT = %d\n", me->nfft);
@@ -98,7 +102,7 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
 #endif
 
     // Allocate enough blocks to fit the entire FT8/FT4 slot in memory
-    const int max_blocks = (int)(slot_time / symbol_period);
+    const int max_blocks = cfg->max_blocks > 0 ? cfg->max_blocks : (int)(slot_time / symbol_period);
     // Keep only FFT bins in the specified frequency range (f_min/f_max)
     me->min_bin = (int)(cfg->f_min * symbol_period);
     me->max_bin = (int)(cfg->f_max * symbol_period) + 1;
