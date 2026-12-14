@@ -1,11 +1,11 @@
-# QRG Roadmap: all-digital-modes toolbox for hams on Android
+# QSO2Go Roadmap: all-digital-modes toolbox for hams on Android
 
 Status: draft, revised 2026-12-13 with Matthew's answers to the open questions and his decoder-quality requirement, then widened the same day to three equal input sources (plain audio, rig, SDRs), all modes and all bands on receive, analog listening modes, and voice transcription for accessibility (section 7). Written against master (2f21830) plus the unproven wip/0.6.12 branch and the README rewrite in 18a6b7b.
 
-**Name (2026-12-13):** the project and apps are now **QSO2Go** (formerly QRG; the name clashed with HamQRG and MSHV's QRG feature). QSO is a successful two-way contact; the app helps establish one across modes on a phone. Domains qso2go.com/.app/.radio looked unregistered and no app or repo used the name on 2026-12-13 (not a trademark search). The rest of this document still says QRG; code identifiers (com.drummonds.qrg) change after fix/decoders lands.
-Scope decisions (2026-12-13): QRG grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
+**Name (2026-12-13):** the project and apps are now **QSO2Go**. QSO is a successful two-way contact; the app helps establish one across modes on a phone. Domains qso2go.com/.app/.radio looked unregistered and no app or repo used the name on 2026-12-13 (not a trademark search).
+Scope decisions (2026-12-13): QSO2Go grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
 
-**Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** listen-only is the default and transmit is off until the operator enables it. Beyond that, QRG matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
+**Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** listen-only is the default and transmit is off until the operator enables it. Beyond that, QSO2Go matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
 
 **Decoder quality is a top-level principle (Matthew, 2026-12-13): "decoders need to be fixed and robust."** A mode ships only when its decoder matches the desktop reference (WSJT-X, JS8Call, fldigi) on decode count and accuracy over a shared corpus of real on-air recordings, including weak, crowded-band, QSB and drift cases, not just synthetic fixtures. The harness that enforces this is Phase 1 work and blocks adding new modes (section 3.7).
 
@@ -15,11 +15,11 @@ How to read the evidence: a link means I opened that page or repo during this re
 
 ## 0. Summary and surprises
 
-0a. **Scope widening (2026-12-13, later).** Receive now includes SDR inputs, VHF/UHF modes and analog listening. Findings from the research in 4.6 to 4.8: RTL-SDR and HackRF are proven on Android through the open RTL-SDR driver app; Airspy has an old Android port; SDRplay's API is binary-only and Android support exists only through SDRplay's own driver app, which QRG cannot bundle; the RX888 MKII needs USB 3 speed and about 256 MB/s at full rate, so it is realistic only at reduced sample rates and is unproven on a phone. On-device speech-to-text (whisper.cpp, Vosk, Android's on-device recognizer) is license-compatible, but published tests show ham SSB is much harder than clean speech (section 3.8).
+0a. **Scope widening (2026-12-13, later).** Receive now includes SDR inputs, VHF/UHF modes and analog listening. Findings from the research in 4.6 to 4.8: RTL-SDR and HackRF are proven on Android through the open RTL-SDR driver app; Airspy has an old Android port; SDRplay's API is binary-only and Android support exists only through SDRplay's own driver app, which QSO2Go cannot bundle; the RX888 MKII needs USB 3 speed and about 256 MB/s at full rate, so it is realistic only at reduced sample rates and is unproven on a phone. On-device speech-to-text (whisper.cpp, Vosk, Android's on-device recognizer) is license-compatible, but published tests show ham SSB is much harder than clean speech (section 3.8).
 
 0. **Revision notes (2026-12-13).** Matthew decided the transmit rule, the mode order and the decoder-quality bar; section 7 records these and the defaults Volt took for the other questions. The mode order below follows his priorities (JS8, CW, PSK31 first). The one activity source I could read, [PSK Reporter statistics](https://pskreporter.info/stats), counts automated spot reports and is dominated by FT8, so it supports "FT8 first" but does not measure JS8 vs CW vs PSK31 popularity (section 6).
 
-1. **The "gap" in the October design plan has closed.** The plan said no app covers both FT8-family and keyboard modes. [qFT8](https://qft8.com/) (HB9IPH, v3.46 dated 2026-12-13) now lists 281 modes (FT8, FT4, JS8, WSPR, CW, RTTY, PSK, Olivia, SSTV, FreeDV, APRS and more). It also lists 258 radio models with USB CAT, Bluetooth SPP/LE serial and Icom LAN, and it has KiwiSDR as a listen-only source. It is free but **not open source**: its [LICENSE](https://github.com/lquesada/qFT8/blob/main/LICENSE) says "All rights reserved", and the [README](https://github.com/lquesada/qFT8) says source will "eventually" be published. QRG's differentiators are therefore: GPL-3 and fully open, web SDRs as a first-class input, listen-first design, and a log that holds only operator-confirmed QSOs. The "nobody does this" argument is gone.
+1. **The "gap" in the October design plan has closed.** The plan said no app covers both FT8-family and keyboard modes. [qFT8](https://qft8.com/) (HB9IPH, v3.46 dated 2026-12-13) now lists 281 modes (FT8, FT4, JS8, WSPR, CW, RTTY, PSK, Olivia, SSTV, FreeDV, APRS and more). It also lists 258 radio models with USB CAT, Bluetooth SPP/LE serial and Icom LAN, and it has KiwiSDR as a listen-only source. It is free but **not open source**: its [LICENSE](https://github.com/lquesada/qFT8/blob/main/LICENSE) says "All rights reserved", and the [README](https://github.com/lquesada/qFT8) says source will "eventually" be published. QSO2Go's differentiators are therefore: GPL-3 and fully open, web SDRs as a first-class input, listen-first design, and a log that holds only operator-confirmed QSOs. The "nobody does this" argument is gone.
 2. **Licensing is mostly easy, with one hard stop and two traps.** Hard stop: VARA is closed shareware ([terms](https://varamodem.com/wp-content/uploads/2026/04/Terms-of-use.pdf)). Trap 1: some packet/APRS code is **GPL-2.0-only**; APRSdroid's README says "GPLv2" and cannot be copied into a GPL-3 tree unless its files say "or later". Dire Wolf and multimon-ng headers do say "or later", so those are fine. Trap 2: [qFT8](https://github.com/lquesada/qFT8) is source-unavailable, so it can be studied for behavior but not copied. Everything else I checked (WSJT-X, JS8Call-improved, fldigi, AndFlmsg, MSHV, QSSTV: GPL-3; ft8_lib, FT8CN, ardopcf, Pat, usb-serial-for-android: MIT; Robot36: 0BSD; Oboe: Apache-2.0; rade_c and radae: BSD-2) fits a GPL-3 app if notices are kept.
 3. **The WSJT-X decoders are Fortran, and the Android NDK has no Fortran compiler.** The WSJT-X tree has 674 .f90 files against 72 C/C++ files under lib/ (my count of the [tree listing](https://github.com/WSJTX/wsjtx)). This, not licensing, is the real obstacle to "FT8 at WSJT-X sensitivity" and to Q65/FST4/JT65/JT9/MSK144. Section 2.2 compares four ways around it. The simplest working bridge today, ft8_lib, found 18 of the 30 messages WSJT-X Improved found on one busy 20 m test file ([Kholia, 2025](https://rfcorner.in/posts/ft8-decoding-challenges/)); that is one file, not a benchmark.
 4. **Most keyboard modes are already ported to NDK.** [AndFlmsg](https://github.com/VK2ETA/AndFlmsg) (GPL-3) carries an NDK/JNI copy of fldigi's PSK, Olivia, Contestia, MFSK, Thor, DominoEX, MT63 and RSID modems. It does **not** include RTTY, CW or Hellschreiber; those must come from fldigi proper. This makes Phase 2 much cheaper than the "fldigi-sized project" warning in the skill notes.
@@ -30,7 +30,7 @@ How to read the evidence: a link means I opened that page or repo during this re
 
 ---
 
-## 1. Where QRG is today (from the repo)
+## 1. Where QSO2Go is today (from the repo)
 
 | Area | State |
 |---|---|
@@ -50,7 +50,7 @@ How to read the evidence: a link means I opened that page or repo during this re
 
 ## 2. Mode catalog
 
-Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QRG stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 8.
+Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QSO2Go stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 8.
 
 ### 2.1 WSJT family
 
@@ -80,7 +80,7 @@ Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assu
 
 | Mode | Ref impl and license | GPL-3 fit | NDK | Notes |
 |---|---|---|---|---|
-| **JS8 (all five speeds)** | [JS8Call-improved](https://github.com/JS8Call-improved/JS8Call-improved) (GPL-3; derived from WSJT-X per its [site](https://js8call.com/JS8Call-improved/)) | Already integrated in wip/0.6.12 | Done (needs proof on the air) | RX: finish the on-air verification listed in the handoff first. TX: the encoder lives in the same code. JS8Call's heartbeat, auto-acknowledge and relay features are **automatic transmissions**; under the 2026-12-13 decision QRG may offer them as explicit opt-ins that behave like JS8Call, where they only transmit while AUTO or the heartbeat is enabled by the operator and the idle watchdog has not fired (3.6). |
+| **JS8 (all five speeds)** | [JS8Call-improved](https://github.com/JS8Call-improved/JS8Call-improved) (GPL-3; derived from WSJT-X per its [site](https://js8call.com/JS8Call-improved/)) | Already integrated in wip/0.6.12 | Done (needs proof on the air) | RX: finish the on-air verification listed in the handoff first. TX: the encoder lives in the same code. JS8Call's heartbeat, auto-acknowledge and relay features are **automatic transmissions**; under the 2026-12-13 decision QSO2Go may offer them as explicit opt-ins that behave like JS8Call, where they only transmit while AUTO or the heartbeat is enabled by the operator and the idle watchdog has not fired (3.6). |
 
 ### 2.4 Keyboard modes (fldigi family)
 
@@ -140,7 +140,7 @@ The existing Android APRS ecosystem (APRSdroid, [codec2_talkie](https://github.c
 
 ### 2.10 Analog voice and listening modes (receive)
 
-Added 2026-12-13: receive also covers analog listening, so QRG is a general-coverage receiver plus a decoder. **Where the demodulation happens depends on the input.** With a rig input, the radio does the demodulation and sends audio; the app only plays that audio (speaker or headphones) or feeds it to the decoders, and the rig's own filter, AGC and mode settings apply. With plain audio from a receiver's speaker or line out, the same is true. With an SDR input (local USB or network IQ), the app must demodulate: tune, filter, decimate, demodulate, then play and decode (4.8).
+Added 2026-12-13: receive also covers analog listening, so QSO2Go is a general-coverage receiver plus a decoder. **Where the demodulation happens depends on the input.** With a rig input, the radio does the demodulation and sends audio; the app only plays that audio (speaker or headphones) or feeds it to the decoders, and the rig's own filter, AGC and mode settings apply. With plain audio from a receiver's speaker or line out, the same is true. With an SDR input (local USB or network IQ), the app must demodulate: tune, filter, decimate, demodulate, then play and decode (4.8).
 
 | Mode | What it is | DSP source (license) | Notes |
 |---|---|---|---|
@@ -223,7 +223,7 @@ flowchart LR
 ```
 
 Notes on the diagram:
-- **Network SDRs differ.** Some send demodulated audio for one channel (KiwiSDR audio mode, as QRG uses today); others send IQ (KiwiSDR IQ mode, rtl_tcp, SpyServer). A network source can therefore land on either side, and the app should ask the server for the stream type it needs.
+- **Network SDRs differ.** Some send demodulated audio for one channel (KiwiSDR audio mode, as QSO2Go uses today); others send IQ (KiwiSDR IQ mode, rtl_tcp, SpyServer). A network source can therefore land on either side, and the app should ask the server for the stream type it needs.
 - **Rig input:** the radio demodulates. The app plays or decodes the audio and may read the rig's frequency and mode over CAT. The app's own filter, AGC and noise reduction are not applied to a rig's audio unless Matthew wants optional post-processing.
 - **Decoder audio and listening audio can differ.** Decoders want flat, unprocessed audio; listening wants filtering and noise reduction. So the demodulator stage has two outputs: one for the speaker and one for the decoders. Whether decoders should ever see noise-reduced audio is a test question for the harness (3.7).
 - **Wideband vs channel:** a local SDR or IQ network source gives a wide spectrum; the waterfall can show the SDR's whole span with a channel cursor, or the channel audio as today. The 0 to 3000 Hz waterfall stays for audio inputs.
@@ -287,16 +287,16 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 | JS8Call-improved | **TX idle watchdog** | Setting "TxIdleWatchdog", source default 60 (minutes). When it fires it stops TX and turns off auto-reply, heartbeat and CQ; any key or mouse press resets it. Transmit also requires the TX-monitor button to be on (ensureCanTransmit). | [JS8_UI/mainwindow.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/mainwindow.cpp), [Configuration.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/Configuration.cpp) |
 | fldigi | Not researched for this revision | Keyboard modes are operator-typed; its TX controls and any automatic modes are **unverified** here. | none |
 
-**What QRG copies:**
+**What QSO2Go copies:**
 
 - **TX is a separate, visible state.** A transmit master switch (like JS8Call's TX monitor / WSJT-X Enable Tx) is off at every start and after a crash or restart. Enabling transmit is an explicit operator action. Listen-only is the default.
 - **A decode alone never enables TX.** A received decode can advance an already-enabled, operator-armed sequence (auto-sequencing, JS8 AUTO reply), exactly as the desktop apps do; it cannot turn TX on by itself. Double-tap-to-reply exists only if the operator turns on that option.
 - **Opt-in automation list:** FT8/FT4 auto-sequencing (ends with TX disabled at the end of each QSO, as WSJT-X does), JS8 AUTO replies and heartbeat (heartbeat off by default), repeated CQ, WSPR beacon. Each is off until enabled, and each shows clearly when it is armed.
 - **Idle TX watchdog:** configurable minutes, with a visible countdown; when it fires it stops TX and disarms auto-reply, heartbeat and CQ, as JS8Call does. Default values: start from the desktop defaults (WSJT-X 6 min, JS8Call 60 min) and let Matthew pick per mode.
 - **Halt TX:** always visible, stops TX immediately and releases PTT, and disarms automation.
-- **QRG-specific platform safeguards** (phone-specific, on top of the desktop behavior): PTT released on USB detach, Bluetooth drop, audio underrun, app crash or process death; a maximum single-transmission duration per mode; and the rig's own time-out timer as the backstop (the IC-7300 has a Time-Out Timer setting, visible in the AA2MF sheet).
+- **QSO2Go-specific platform safeguards** (phone-specific, on top of the desktop behavior): PTT released on USB detach, Bluetooth drop, audio underrun, app crash or process death; a maximum single-transmission duration per mode; and the rig's own time-out timer as the backstop (the IC-7300 has a Time-Out Timer setting, visible in the AA2MF sheet).
 - **TxController is still the only code that can call setPtt(true),** and it checks the TX-enabled state, the watchdog and Halt every time. This is an implementation guard, not a per-transmission tap requirement.
-- **Audio hygiene:** the TX audio path carries only QRG's modulator. Android system and other-app sounds must not reach the USB audio device while PTT is down. Whether notification sounds route to a USB codec by default is **unverified** (the [Oboe guide](https://android.googlesource.com/platform/external/oboe/+/refs/heads/master/docs/FullGuide.md) says other apps' sounds still play when an exclusive stream is open); test it and consider requesting exclusive access to the endpoint.
+- **Audio hygiene:** the TX audio path carries only QSO2Go's modulator. Android system and other-app sounds must not reach the USB audio device while PTT is down. Whether notification sounds route to a USB codec by default is **unverified** (the [Oboe guide](https://android.googlesource.com/platform/external/oboe/+/refs/heads/master/docs/FullGuide.md) says other apps' sounds still play when an exclusive stream is open); test it and consider requesting exclusive access to the endpoint.
 - **Level control:** the app volume sets drive into the rig; FT8CN users tune the volume slider until ALC reads zero ([user report](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)). Provide a calibrated output slider and a tune tone, with a warning, not a block.
 - **Log:** transmitted messages are recorded locally; the confirmed-QSO log stays operator-confirmed.
 
@@ -314,11 +314,11 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 **Ground truth.**
 - Run the pinned desktop reference on the identical WAV: WSJT-X (pinned release, e.g. 3.0.2, command-line decoder jt9) for FT8/FT4/WSPR and the other WSJT modes; JS8Call-improved for each JS8 speed; fldigi for the keyboard modes and CW. Record the reference version and settings.
 - Ground truth is "what the reference decoded", plus manual review of disagreements. For keyboard modes, exact text matching is not meaningful, so use character error rate against a reference transcript. For CW, fldigi's decoder is itself only approximate, so manual transcripts are needed for part of the corpus.
-- Weak-signal messages that the reference misses but QRG decodes are **not** counted as false unless a human or a second reference says they are wrong; they are listed for review.
+- Weak-signal messages that the reference misses but QSO2Go decodes are **not** counted as false unless a human or a second reference says they are wrong; they are listed for review.
 
 **Metrics, per mode and per case tag.**
-- Decode recall: QRG decodes that match the reference, divided by reference decodes.
-- False decodes: QRG outputs not in the reference and not confirmed by review (wrong callsign, garbage text, phantom signal).
+- Decode recall: QSO2Go decodes that match the reference, divided by reference decodes.
+- False decodes: QSO2Go outputs not in the reference and not confirmed by review (wrong callsign, garbage text, phantom signal).
 - Accuracy of reported fields (SNR, DT, audio frequency) where the mode reports them.
 - Runtime on the host and on the phone, against the slot budget.
 - Determinism: same input gives the same output.
@@ -347,7 +347,7 @@ Added 2026-12-13: live transcription of received voice (SSB, AM, FM) as an acces
 
 **On-device speech-to-text options for Android**
 
-| Option | License | Size / resources | Fit for QRG |
+| Option | License | Size / resources | Fit for QSO2Go |
 |---|---|---|---|
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | Memory table in its README: tiny about 75 MiB, small about 466 MiB (plus model file); supports integer quantization (4- and 5-bit); has an [Android example](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.android) | Good fit: runs fully on the phone, no network, permissive license. Start with tiny.en or base.en, quantized. |
 | [Vosk](https://github.com/alphacep/vosk-api) | Apache-2.0 | Small English model vosk-model-small-en-us-0.15 is 40 MB, "lightweight wideband model for Android", about 300 MB runtime memory for small models ([models](https://alphacephei.com/vosk/models)); [Android demo](https://alphacephei.com/vosk/android) | Good fit for streaming (Kaldi-based, low latency); weaker on noisy narrowband audio is expected but unmeasured |
@@ -402,7 +402,7 @@ All three are compatible with a GPL-3 app (MIT, Apache-2.0, and a platform API).
 |---|---|---|
 | CAT command | CI-V (and Yaesu/Kenwood/Elecraft equivalents) | Latched in the rig: if the phone dies, the rig keeps transmitting until its own timeout. Pair with the rig's time-out timer. |
 | RTS/DTR line | usb-serial-for-android setRTS/setDTR on CP210x/FTDI/CH34x ports (Digirig, IC-7300 DTR option) | Drops when the cable is pulled; simplest and common on Android ([Digirig forum](https://forum.digirig.net/t/android-software/141)). Capability varies by chip (the library has a feature matrix; check the chip). |
-| VOX / interface auto-PTT | The rig or interface keys from audio (SignaLink relay, rig VOX) | No control line, so QRG cannot confirm PTT state; the TX audio itself becomes the key. Treat the first audio sample as the keying action and prepend a short silence. |
+| VOX / interface auto-PTT | The rig or interface keys from audio (SignaLink relay, rig VOX) | No control line, so QSO2Go cannot confirm PTT state; the TX audio itself becomes the key. Treat the first audio sample as the keying action and prepend a short silence. |
 | Bluetooth CAT | SPP or BLE serial to the rig (IC-705) | Same CI-V bytes; link drops are the main risk. |
 
 ### 4.3 Bluetooth audio and CAT
@@ -418,7 +418,7 @@ All three are compatible with a GPL-3 app (MIT, Apache-2.0, and a platform API).
 
 ### 4.4 Network rigs (cheap wins)
 
-qFT8 lists Icom LAN, Kenwood LAN, Elecraft K4 Ethernet, FlexRadio SmartSDR, TCI, rigctl, FLrig XML-RPC and SDR++ among its network options. For QRG, a **rigctl-protocol client** and a **FLrig client** are small text protocols and could cover many rigs without Android-side USB. Audio still needs its own path (network audio or USB), so treat these as CAT-only helpers at first.
+qFT8 lists Icom LAN, Kenwood LAN, Elecraft K4 Ethernet, FlexRadio SmartSDR, TCI, rigctl, FLrig XML-RPC and SDR++ among its network options. For QSO2Go, a **rigctl-protocol client** and a **FLrig client** are small text protocols and could cover many rigs without Android-side USB. Audio still needs its own path (network audio or USB), so treat these as CAT-only helpers at first.
 
 ### 4.5 Existing Android apps and what they prove
 
@@ -432,7 +432,7 @@ qFT8 lists Icom LAN, Kenwood LAN, Elecraft K4 Ethernet, FlexRadio SmartSDR, TCI,
 
 ### 4.6 Local USB SDRs on Android
 
-Android apps reach USB devices through USB host mode and a file descriptor; native SDR libraries need libusb built to accept that descriptor. The [RTL-SDR driver for Android](https://github.com/signalwareltd/rtl_tcp_andro-) does exactly this: it vendors libusb 1.0.30 and opens Android file descriptors with libusb_wrap_sys_device, then serves the samples to client apps over a local TCP connection using an extended rtl_tcp protocol. QRG can either bundle the drivers itself or talk to an installed driver app (see below).
+Android apps reach USB devices through USB host mode and a file descriptor; native SDR libraries need libusb built to accept that descriptor. The [RTL-SDR driver for Android](https://github.com/signalwareltd/rtl_tcp_andro-) does exactly this: it vendors libusb 1.0.30 and opens Android file descriptors with libusb_wrap_sys_device, then serves the samples to client apps over a local TCP connection using an extended rtl_tcp protocol. QSO2Go can either bundle the drivers itself or talk to an installed driver app (see below).
 
 | SDR | Driver / library and license | Android evidence | Realistic on a phone? (estimate) |
 |---|---|---|---|
@@ -440,10 +440,10 @@ Android apps reach USB devices through USB host mode and a file descriptor; nati
 | **HackRF** | [libhackrf](https://github.com/greatscottgadgets/hackrf) (BSD-style header); [hackrf_android](https://github.com/demantz/hackrf_android) (GPL-2.0 as listed), used by the RTL-SDR driver app | SDR Touch lists HackRF | **Yes**, with more USB bandwidth (up to 20 MS/s) and higher CPU load than RTL-SDR. |
 | **Airspy R2 / Mini** | [libairspy](https://github.com/airspy/airspyone_host) (BSD-style header); [airspy_android](https://github.com/demantz/airspy_android) (old port, 2015, no license listed by GitHub) | Old port only; SDR++ has an airspy_source module and an Android build | **Probably**, but needs a fresh NDK build and a test. 10 MS/s class. |
 | **Airspy HF+** | [airspyhf](https://github.com/airspy/airspyhf) (BSD-3-Clause); SDR++ has airspyhf_source | No Android evidence found | **Probably**, low sample rate (hundreds of kS/s), light load; unverified on Android. |
-| **SDRplay RSP family** | SDRplay [Hardware API](https://sdrplay.com/hardware-api/) is a vendor binary API (downloads for Windows, Linux, macOS only; no Android package listed) | Android support exists through SDRplay's own driver app, which the RTL-SDR driver readme mentions as a separate iqsrc driver; SDR Touch lists SDRplay | **Only through the vendor's driver app**, as a separate install that QRG talks to over local TCP. QRG cannot bundle or redistribute the closed library without permission. Direct support is not realistic. |
+| **SDRplay RSP family** | SDRplay [Hardware API](https://sdrplay.com/hardware-api/) is a vendor binary API (downloads for Windows, Linux, macOS only; no Android package listed) | Android support exists through SDRplay's own driver app, which the RTL-SDR driver readme mentions as a separate iqsrc driver; SDR Touch lists SDRplay | **Only through the vendor's driver app**, as a separate install that QSO2Go talks to over local TCP. QSO2Go cannot bundle or redistribute the closed library without permission. Direct support is not realistic. |
 | **RX888 MKII** (Matthew owns one) | Open firmware [rx888-firmware](https://github.com/ringof/rx888-firmware) (MIT), [rx888_stream](https://github.com/rhgndf/rx888_stream) (GPL-3), [librx888](https://github.com/cozycactus/librx888) (GPL-2.0 as listed); SDR++ has an sddc_source module | No Android app or port found | **Doubtful at full rate; maybe at reduced rates.** See 4.7. |
 
-**Two integration routes.** (1) **Bundle** the open drivers (RTL-SDR, HackRF, Airspy) in QRG using the Android USB file descriptor; more work, no extra app. (2) **Driver-app client**: QRG connects to the installed RTL-SDR driver app (or SDRplay's driver) over localhost TCP using the iqsrc intent protocol described in its readme. Route 2 is faster to build and is the only route for SDRplay, but adds a dependency on another app. Recommendation (estimate): route 2 first for a spike, then route 1 for RTL-SDR.
+**Two integration routes.** (1) **Bundle** the open drivers (RTL-SDR, HackRF, Airspy) in QSO2Go using the Android USB file descriptor; more work, no extra app. (2) **Driver-app client**: QSO2Go connects to the installed RTL-SDR driver app (or SDRplay's driver) over localhost TCP using the iqsrc intent protocol described in its readme. Route 2 is faster to build and is the only route for SDRplay, but adds a dependency on another app. Recommendation (estimate): route 2 first for a spike, then route 1 for RTL-SDR.
 
 **Android SDR apps that prove the platform:** SDR Touch (closed, 1M+ downloads), the RTL-SDR driver app, and SDR++ which has an [android directory](https://github.com/AlexandreRouma/SDRPlusPlus/tree/HEAD/android) and GPL-3 license; the [SDR++ Brown](https://github.com/sannysanoff/SDRPlusPlusBrown) fork documents a local Android build using the [android-sdr-kit](https://github.com/AlexandreRouma/android-sdr-kit). They show USB SDR reception, demodulation and display on phones. Whether each one handles every listed device on current Android is unverified.
 
@@ -462,11 +462,11 @@ What that means for a phone:
 
 | Network SDR | Protocol | License / openness | Notes |
 |---|---|---|---|
-| **KiwiSDR** | WebSocket; audio and IQ modes; [kiwiclient](https://github.com/jks-prv/kiwiclient) tools | kiwiclient LICENSE is the GNU Library (LGPL) text | Already used by QRG for audio |
+| **KiwiSDR** | WebSocket; audio and IQ modes; [kiwiclient](https://github.com/jks-prv/kiwiclient) tools | kiwiclient LICENSE is the GNU Library (LGPL) text | Already used by QSO2Go for audio |
 | **OpenWebRX** | WebSocket for audio and spectrum ([overview](https://deepwiki.com/jketterl/openwebrx/3.1-connection-handling)) | Server is AGPL-3.0 ([luarvique/openwebrx](https://github.com/luarvique/openwebrx), [jketterl/openwebrx](https://github.com/jketterl/openwebrx)). A client that only speaks the protocol over the network is a separate program; protocol details need to be read from the server source or a client | Public OpenWebRX receivers exist; protocol documentation is informal |
 | **rtl_tcp** | TCP: server sends a 12-byte dongle-info header, then unsigned 8-bit IQ; client sends 5-byte commands (1 command byte + 4-byte parameter) ([rtl_tcp.c](https://github.com/osmocom/rtl-sdr/blob/master/src/rtl_tcp.c)); the Android driver extends it | rtl-sdr GPL-2 or later | Simple; also how the Android driver app serves local USB devices |
 | **SpyServer** | Documented by the GPL-3 client header in SDR++ ([spyserver_protocol.h](https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/source_modules/spyserver_source/src/spyserver_protocol.h)), copyright Youssef Touil; the server itself is closed | Client implementation can follow the GPL-3 header | Serves IQ and audio streams |
-| **WebSDR.org** | Proprietary web client protocol; no official public spec found (**unverified**) | Closed | "Maybe": reverse-engineering a public web protocol is legally unclear; a lower priority. [sdrstream](https://github.com/Chaim12345/sdrstream) (AGPL-3.0) streams WebSDR and OpenWebRX audio and can be studied, but AGPL code cannot be copied into QRG without keeping AGPL terms for the combined work; treat it as a reference only (estimate of license effect; confirm) |
+| **WebSDR.org** | Proprietary web client protocol; no official public spec found (**unverified**) | Closed | "Maybe": reverse-engineering a public web protocol is legally unclear; a lower priority. [sdrstream](https://github.com/Chaim12345/sdrstream) (AGPL-3.0) streams WebSDR and OpenWebRX audio and can be studied, but AGPL code cannot be copied into QSO2Go without keeping AGPL terms for the combined work; treat it as a reference only (estimate of license effect; confirm) |
 
 **DSP chain for SDR input** (IQ to decoder audio and speaker audio):
 1. **Tune:** shift the wanted channel to baseband with a numerically controlled oscillator (NCO) / mixer.
@@ -490,14 +490,14 @@ Recommendation (estimate): SDR++ core or liquid-dsp for the channelizer; both av
 
 ## 5. Regulatory notes (47 CFR Part 97, US)
 
-I read the current text through the [eCFR](https://www.ecfr.gov/current/title-47/part-97) (versioner query dated 2026-12-01). This section is short on purpose. It is not legal advice, it covers the US only (QRG will be used elsewhere), and it only applies to **transmitting**; I did not research anything about receive-only use.
+I read the current text through the [eCFR](https://www.ecfr.gov/current/title-47/part-97) (versioner query dated 2026-12-01). This section is short on purpose. It is not legal advice, it covers the US only (QSO2Go will be used elsewhere), and it only applies to **transmitting**; I did not research anything about receive-only use.
 
-| Section | What it says, in short | What it means for QRG |
+| Section | What it says, in short | What it means for QSO2Go |
 |---|---|---|
 | [§97.3(a)(6)](https://www.ecfr.gov/current/title-47/part-97/section-97.3) and (a)(31) | "Automatic control" means compliance is achieved without the control operator at a control point; "local control" means a control operator directly manipulates the station. | A phone app with the operator present and using it is local control. |
 | [§97.109(a)-(d)](https://www.ecfr.gov/current/title-47/part-97/section-97.109) | Each station needs a control point. Only stations "specifically designated elsewhere in this part" may be automatically controlled. | Software that sends without the operator at the controls must fit a designated category. |
-| [§97.221(b)-(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.221) | An automatically controlled station may transmit RTTY/data on 6 m and shorter, and in listed HF segments (for example 28.120 to 28.189, 21.090 to 21.100, 14.0950 to 14.0995, 14.1005 to 14.112, 10.140 to 10.150, 7.100 to 7.105, 3.585 to 3.600 MHz). Elsewhere only in response to interrogation by a locally or remotely controlled station, and no transmission over 500 Hz bandwidth. | Relevant to unattended operation: an unattended QRG would have to fit these segments. It does **not** forbid auto-sequencing while the operator is present. FT8 and JS8 calling frequencies are mostly outside these segments, so unattended beacons or auto-replies there are a problem. |
-| [§97.305(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.305) and [§97.307(f)](https://www.ecfr.gov/current/title-47/part-97/section-97.307) | Which emission types are authorized by band; per-band standards. In the 80 m and 40 m rows I read, RTTY/data are limited by (f)(3): only "specified digital codes" with an authorized bandwidth of **2.8 kHz** (except 2200 m and 630 m). Phone and image have their own segments and rows. | QRG should show each mode's occupied bandwidth and warn when it exceeds the limit for the band and segment (warn, do not block). I did not read every band row; look up the exact paragraph per band before shipping any automated check. |
+| [§97.221(b)-(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.221) | An automatically controlled station may transmit RTTY/data on 6 m and shorter, and in listed HF segments (for example 28.120 to 28.189, 21.090 to 21.100, 14.0950 to 14.0995, 14.1005 to 14.112, 10.140 to 10.150, 7.100 to 7.105, 3.585 to 3.600 MHz). Elsewhere only in response to interrogation by a locally or remotely controlled station, and no transmission over 500 Hz bandwidth. | Relevant to unattended operation: an unattended QSO2Go would have to fit these segments. It does **not** forbid auto-sequencing while the operator is present. FT8 and JS8 calling frequencies are mostly outside these segments, so unattended beacons or auto-replies there are a problem. |
+| [§97.305(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.305) and [§97.307(f)](https://www.ecfr.gov/current/title-47/part-97/section-97.307) | Which emission types are authorized by band; per-band standards. In the 80 m and 40 m rows I read, RTTY/data are limited by (f)(3): only "specified digital codes" with an authorized bandwidth of **2.8 kHz** (except 2200 m and 630 m). Phone and image have their own segments and rows. | QSO2Go should show each mode's occupied bandwidth and warn when it exceeds the limit for the band and segment (warn, do not block). I did not read every band row; look up the exact paragraph per band before shipping any automated check. |
 | [§97.309](https://www.ecfr.gov/current/title-47/part-97/section-97.309) | (a)(4): any technique "whose technical characteristics have been documented publicly" (CLOVER, G-TOR, PACTOR are named) may be used. (b): unspecified codes are allowed in limited cases but must not be used to obscure meaning. | Public specs matter: FT8, JS8, PSK, Olivia and others have public documentation. A mode with no public spec should be noted as such. |
 | [§97.113(a)(4)](https://www.ecfr.gov/current/title-47/part-97/section-97.113) | Messages "encoded for the purpose of obscuring their meaning" are prohibited, with exceptions elsewhere in the part. | Do not add encryption or obfuscation to any on-air payload. Codec2/RADE compress speech; they are not privacy modes. |
 | [§97.119](https://www.ecfr.gov/current/title-47/part-97/section-97.119) | Transmit your call sign at the end of each communication and at least every 10 minutes during one; allowed methods depend on emission type (RTTY/data may ID in RTTY using a specified code). | Offer an ID reminder or timer; do not claim the app handles identification for the operator. |
@@ -635,7 +635,7 @@ Open items for the matrix: which phone/tablet is the test device, USB hub and ch
 1. **Harness thresholds:** are the proposed recall and false-decode limits in 3.7 acceptable, and how large should the corpus be per mode?
 2. **Corpus capture:** can Matthew record on-air audio from his own radios and SDRs for the corpus, or should it come only from public web SDRs?
 3. **CI location:** GitHub Actions on the private repo, or a self-hosted runner on one of Matthew's machines?
-4. **Watchdog defaults:** keep the desktop defaults (WSJT-X 6 min, JS8Call 60 min), or pick QRG's own per mode?
+4. **Watchdog defaults:** keep the desktop defaults (WSJT-X 6 min, JS8Call 60 min), or pick QSO2Go's own per mode?
 5. **Two IC-7300s:** dual-rig support (for example one RX and one TX), or only a bench setup?
 6. **Test device and hardware matrix:** which phone/tablet, and when to turn 6.1 into a real test plan.
 7. **SDR inventory:** which of RTL-SDR, Airspy, SDRplay and HackRF does Matthew own, besides the RX888 MKII?

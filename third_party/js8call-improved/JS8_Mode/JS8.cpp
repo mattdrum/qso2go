@@ -4088,7 +4088,7 @@ class Worker : public QObject {
 // Public Interface - Decoding
 /******************************************************************************/
 
-#if !defined(QRG_JS8CALL_NO_MOC)
+#if !defined(QSO2GO_JS8CALL_NO_MOC)
 #include "JS8.moc"
 #endif
 

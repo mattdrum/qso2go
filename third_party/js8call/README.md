@@ -1,4 +1,4 @@
-# JS8Call sources used by QRG
+# JS8Call sources used by QSO2Go
 
 Pinned checkout: `a7ff1be0b389d287fdc56e2ea0d06962aa68127d`. GPL-3.0. Notices in `COPYING` stay with these files. Do not relicense them.
 

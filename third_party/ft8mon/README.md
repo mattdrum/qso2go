@@ -1,11 +1,11 @@
 # ft8mon
 
-QRG vendors the FT8 decoder by Robert Morris (AB1HL) from
+QSO2Go vendors the FT8 decoder by Robert Morris (AB1HL) from
 [rtmrtmrtmrtm/ft8mon](https://github.com/rtmrtmrtmrtm/ft8mon) at revision
-`1b36a13`, via the QRG host bridge prototype. The unchanged MIT license in
-[LICENSE.txt](LICENSE.txt) is compatible with QRG's GPL-3.0-or-later license.
+`1b36a13`, via the QSO2Go host bridge prototype. The unchanged MIT license in
+[LICENSE.txt](LICENSE.txt) is compatible with QSO2Go's GPL-3.0-or-later license.
 
-- Only the decoder sources and headers are included. QRG provides the WAV
+- Only the decoder sources and headers are included. QSO2Go provides the WAV
   bridge and build configuration.
 - `util.cc` and `util.h` retain the prototype's removal of the libsndfile helpers
   and its use of a monotonic clock for decode deadlines.
@@ -15,13 +15,13 @@ QRG vendors the FT8 decoder by Robert Morris (AB1HL) from
   with double-precision pocketfft. The FFT API retains its transform sizes,
   padding and scaling, including the original 1/sqrt(N) factors on the
   real-to-full-complex forward and complex inverse transforms. Transform
-  storage is per call and pocketfft caches plans under a mutex. QRG uses
+  storage is per call and pocketfft caches plans under a mutex. QSO2Go uses
   single-threaded transforms inside ft8mon's decoder workers. The analytic
   signal helper uses `size_t` for sample counts and indices.
 - `ft8.cc` drops the FFTW include and planner setting. `ft8.cc` and `osd.cc`
   declare the CRC and LDPC symbols with C linkage so `libldpc.c` builds as C.
   The unused local declaration of `ldpc_decode_log` was removed.
-- QRG bounds the strength-ordered candidate search in each pass. Each
+- QSO2Go bounds the strength-ordered candidate search in each pass. Each
   frequency worker stops after its share of the consecutive-miss allowance.
   A single worker gets half the allowance because it runs wide-band
   refinement and subtraction across the full search range.
@@ -57,8 +57,8 @@ The Android bridge reads these environment variables once per decode.
 
 | Variable | Default | Meaning |
 | --- | ---: | --- |
-| `QRG_FT8MON_THREADS` | 4 | Frequency workers |
-| `QRG_FT8MON_PASSES` | 4 | Maximum passes per worker |
-| `QRG_FT8MON_BUDGET` | 9 | Slot-wide wall-clock cap in seconds |
-| `QRG_FT8MON_MISS` | 580 | Consecutive candidate misses per pass, divided by the worker count (minimum divisor 2), rounded up |
-| `QRG_FT8MON_MIN_SYNC` | 7 | Minimum strongest-tone matches among the 21 Costas symbols. Set to 0 to disable the gate. |
+| `QSO2GO_FT8MON_THREADS` | 4 | Frequency workers |
+| `QSO2GO_FT8MON_PASSES` | 4 | Maximum passes per worker |
+| `QSO2GO_FT8MON_BUDGET` | 9 | Slot-wide wall-clock cap in seconds |
+| `QSO2GO_FT8MON_MISS` | 580 | Consecutive candidate misses per pass, divided by the worker count (minimum divisor 2), rounded up |
+| `QSO2GO_FT8MON_MIN_SYNC` | 7 | Minimum strongest-tone matches among the 21 Costas symbols. Set to 0 to disable the gate. |

@@ -7,12 +7,12 @@ Corpus: FT8 40 m 7.074 MHz (27 slots), FT8 80 m 3.573 MHz (20 slots), JS8 Normal
 
 ## FT8
 
-| Dataset | jt9 | Old (ft8_lib, 15 s, 512 B JNI buffer) | New (ft8mon, 18 s) | New, +3.0 s delay | New in jt9 (0 s) |
+| Dataset | jt9 | Previous ft8_lib decoder (15 s, 512 B JNI buffer) | New (ft8mon, 18 s) | New, +3.0 s delay | New in jt9 (0 s) |
 |---|---:|---:|---:|---:|---:|
 | 40 m, 27 slots | 609 | 357 (59%) | 626 (103%) | 638 | 580 |
 | 80 m, 20 slots | 561 | 367 (65%) | 563 (100%) | 554 (99%) | 544 |
 
-Old path under delay (earlier lab sweep, 40 m): 369 at 0 s, 358 at +2.0 s, 250 at +2.5 s, 22 at +3.0 s.
+The previous ft8_lib decoder under delay (earlier lab sweep, 40 m): 369 at 0 s, 358 at +2.0 s, 250 at +2.5 s, 22 at +3.0 s.
 Messages the new decoder found that jt9 did not: 46 of 626 (40 m); ~half are valid-looking weak decodes or other-slot repeats, the rest are filtered garbage that slipped through. The plausibility filter rejected 0 of 1,599 jt9 messages.
 
 CPU per slot (all threads, x86-64 Xeon VM): ft8_lib 0.02 s; ft8mon untuned 20 s (4 threads x 5 s cap); **final ft8mon 3.7 s median / 4.9 s max** (1 thread: 3.1-3.3 s median), wall ~1.6 s with 4 threads.

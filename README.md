@@ -1,8 +1,8 @@
 # QSO2Go
 
-QSO2Go (formerly QRG) is an open-source (GPL-3.0-or-later) digital-mode toolbox for ham radio on Android, by Matthew Drummonds (K4MBD).
+QSO2Go is an open-source (GPL-3.0-or-later) digital-mode toolbox for ham radio on Android, by Matthew Drummonds (K4MBD).
 
-*QSO: a successful two-way contact. QSO2Go helps you make one, on any mode, from your phone.* The code still uses the old `qrg` names (package `com.drummonds.qrg`, native library and test names); the rename to `com.drummonds.qso2go` comes after the current decoder fix branch lands.
+*QSO: a successful two-way contact. QSO2Go helps you make one, on any mode, from your phone.*
 
 It is **listen-only by default**. Its first audio input is public web SDRs (KiwiSDR), so it works without a radio on the bench: pick a band, mode and dial, watch the waterfall, and decode. Transmit is **planned as an opt-in** through PTT/CAT and USB audio, with Bluetooth later. Transmit automation is meant to match the desktop apps (WSJT-X, JS8Call, fldigi) and stay opt-in, with their safeguards (TX enable as a separate state, Halt TX, idle TX watchdog). A received decode never turns transmit on by itself. **Transmit is not implemented today.**
 
@@ -12,11 +12,11 @@ The plan and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Item | State |
 |---|---|
+| This branch | 0.7.1 / versionCode 46. `ft8mon` FT8 decoder, JS8Call-improved JS8 decoder, host regression suite on real on-air clips. Not yet run on a phone. |
 | `master` | 0.6.5 / versionCode 37. FT8 via the temporary `ft8_lib` bridge; JS8 via the older `js8_decode.c` bridge. |
 | `wip/0.6.12` | 0.6.12 / versionCode 44. Replaces the JS8 bridge with the JS8Call-improved decoder (all five speeds, overlapping slot windows) and revises the Log confirmation dialog. **Not proven on the air yet**: the only on-device JS8 result recorded for it is a synthetic fixture pass. |
-| FT8 decoder | Still `ft8_lib`. On real 40 m and 80 m KiwiSDR recordings it found 357 of 609 (59%) and 367 of 561 (65%) of the unique messages WSJT-X 2.7.0 `jt9` decoded. |
-| FT8 replacement | `ft8mon` (MIT, C++) is being integrated on branch `fix/decoders`. In host tests on the same recordings it matched or beat `jt9` (for example 637 vs 609 on 40 m). About 1% of its extra decodes were garbage, so a callsign check is planned. It has not run on a phone; CPU cost on the S24 is unmeasured. |
-| JS8 decoder | On a small 40 m JS8 Normal corpus (14 frames decoded by JS8Call 2.2.0), the old 0.6.5 bridge got 1 of 14 and the 0.6.12 port got 14 of 14 (host test). Fast, Turbo, Slow and Ultra were not tested on air. |
+| FT8 decoder | `ft8mon` (MIT, C++) with a garbage-decode filter and a slot window that tolerates 3 s of SDR delay. On real 40 m and 80 m KiwiSDR recordings it found 626 and 563 unique messages against 609 and 561 from WSJT-X 2.7.0 `jt9` (method and tables in [docs/DECODER_BENCH.md](docs/DECODER_BENCH.md)). The previous `ft8_lib` decoder found 357 and 367. It costs about 3.7 s of CPU per slot on a Xeon, and the phone timing is unmeasured. |
+| JS8 decoder | On a small 40 m JS8 Normal corpus (14 frames decoded by JS8Call 2.2.0), the 0.6.5 bridge got 1 of 14 and the JS8Call-improved port got 14 of 14 (host test). Fast, Turbo, Slow and Ultra were not tested on air. |
 | Transmit | Not implemented. |
 
 The sensitivity measurements were made on a Linux host using the same decoder code the app ships, not on the phone. The SDR input path (Kiwi AGC, passband, resampling, slot timing at the measured latency) did not measurably reduce decode counts.
@@ -62,15 +62,15 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Do not install an APK from a Gradle run whose unit tests failed.
+The APK is written to `app/build/outputs/apk/debug/qso2go-debug.apk`. Do not install an APK from a Gradle run whose unit tests failed.
 
 Tests:
 
-- `:app:testDebugUnitTest`: JVM unit tests. The handoff records 71 passing on the 0.6.12 tree on 2026-12-13.
-- Python tests: `tests/test_tabbed_ui.py` (source-wiring checks) on all branches. `wip/0.6.12` adds `tests/test_js8call_phone_contract.py` and `tests/js8/test_js8_unpack.py`. `tests/js8/run_host_tests.py` builds and runs the host JS8 regression tests. `tests/js8/test_js8call_decoder.py` (0.6.12) needs a host-built `libqrgjs8call.so` (`QRG_JS8CALL_LIB`).
+- `:app:testDebugUnitTest`: JVM unit tests. 76 tests on the 0.7.1 tree.
+- Python tests: `tests/test_tabbed_ui.py` (source-wiring checks), `tests/test_js8call_phone_contract.py` and `tests/js8/test_js8_unpack.py`. `tests/js8/run_host_tests.py` builds and runs the host JS8 regression tests. `tests/regression/test_decoders.py` runs the host FT8 and JS8 regression suite on real on-air clips (also `gradle :app:hostDecoderRegression`; see `tests/regression/README.md`). `tests/js8/test_js8call_decoder.py` needs a host-built `libqso2gojs8call.so` (`QSO2GO_JS8CALL_LIB`).
 - These are host and source-wiring checks, not a substitute for on-device testing. See [docs/UI_QA.md](docs/UI_QA.md).
 
-Install over an existing build with `adb -s <device> install -r app/build/outputs/apk/debug/app-debug.apk`, then `adb -s <device> shell am start -n com.drummonds.qrg/.MainActivity`. Find the current device target each time; do not reuse an old wireless-adb port.
+Install over an existing build with `adb -s <device> install -r app/build/outputs/apk/debug/qso2go-debug.apk`, then `adb -s <device> shell am start -n com.drummonds.qso2go/.MainActivity`. Find the current device target each time; do not reuse an old wireless-adb port.
 
 ## Repository layout
 
@@ -88,15 +88,17 @@ Install over an existing build with `adb -s <device> install -r app/build/output
 | Branch | Purpose |
 |---|---|
 | `master` | Baseline, 0.6.5 / 37 |
+| `rename/qso2go` | Current work: decoder fixes (0.7.x), roadmap and README |
+| `fix/decoders` | ft8mon FT8 integration and decoder fixes (0.7.0) |
 | `wip/0.6.12` | Unproven 0.6.12 JS8Call-improved decoder work |
-| `docs/roadmap` | Roadmap and this README |
-| `fix/decoders` | ft8mon FT8 integration and decoder fixes (in progress) |
+| `docs/roadmap` | Roadmap and README drafts |
 
 ## License and third-party notices
 
 QSO2Go is licensed under the GNU General Public License, version 3 or later. There is no top-level `LICENSE` file in the repo yet; the GPL-3 text is in the third-party copies below.
 
 - `third_party/ft8_lib/`: ft8_lib, MIT License (`LICENSE`)
+- `third_party/ft8mon/`: ft8mon FT8 decoder by Robert Morris (AB1HL), MIT License (`LICENSE.txt`)
 - `third_party/js8call/`: JS8Call, GPL-3 (`COPYING`)
 - `third_party/js8call-improved/` (0.6.12): JS8Call-improved decoder, GPL-3.0-or-later (`LICENSE`), plus vendored Boost and Eigen headers
 - `app/src/main/jniLibs/` (0.6.12): float FFTW; notice in `third_party/js8call-improved/FFTW-COPYING` (GPL-2 or later)

@@ -1,4 +1,4 @@
-# QRG tabbed operating surface
+# QSO2Go tabbed operating surface
 
 ## Current direction
 
