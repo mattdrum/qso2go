@@ -45,7 +45,7 @@ private:
     std::array<double, 16> sync{};
     double clock = 0;
     Complex previous{}, quality{};
-    double confidence = 0;
+    double afc_metric = 0, phase_error_hz = 0;
     uint32_t dcd_history = 0;
     int idle_end = 0;
     bool detected = false;
@@ -75,7 +75,7 @@ private:
     unsigned pos = 0, decimator = 0;
     Complex antialias[3]{};
     double dot = 60, min_dot = 30, max_dot = 240, filter_speed = 40;
-    double peak = 0, noise = 0, envelope = 0;
+    double peak = 0, noise = 0, envelope = 0, signal_average = 0, gap_noise = 0;
     int64_t ticks = 0, crossing = 0, start = 0, last_end = 0, last_mark = 0;
     bool keyed = false, tracked = false, space_sent = true;
     std::vector<Mark> startup;

@@ -101,6 +101,9 @@ double Psk::sample(Complex z, bool squelch, std::string& out)
     if (clock < 16) return 0;
     clock -= 16;
 
+    // Apply the previous symbol's correction at the symbol boundary.
+    const double correction = detected && afc_metric >= 0.05
+        ? phase_error_hz / (decimation == 8 ? 64 : 32) : 0;
     const Complex differential = std::conj(previous) * symbol;
     const bool has_signal = std::abs(differential) > 1e-14;
     const double phase = std::arg(differential);
@@ -108,19 +111,27 @@ double Psk::sample(Complex z, bool squelch, std::string& out)
     const int order = qpsk ? 4 : 2;
     const double step = tau / order;
     const int nearest = static_cast<int>(std::round(phase / step));
+    phase_error_hz = -(phase - nearest * step) * rate / (tau * 16 * decimation);
     const int bits = ((nearest + order) % order) * (4 / order);
     quality += ((has_signal ? std::polar(1.0, order * phase) : Complex{}) - quality) / 50.0;
-    confidence += (std::norm(quality) - confidence) / 50.0;
+    afc_metric += (std::norm(quality) - afc_metric) / 50.0;
 
     dcd_history = (dcd_history << 2) | bits;
     if (!qpsk && dcd_history == 0) {
-        if (idle_end < 3) ++idle_end;
-        if (idle_end == 3) detected = false;
+        if (++idle_end > 5) {
+            idle_end = 0;
+            detected = false;
+            quality = {};
+        }
     } else {
-        if (idle_end > 0) --idle_end;
-        const double metric = std::norm(quality);
-        if (dcd_history == 0xaaaaaaaaU || metric > 0.30) detected = true;
-        else if (metric < 0.08) detected = false;
+        if (dcd_history == 0xaaaaaaaaU) {
+            idle_end = 0;
+            detected = true;
+            quality = {1, 0};
+        } else {
+            if (idle_end > 0) --idle_end;
+            detected = has_signal && (!squelch || std::norm(quality) > 0.30);
+        }
     }
 
     if (qpsk) {
@@ -135,9 +146,7 @@ double Psk::sample(Complex z, bool squelch, std::string& out)
     } else {
         bit(bits == 0, squelch, out);
     }
-    // Phase is already wrapped around the nearest constellation point.
-    return (detected || confidence > 0.05)
-        ? -(phase - nearest * step) / tau : 0;
+    return correction;
 }
 
 double Psk::snr() const

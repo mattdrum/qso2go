@@ -143,10 +143,17 @@ struct q2g_textdec {
         : mode(mode), resampler(sample_rate), automatic(initial <= 0),
           tuned(automatic ? 1500 : initial), frequency(tuned)
     {
-        hi = std::min(2700.0, rate / 2.0);
+        if (!automatic) extend_tuning_range(initial);
         if (mode == Q2G_MODE_CW) cw.emplace();
         else psk.emplace(mode);
         search.reserve(search_size);
+    }
+
+    void extend_tuning_range(double hz)
+    {
+        if (custom_passband) return;
+        lo = std::min(300.0, std::max(1.0, hz - 36));
+        hi = std::max(2700.0, std::min(std::nextafter(rate / 2.0, 0.0), hz + 36));
     }
 
     void demodulate(double value)
@@ -200,9 +207,13 @@ struct q2g_textdec {
                                                     cw ? 0 : baud / 2) : -1;
                 if (peak >= 0) frequency = acquired ? 0.90 * frequency + 0.10 * peak : peak;
                 if (!acquired) {
-                    if (cw) prime_cw();
-                    for (double buffered : search) demodulate(buffered);
-                    acquired = peak >= 0 || !afc;
+                    // Do not seed CW mark timing from a window without a carrier.
+                    // Tuned PSK can fall back to phase AFC around the requested frequency.
+                    acquired = peak >= 0 || !afc || (!automatic && psk.has_value());
+                    if (acquired) {
+                        if (cw) prime_cw();
+                        for (double buffered : search) demodulate(buffered);
+                    }
                     search.clear();
                     return;
                 }
@@ -217,6 +228,7 @@ struct q2g_textdec {
     Resampler resampler;
     bool automatic;
     double tuned, frequency, lo = 300, hi = 2700, phase = 0;
+    bool custom_passband = false;
     bool afc = true, squelch = false, acquired = false;
     std::optional<q2g::fldigi::Cw> cw;
     std::optional<q2g::fldigi::Psk> psk;
@@ -238,6 +250,7 @@ extern "C" void q2g_textdec_set_carrier(q2g_textdec* d, double hz)
 {
     if (!d || !std::isfinite(hz) || hz <= 0 || hz >= rate / 2.0) return;
     d->automatic = false;
+    d->extend_tuning_range(hz);
     d->tuned = d->frequency = hz;
     d->acquired = false;
     d->search.clear();
@@ -264,6 +277,7 @@ extern "C" void q2g_textdec_set_passband(q2g_textdec* d, double lo_hz, double hi
 {
     if (!d || !std::isfinite(lo_hz) || !std::isfinite(hi_hz) ||
         lo_hz <= 0 || lo_hz >= hi_hz || hi_hz >= rate / 2.0) return;
+    d->custom_passband = true;
     d->lo = lo_hz;
     d->hi = hi_hz;
     if (d->afc && (d->frequency < lo_hz || d->frequency > hi_hz)) {

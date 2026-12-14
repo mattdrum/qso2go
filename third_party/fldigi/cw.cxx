@@ -144,15 +144,23 @@ void Cw::sample(Complex z, bool squelch, std::string& out)
 
     ++ticks;
     envelope += (std::abs(filtered) - envelope) / std::max(2.0, 110 / filter_speed);
-    peak += (envelope - peak) / (envelope > peak ? 20.0 : 1600.0);
+    // Track the lower and upper envelope separately, as in fldigi.
+    signal_average += (envelope - signal_average) / 2000;
+    if (envelope < signal_average)
+        noise += (envelope - noise) / (envelope < noise ? 400 : 2000);
+    const bool within_word = keyed || (last_end && ticks - last_end < 4.5 * dot);
+    // Follow changes in key-down level faster within a word when noise is
+    // close to the peak. Keep the longer release through word gaps.
+    const double scale = std::max(1.0, 0.2 * peak / std::max(gap_noise, 1e-8));
+    const double release = within_word ? std::clamp(12 * dot * scale, 360.0, 1600.0) : 1600.0;
+    peak += (envelope - peak) / (envelope > peak ? 20.0 : release);
     if (!keyed) {
         const double target = std::min(envelope, 0.45 * peak);
-        noise += (target - noise) / (target < noise ? 30.0 : 175.0);
+        gap_noise += (target - gap_noise) / (target < gap_noise ? 30.0 : 175.0);
     }
-    const double high = std::max(noise * 1.8, noise + 0.53 * (peak - noise));
-    const double low = noise + 0.40 * (peak - noise);
-    const double threshold = keyed ? low : high;
-    const bool candidate = envelope > std::max(1e-5, threshold);
+    const double spread = std::max(0.0, peak - noise);
+    const double threshold = noise + (keyed ? 0.4 : 0.6) * spread;
+    const bool candidate = envelope > std::max({1e-5, threshold, signal_average, keyed ? 0.0 : 1.8 * gap_noise});
     if (candidate == keyed) crossing = 0;
     else if (!crossing) crossing = ticks;
     const bool next = crossing && ticks - crossing >= std::max(5.0, (tracked ? dot : min_dot) / 5)
@@ -160,7 +168,10 @@ void Cw::sample(Complex z, bool squelch, std::string& out)
     const int64_t edge = next != keyed ? crossing : ticks;
     if (next != keyed) crossing = 0;
     if (next && !keyed) start = edge;
-    if (!next && keyed && edge - start >= (tracked ? dot : min_dot) * 0.55 &&
+    // Require a slightly longer mark to break a word gap and reject isolated spikes.
+    const bool after_word_gap = tracked && last_end && start - last_end >= 4.5 * dot;
+    const double min_mark = tracked ? dot * (after_word_gap ? 0.55 : 0.5) : min_dot / 2;
+    if (!next && keyed && edge - start >= min_mark &&
         (!squelch || dcd())) {
         if (tracked) {
             if (last_end) gap(start - last_end, out);
