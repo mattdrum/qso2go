@@ -1,2 +1,2 @@
 #pragma once
-#include "qrg_qt_shim.h"
+#include "qso2go_qt_shim.h"

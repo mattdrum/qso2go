@@ -245,7 +245,7 @@ static int js8_load_wav(const char *path, float *signal) {
     return result;
 }
 
-int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
+int qso2go_decode_js8_wav(const char *path, char *out, int out_len) {
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     if (!path) { snprintf(out,out_len,"wav error"); return -1; }
@@ -345,7 +345,7 @@ static int js8_decode_grid(const ftx_waterfall_t *wf, const int costas[3][7], ch
     return decoded;
 }
 
-int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len) {
+int qso2go_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len) {
     static const int original[3][7] = {{4,2,5,6,1,3,0},{4,2,5,6,1,3,0},{4,2,5,6,1,3,0}};
     static const int modified[3][7] = {{0,6,2,3,5,4,1},{1,5,0,2,3,6,4},{2,5,0,6,4,1,3}};
     int samples = 0;
@@ -357,7 +357,7 @@ int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len
         case 8: samples = 384; break;
         default: if (out && out_len > 0) snprintf(out,out_len,"no decode"); return 0;
     }
-    if (speed == 0) return qrg_decode_js8_wav(path, out, out_len);
+    if (speed == 0) return qso2go_decode_js8_wav(path, out, out_len);
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     if (!path) { snprintf(out,out_len,"wav error"); return -1; }
@@ -412,7 +412,7 @@ int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len
     return result;
 }
 
-int qrg_decode_js8_wav_all(const char *path, char *out, int out_len) {
+int qso2go_decode_js8_wav_all(const char *path, char *out, int out_len) {
     static const int codes[] = {0, 1, 2, 4, 8};
     static const char *names[] = {"Normal", "Fast", "Turbo", "Slow", "Ultra"};
     if (!out || out_len < 16) return -1;
@@ -420,7 +420,7 @@ int qrg_decode_js8_wav_all(const char *path, char *out, int out_len) {
     int found = 0, written = 0;
     for (int i = 0; i < 5; ++i) {
         char one[8192];
-        int n = qrg_decode_js8_wav_speed(path, codes[i], one, sizeof one);
+        int n = qso2go_decode_js8_wav_speed(path, codes[i], one, sizeof one);
         if (n <= 0 || !strcmp(one, "no decode") || !strncmp(one, "wav error", 9)) continue;
         for (char *line = one; line && *line; ) {
             char *next = strchr(line, '\n');

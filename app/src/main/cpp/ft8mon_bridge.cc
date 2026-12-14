@@ -1,8 +1,8 @@
-// QRG FT8 defaults: four frequency workers, four passes, and a nine-second
-// slot deadline. QRG_FT8MON_THREADS, QRG_FT8MON_PASSES, and QRG_FT8MON_BUDGET
-// override them. QRG_FT8MON_MISS (580) is divided by the worker count, with a
+// QSO2Go FT8 defaults: four frequency workers, four passes, and a nine-second
+// slot deadline. QSO2GO_FT8MON_THREADS, QSO2GO_FT8MON_PASSES, and QSO2GO_FT8MON_BUDGET
+// override them. QSO2GO_FT8MON_MISS (580) is divided by the worker count, with a
 // minimum divisor of two, and limits consecutive attempts without a new message.
-// QRG_FT8MON_MIN_SYNC (7 of 21) gates soft decoding by Costas tone agreement.
+// QSO2GO_FT8MON_MIN_SYNC (7 of 21) gates soft decoding by Costas tone agreement.
 // Zero disables the sync gate. Workers skip nearby seeds and stop when a pass
 // leaves their residual unchanged. The slot cap has no final-pass extension.
 // The decoder reuses FFT data, evaluates only needed DFT bins, and fits tones
@@ -107,7 +107,7 @@ int bounded_int(const char* name, int fallback, int min, int max)
 
 double budget_seconds()
 {
-    const char* value = std::getenv("QRG_FT8MON_BUDGET");
+    const char* value = std::getenv("QSO2GO_FT8MON_BUDGET");
     if (!value)
         return default_budget_seconds;
     char* end;
@@ -125,8 +125,8 @@ int collect_message(int* bits, double, double, double offset, const char*, doubl
             message.replace(at, std::strlen(tag), "<...>");
     }
     const bool free_text = std::all_of(bits + 71, bits + 77, [](int bit) { return bit == 0; });
-    if (!(free_text ? qrg_ft8_message_plausible(message.c_str())
-                    : qrg_ft8_structured_message_plausible(message.c_str())))
+    if (!(free_text ? qso2go_ft8_message_plausible(message.c_str())
+                    : qso2go_ft8_structured_message_plausible(message.c_str())))
         return 0; // Let the decoder keep looking at this frequency.
     if (std::find(slot->messages.begin(), slot->messages.end(), message) != slot->messages.end())
         return 1; // Already reported. Workers may still cancel it locally.
@@ -136,10 +136,10 @@ int collect_message(int* bits, double, double, double offset, const char*, doubl
 }
 } // namespace
 
-extern "C" double qrg_ft8_last_median_dt(void) { return last_median_dt; }
-extern "C" int qrg_ft8_last_dt_count(void) { return last_dt_count; }
+extern "C" double qso2go_ft8_last_median_dt(void) { return last_median_dt; }
+extern "C" int qso2go_ft8_last_dt_count(void) { return last_dt_count; }
 
-extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
+extern "C" int qso2go_decode_ft8_wav(const char* path, char* out, int out_len)
 {
     last_median_dt = 0.0;
     last_dt_count = 0;
@@ -159,10 +159,10 @@ extern "C" int qrg_decode_ft8_wav(const char* path, char* out, int out_len)
         // Keep the slot-specific callback state and ft8mon globals exclusive.
         std::lock_guard<std::mutex> lock(decode_mutex);
         reset_callsign_hashes();
-        nthreads = bounded_int("QRG_FT8MON_THREADS", 4, 1, 32);
-        candidate_misses = bounded_int("QRG_FT8MON_MISS", 580, 1, 100000);
-        min_sync = bounded_int("QRG_FT8MON_MIN_SYNC", 7, 0, 21);
-        npasses_one = bounded_int("QRG_FT8MON_PASSES", 4, 1, 100);
+        nthreads = bounded_int("QSO2GO_FT8MON_THREADS", 4, 1, 32);
+        candidate_misses = bounded_int("QSO2GO_FT8MON_MISS", 580, 1, 100000);
+        min_sync = bounded_int("QSO2GO_FT8MON_MIN_SYNC", 7, 0, 21);
+        npasses_one = bounded_int("QSO2GO_FT8MON_PASSES", 4, 1, 100);
         const double budget = budget_seconds();
         int hints[] = {2, 0}; // CQ
         tminus = extended ? 1.5 : 2.2;

@@ -1,6 +1,6 @@
 // JS8Call decoder entry. GPL-3.0-or-later.
 // The decode math is JS8Call-improved DecodeMode. Qt's thread wrapper is not used.
-#include "qt_shim/qrg_qt_shim.h"
+#include "qt_shim/qso2go_qt_shim.h"
 
 #include <algorithm>
 #include <array>
@@ -16,13 +16,13 @@
 #include <vector>
 
 #include "JS8_Include/commons.h"
-extern "C" int qrg_js8_unpack_frame(const char *, int, float, char *, int);
+extern "C" int qso2go_js8_unpack_frame(const char *, int, float, char *, int);
 
 struct dec_data dec_data;
 struct specData specData;
 std::mutex fftw_mutex;
 
-#define QRG_JS8CALL_NO_MOC
+#define QSO2GO_JS8CALL_NO_MOC
 #include "JS8_Mode/JS8.cpp"
 
 void JS8::Worker::decodeEvent(JS8::Event::Variant const &) {}
@@ -84,7 +84,7 @@ static int decode_mode(std::vector<std::int16_t> const &pcm, char *out, int out_
         (*decoder)(*data, 0, window, [&](JS8::Event::Variant const &event) {
             if (auto decoded = std::get_if<JS8::Event::Decoded>(&event)) {
                 char readable[256];
-                qrg_js8_unpack_frame(decoded->data.c_str(), decoded->type, decoded->quality,
+                qso2go_js8_unpack_frame(decoded->data.c_str(), decoded->type, decoded->quality,
                                      readable, sizeof readable);
                 std::string text(readable);
                 if (!decoded->data.empty() &&
@@ -107,7 +107,7 @@ static int decode_mode(std::vector<std::int16_t> const &pcm, char *out, int out_
     return static_cast<int>(found.size());
 }
 
-extern "C" int qrg_decode_js8_wav_speed(char const *path, int speed, char *out, int out_len) {
+extern "C" int qso2go_decode_js8_wav_speed(char const *path, int speed, char *out, int out_len) {
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     std::vector<std::int16_t> pcm;
@@ -122,7 +122,7 @@ extern "C" int qrg_decode_js8_wav_speed(char const *path, int speed, char *out, 
     }
 }
 
-extern "C" int qrg_decode_js8_wav_all(char const *path, char *out, int out_len) {
+extern "C" int qso2go_decode_js8_wav_all(char const *path, char *out, int out_len) {
     static int const codes[] = {0, 1, 2, 4, 8};
     static char const *names[] = {"Normal", "Fast", "Turbo", "Slow", "Ultra"};
     if (!out || out_len < 16) return -1;
@@ -130,7 +130,7 @@ extern "C" int qrg_decode_js8_wav_all(char const *path, char *out, int out_len) 
     int found = 0, written = 0;
     for (int i = 0; i < 5; ++i) {
         char one[8192];
-        int n = qrg_decode_js8_wav_speed(path, codes[i], one, sizeof one);
+        int n = qso2go_decode_js8_wav_speed(path, codes[i], one, sizeof one);
         if (n <= 0) continue;
         for (char *line = one; line && *line;) {
             char *next = std::strchr(line, '\n');
@@ -146,7 +146,7 @@ extern "C" int qrg_decode_js8_wav_all(char const *path, char *out, int out_len) 
     return found;
 }
 
-extern "C" int qrg_js8call_write_normal_fixture(char const *path, char const *message) {
+extern "C" int qso2go_js8call_write_normal_fixture(char const *path, char const *message) {
     std::array<int, NN> tones{};
     JS8::encode(0, JS8::Costas::array(ModeA::NCOSTAS), message, tones.data());
     std::vector<double> samples(ModeA::NMAX, 0.0);

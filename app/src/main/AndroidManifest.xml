@@ -12,11 +12,11 @@
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
-        android:label="QRG"
+        android:label="QSO2Go"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Qrg">
+        android:theme="@style/Theme.Qso2go">
         <service
-            android:name=".QrgListeningService"
+            android:name=".Qso2goListeningService"
             android:exported="false"
             android:foregroundServiceType="microphone|dataSync" />
 

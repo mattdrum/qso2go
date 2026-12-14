@@ -188,7 +188,7 @@ std::string unpack(const std::string &raw,int type) {
     return call+(flag==1?": ":"")+addition;
 }
 }
-extern "C" int qrg_js8_unpack_frame(const char *raw,int type,float quality,char *out,int len) {
+extern "C" int qso2go_js8_unpack_frame(const char *raw,int type,float quality,char *out,int len) {
     if(!out || len<13 || !raw) return -1;
     std::string source(raw), text;
     if(quality>=0.17f) text=unpack(source,type);

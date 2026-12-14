@@ -95,7 +95,7 @@ bool valid_exchange(const std::vector<std::string>& words, size_t first)
 }
 } // namespace
 
-bool qrg_ft8_structured_message_plausible(const char* text)
+bool qso2go_ft8_structured_message_plausible(const char* text)
 {
     std::istringstream input(text);
     std::vector<std::string> words;
@@ -123,7 +123,7 @@ bool qrg_ft8_structured_message_plausible(const char* text)
     return callsign(words[first + 1]) && valid_exchange(words, first + 2);
 }
 
-extern "C" int qrg_ft8_message_plausible(const char* text)
+extern "C" int qso2go_ft8_message_plausible(const char* text)
 {
     if (!text)
         return 0;
@@ -139,5 +139,5 @@ extern "C" int qrg_ft8_message_plausible(const char* text)
         return 1;
     if (message.size() == 18 && message.find_first_not_of("0123456789ABCDEF") == Text::npos)
         return 1;
-    return qrg_ft8_structured_message_plausible(text);
+    return qso2go_ft8_structured_message_plausible(text);
 }

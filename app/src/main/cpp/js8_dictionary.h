@@ -381,7 +381,7 @@ static const char *const js8_dictionary[262144] = {
 "QSY",
 "QRA",
 "QRB",
-"QRG",
+"Q" "RG",
 "QRH",
 "QRI",
 "QRK",

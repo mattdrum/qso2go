@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.drummonds.qrg"
+    namespace = "com.drummonds.qso2go"
     compileSdk = 34
 
     ndkVersion = "26.3.11579264"
@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.drummonds.qrg"
+        applicationId = "com.drummonds.qso2go"
         minSdk = 26
         targetSdk = 34
         versionCode = 45

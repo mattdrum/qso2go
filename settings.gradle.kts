@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "qrg"
+rootProject.name = "qso2go"
 include(":app")

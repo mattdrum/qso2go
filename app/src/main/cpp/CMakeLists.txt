@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(qrgft8 C CXX)
+project(qso2goft8 C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ set(FT8_SOURCES
 )
 set_source_files_properties(${FT8_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
 
-add_library(qrgft8 SHARED
+add_library(qso2goft8 SHARED
     ${FT8_SOURCES}
     bridge_jni.c
     js8call_decode.cpp
@@ -29,7 +29,7 @@ add_library(qrgft8 SHARED
     ${JS8}/JS8_Mode/FrequencyTracker.cpp
 )
 
-target_include_directories(qrgft8 PRIVATE
+target_include_directories(qso2goft8 PRIVATE
     ${FT8}
     ${POCKETFFT}
     ${CMAKE_SOURCE_DIR}
@@ -38,8 +38,8 @@ target_include_directories(qrgft8 PRIVATE
     ${JS8}/JS8_Mode
     ${CMAKE_SOURCE_DIR}/../jniLibs/include
 )
-target_compile_definitions(qrgft8 PRIVATE HAVE_STPCPY)
-target_compile_options(qrgft8 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexceptions -frtti>)
+target_compile_definitions(qso2goft8 PRIVATE HAVE_STPCPY)
+target_compile_options(qso2goft8 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexceptions -frtti>)
 find_package(Threads REQUIRED)
-target_link_libraries(qrgft8 Threads::Threads m ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libfftw3f.so)
-target_link_options(qrgft8 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_libraries(qso2goft8 Threads::Threads m ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libfftw3f.so)
+target_link_options(qso2goft8 PRIVATE "-Wl,-z,max-page-size=16384")
