@@ -19,6 +19,12 @@ class ReceiveContextTest {
         assertNotEquals(retuned.mode, row.mode)
     }
 
+    @Test fun cwAndPskUseTextReceive() {
+        assertEquals(listOf("CW", "PSK31"), modes().filter(::supportsTextReceive))
+        assertFalse(supportsWidebandReceive("CW"))
+        assertFalse(supportsWidebandReceive("PSK31"))
+    }
+
     @Test fun onlyVerifiedReceiveModesAreEnabled() {
         assertTrue(supportsWidebandReceive("JS8"))
         assertTrue(supportsWidebandReceive("FT8"))

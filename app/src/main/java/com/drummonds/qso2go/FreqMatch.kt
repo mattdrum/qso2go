@@ -4,6 +4,7 @@ package com.drummonds.qso2go
 /**
  * Calling frequencies scraped from HamDeck on 2026-10-07.
  * FT8, FT4, JS8, and WSPR rows are USB dial frequencies.
+ * CW rows are USB dials in common calling and QRP areas.
  * PSK31 and RTTY rows are signal centers, not dials.
  */
 data class CallingSpot(
@@ -19,58 +20,68 @@ data class FreqMatch(
 )
 
 private val spots = listOf(
+    spot("160m", "CW", 1_810_000, true),
     spot("160m", "WSPR", 1_836_600, true),
     spot("160m", "PSK31", 1_838_000, false),
     spot("160m", "FT8", 1_840_000, true),
     spot("160m", "JS8", 1_845_000, true),
+    spot("80m", "CW", 3_530_000, true),
     spot("80m", "WSPR", 3_568_600, true),
     spot("80m", "FT8", 3_573_000, true),
     spot("80m", "FT4", 3_575_000, true),
     spot("80m", "JS8", 3_578_000, true),
     spot("80m", "PSK31", 3_580_000, false),
     spot("80m", "RTTY", 3_590_000, false),
+    spot("40m", "CW", 7_030_000, true),
     spot("40m", "WSPR", 7_038_600, true),
     spot("40m", "PSK31", 7_040_000, false),
     spot("40m", "RTTY", 7_043_000, false),
     spot("40m", "FT4", 7_048_000, true),
     spot("40m", "FT8", 7_074_000, true),
     spot("40m", "JS8", 7_078_000, true),
+    spot("30m", "CW", 10_115_000, true),
     spot("30m", "FT8", 10_136_000, true),
     spot("30m", "WSPR", 10_138_700, true),
     spot("30m", "FT4", 10_140_000, true),
     spot("30m", "JS8", 10_140_000, true),
     spot("30m", "PSK31", 10_141_000, false),
     spot("30m", "RTTY", 10_143_000, false),
+    spot("20m", "CW", 14_030_000, true),
     spot("20m", "PSK31", 14_070_000, false),
     spot("20m", "FT8", 14_074_000, true),
     spot("20m", "JS8", 14_078_000, true),
     spot("20m", "FT4", 14_080_000, true),
     spot("20m", "RTTY", 14_083_000, false),
     spot("20m", "WSPR", 14_095_600, true),
+    spot("17m", "CW", 18_080_000, true),
     spot("17m", "FT8", 18_100_000, true),
     spot("17m", "PSK31", 18_103_000, false),
     spot("17m", "FT4", 18_104_000, true),
     spot("17m", "JS8", 18_104_000, true),
     spot("17m", "WSPR", 18_104_600, true),
     spot("17m", "RTTY", 18_106_000, false),
+    spot("15m", "CW", 21_030_000, true),
     spot("15m", "PSK31", 21_070_000, false),
     spot("15m", "FT8", 21_074_000, true),
     spot("15m", "JS8", 21_078_000, true),
     spot("15m", "RTTY", 21_080_000, false),
     spot("15m", "WSPR", 21_094_600, true),
     spot("15m", "FT4", 21_140_000, true),
+    spot("12m", "CW", 24_900_000, true),
     spot("12m", "FT8", 24_915_000, true),
     spot("12m", "FT4", 24_919_000, true),
     spot("12m", "PSK31", 24_920_000, false),
     spot("12m", "JS8", 24_922_000, true),
     spot("12m", "WSPR", 24_924_600, true),
     spot("12m", "RTTY", 24_925_000, false),
+    spot("10m", "CW", 28_030_000, true),
     spot("10m", "PSK31", 28_070_000, false),
     spot("10m", "FT8", 28_074_000, true),
     spot("10m", "JS8", 28_078_000, true),
     spot("10m", "RTTY", 28_080_000, false),
     spot("10m", "WSPR", 28_124_600, true),
     spot("10m", "FT4", 28_180_000, true),
+    spot("6m", "CW", 50_090_000, true),
     spot("6m", "WSPR", 50_293_000, true),
     spot("6m", "PSK31", 50_305_000, false),
     spot("6m", "FT8", 50_313_000, true),
@@ -180,12 +191,17 @@ private data class Quad(
 fun waterfallFraction(hz: Long, dialHz: Long): Float =
     ((hz - dialHz).toFloat() / WATERFALL_HZ).coerceIn(0f, 1f)
 
+fun waterfallTapToHz(x: Float, width: Float): Double =
+    if (width > 0f && x.isFinite() && width.isFinite()) {
+        (x.toDouble() / width).coerceIn(0.0, 1.0) * WATERFALL_HZ
+    } else 0.0
+
 fun bandNear(hz: Long): String? {
     val nearest = spots.minByOrNull { kotlin.math.abs(it.hz - hz) } ?: return null
     return if (kotlin.math.abs(nearest.hz - hz) <= 500_000) nearest.band else null
 }
 
-fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "WSPR", "PSK31", "RTTY")
+fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY")
 
 fun bands(): List<String> = listOf("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 

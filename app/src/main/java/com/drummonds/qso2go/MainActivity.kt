@@ -17,6 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
@@ -26,11 +29,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -52,7 +57,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -64,6 +73,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Handler
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -134,6 +144,16 @@ class MainActivity : ComponentActivity() {
     private val ft8Contexts = mutableMapOf<Long, Ft8SlotContext>()
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
+    @Volatile private var textReceiver: TextModeReceiver? = null
+    private var textReceiveToken: Any? = null
+    private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
+    private var cwCarrierHz by mutableStateOf(700.0)
+    private var pskCarrierHz by mutableStateOf(1000.0)
+    private var pskSubmode by mutableStateOf(TextDecoderMode.BPSK31)
+    private var textAfc by mutableStateOf(true)
+    private var textSquelch by mutableStateOf(true)
+    private val textCarrierHz get() = if (mode == "CW") cwCarrierHz else pskCarrierHz
+    private val textDecoderMode get() = if (mode == "CW") TextDecoderMode.CW else pskSubmode
     private var band by mutableStateOf("20m")
     private var dial by mutableStateOf("14.074")
     private var dialBanner by mutableStateOf(tuneFor("FT8", "20m")!!.banner)
@@ -287,35 +307,100 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ReceiveTab() {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            if (state == EarState.Listening) Text(sourceLabel, fontSize = 11.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { waterfallExpanded = !waterfallExpanded }) {
-                    Text(if (waterfallExpanded) "Collapse waterfall" else "Expand waterfall")
-                }
+        val entries = decodesForContext(heard, band, mode, dial)
+        if (supportsTextReceive(mode)) {
+            DecodeList(entries, false, header = { ReceiveHeader(textMode = true) })
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReceiveHeader(textMode = false)
+                Box(Modifier.weight(1f)) { DecodeList(entries, false) }
             }
-            if (waterfallExpanded) {
-                Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp).background(Color.Black)) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        waterfallTick
-                        drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
-                    }
-                    FrequencyTicks()
-                }
-            } else {
-                Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp))
-            }
-            BandStrip(band, dial)
-            if (mode != "FT8" && mode != "JS8") {
-                Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
-            }
-            Box(Modifier.weight(1f)) { DecodeList(decodesForContext(heard, band, mode, dial), false) }
         }
     }
 
     @Composable
-    private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
+    private fun ReceiveHeader(textMode: Boolean) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            if (state == EarState.Listening) Text(sourceLabel, fontSize = 11.sp)
+            TextButton(onClick = { waterfallExpanded = !waterfallExpanded }) {
+                Text(if (waterfallExpanded) "Collapse waterfall" else "Expand waterfall")
+            }
+            if (waterfallExpanded) {
+                val tuning = if (textMode) Modifier.pointerInput(mode) {
+                    detectTapGestures { setTextCarrier(waterfallTapToHz(it.x, size.width.toFloat())) }
+                } else Modifier
+                Box(Modifier.fillMaxWidth().height(148.dp).background(Color.Black).then(tuning)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        waterfallTick
+                        drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                        if (textMode) {
+                            fun x(hz: Double) = size.width * (hz / WATERFALL_HZ).coerceIn(0.0, 1.0).toFloat()
+                            val half = textDecoderMode.bandwidthHz / 2
+                            val left = x(textCarrierHz - half)
+                            val right = x(textCarrierHz + half)
+                            drawRect(Color.Cyan.copy(alpha = 0.23f), Offset(left, 0f), Size(right - left, size.height))
+                            val tracked = x(textSnapshot?.carrierHz ?: textCarrierHz)
+                            drawLine(Color.Cyan, Offset(tracked, 0f), Offset(tracked, size.height), strokeWidth = 1.dp.toPx())
+                        }
+                    }
+                    FrequencyTicks()
+                }
+            }
+            if (textMode) TextReceiveControls()
+            BandStrip(band, dial)
+            if (!textMode && !supportsWidebandReceive(mode)) {
+                Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+
+    @Composable
+    private fun TextReceiveControls() {
+        val snapshot = textSnapshot
+        val hz = snapshot?.carrierHz ?: textCarrierHz
+        val decoderStatus = if (mode == "CW") {
+            String.format(Locale.US, "CW · %.0f WPM · %.0f Hz · SNR %.0f dB",
+                snapshot?.wpm ?: 0.0, hz, snapshot?.snrDb ?: 0.0)
+        } else {
+            String.format(Locale.US, "%s · %.1f Hz · %s", pskSubmode.name, hz,
+                if (snapshot?.dcd == true) "DCD" else "No DCD")
+        }
+        Text(decoderStatus, fontSize = 12.sp)
+        val liveHeight = with(LocalDensity.current) { 51.sp.toDp() }
+        Text(snapshot?.partial.orEmpty(), Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 8.dp, vertical = 4.dp)
+            .heightIn(max = liveHeight).verticalScroll(rememberScrollState(), reverseScrolling = true),
+            fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 17.sp)
+        if (mode == "PSK31") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(TextDecoderMode.BPSK31, TextDecoderMode.QPSK31, TextDecoderMode.BPSK63).forEach { submode ->
+                    FilterChip(selected = pskSubmode == submode, onClick = {
+                        if (pskSubmode != submode) {
+                            pskSubmode = submode
+                            restartTextReceiver()
+                        }
+                    }, label = { Text(submode.name) })
+                }
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { setTextCarrier(textCarrierHz - 10) }) { Text("−10 Hz") }
+            TextButton(onClick = { setTextCarrier(textCarrierHz + 10) }) { Text("+10 Hz") }
+            FilterChip(selected = textAfc, onClick = {
+                textAfc = !textAfc
+                textReceiver?.configure(textDecoderSettings())
+            }, label = { Text(if (textAfc) "AFC on" else "AFC off") })
+            FilterChip(selected = textSquelch, onClick = {
+                textSquelch = !textSquelch
+                textReceiver?.configure(textDecoderSettings())
+            }, label = { Text(if (textSquelch) "Squelch on" else "Squelch off") })
+        }
+    }
+
+    @Composable
+    private fun DecodeList(entries: List<HeardDecode>, history: Boolean, header: (@Composable () -> Unit)? = null) {
         val query = if (history) historyQuery else receiveQuery
         val rows = entries.filter { item ->
             val shown = localClock(item.utc, item.utcDate)
@@ -324,10 +409,12 @@ class MainActivity : ComponentActivity() {
         val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(queryLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Text("${rows.size} matches · ${entries.size} stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 11.sp)
-            if (rows.isEmpty()) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
+            if (header == null) DecodeSearch(history, query, queryLabel, rows.size, entries.size)
             LazyColumn(Modifier.weight(1f), state = if (history) historyScroll else receiveScroll, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (header != null) {
+                    item { header() }
+                    item { DecodeSearch(history, query, queryLabel, rows.size, entries.size) }
+                }
                 items(rows) { item ->
                     Column(Modifier.fillMaxWidth().background(if (selectedHeard == item) Color(0xFF25303A) else MaterialTheme.colorScheme.surface).clickable { selectedHeard = item }.padding(12.dp)) {
                         Text("${localClock(item.utc, item.utcDate)} · ${displayHeardCall(item.callsign, item.mode)} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
@@ -343,6 +430,16 @@ class MainActivity : ComponentActivity() {
                     Button(onClick = { confirmLog = true }, enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun DecodeSearch(history: Boolean, query: String, label: String, matches: Int, count: Int) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it },
+                label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text("$matches matches · $count stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 11.sp)
+            if (matches == 0) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
         }
     }
 
@@ -595,15 +692,61 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun textDecoderSettings() = TextDecoderSettings(textCarrierHz, textAfc, textSquelch)
+
+    private fun setTextCarrier(hz: Double) {
+        val carrier = hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
+        if (mode == "CW") cwCarrierHz = carrier else pskCarrierHz = carrier
+        textReceiver?.configure(textDecoderSettings(), retune = true)
+        textSnapshot = textSnapshot?.copy(carrierHz = carrier)
+    }
+
+    private fun closeTextReceiver() {
+        textReceiveToken = null
+        val previous = textReceiver
+        textReceiver = null
+        previous?.close()
+        textSnapshot = null
+    }
+
+    private fun restartTextReceiver(sampleRate: Int? = when {
+        record != null -> SAMPLE_RATE
+        kiwi != null -> 12_000
+        else -> null
+    }) {
+        closeTextReceiver()
+        if (sampleRate == null || !supportsTextReceive(mode) || parseFrequency(dial) == null) return
+        val decoderMode = textDecoderMode
+        val context = ReceiveContext(band, mode, dial, "")
+        val token = Any()
+        textReceiveToken = token
+        textReceiver = TextModeReceiver(context, sampleRate, textDecoderSettings(),
+            engineFactory = { hz -> NativeTextDecoderEngine(decoderMode, sampleRate, hz) },
+        ) { snapshot, lines ->
+            mainHandler.post {
+                if (textReceiveToken != token) return@post
+                textSnapshot = snapshot
+                if (lines.isNotEmpty()) {
+                    heard = mergeHeardDecodes(heard, lines, limit = HEARD_HISTORY_LIMIT)
+                    saveHeardHistory(heard)
+                }
+            }
+        }
+    }
+
     private fun retuneIfListening() {
         synchronized(sdrLock) {
             tuneGeneration++
             collectAfterMs = System.currentTimeMillis() + 1_000
             resetFt8Collector()
             js8Collectors.forEach { it.window.reset() }
-            val hz = parseFrequency(dial) ?: return
-            if (bandNear(hz) == null) return
-            kiwi?.tune(dialKhz(hz))
+            val hz = parseFrequency(dial)
+            if (kiwi != null && (hz == null || bandNear(hz) == null)) {
+                closeTextReceiver()
+                return
+            }
+            restartTextReceiver()
+            if (hz != null) kiwi?.tune(dialKhz(hz))
         }
     }
 
@@ -701,6 +844,7 @@ class MainActivity : ComponentActivity() {
         resetFt8Collector()
         js8Collectors.forEach { it.window.reset() }
         val gen = sdrGen
+        restartTextReceiver(12_000)
         kiwi = KiwiClient(
             onPcm = { rate, samples ->
                 val receivedAtMs = System.currentTimeMillis()
@@ -715,6 +859,7 @@ class MainActivity : ComponentActivity() {
                         sdrGen++
                         kiwi?.stop()
                         kiwi = null
+                        closeTextReceiver()
                         resetFt8Collector()
                         js8Collectors.forEach { it.window.reset() }
                     }
@@ -737,6 +882,10 @@ class MainActivity : ComponentActivity() {
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)))
         val twelve = decodeResampler.push(pcm)
+        if (supportsTextReceive(mode)) {
+            if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
+            return
+        }
         if (!supportsWidebandReceive(mode)) { resetFt8Collector(); return }
         if (mode == "JS8") {
             for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)
@@ -953,6 +1102,7 @@ class MainActivity : ComponentActivity() {
         status = "Listening. Speaker is off. 2.9 Hz bins."
         recorder.startRecording()
         Qso2goListeningService.start(this, "Mic", dial)
+        restartTextReceiver(SAMPLE_RATE)
         listenThread = Thread {
             val ring = FloatArray(FFT_N)
             var write = 0
@@ -960,8 +1110,18 @@ class MainActivity : ComponentActivity() {
             var sinceHop = 0
             val buf = ShortArray(4096)
             while (!stopListen) {
+                val receiver = textReceiver
                 val n = recorder.read(buf, 0, buf.size)
-                if (n <= 0) continue
+                if (n < 0) {
+                    mainHandler.post {
+                        if (record !== recorder) return@post
+                        stopAll()
+                        status = "Mic stopped (audio read error $n)."
+                    }
+                    break
+                }
+                if (n == 0) continue
+                receiver?.feed(buf, n)
                 var max = 0
                 for (i in 0 until n) {
                     val a = abs(buf[i].toInt())
@@ -1105,6 +1265,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopListenNow() {
+        closeTextReceiver()
         stopListen = true
         listenThread?.join(500)
         listenThread = null
@@ -1151,13 +1312,6 @@ private data class Js8Job(
 )
 
 private fun Double.format(): String = "%.4f".format(this)
-private fun utcAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
-    .withZone(java.time.ZoneOffset.UTC)
-    .format(java.time.Instant.ofEpochMilli(epochMs))
-internal fun utcDateAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
-    .withZone(java.time.ZoneOffset.UTC)
-    .format(java.time.Instant.ofEpochMilli(epochMs))
-
 private fun waterfallColor(v: Float): Color {
     val x = v.coerceIn(0f, 1f)
     return when {
