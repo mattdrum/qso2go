@@ -96,8 +96,6 @@ private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
 private val MinTouch = 48.dp
 private var askedNotificationPermission = false
-private const val LOCATION_PERMISSION_DENIED =
-    "Location permission denied. Type the grid, or allow Location in Android Settings > Apps > QSO2Go."
 
 enum class EarState { Idle, Listening, Playing }
 
@@ -111,8 +109,9 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(AppSettings())
     private var showSettings by mutableStateOf(false)
     private var state by mutableStateOf(EarState.Idle)
-    private var status by mutableStateOf("Idle. Mic and speaker do not run together.")
-    private var sourceLabel by mutableStateOf("mic source not opened")
+    private var status by mutableStateOf("")
+    private var lastJs8CountStatus: String? = null
+    private var sourceLabel by mutableStateOf("")
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
@@ -140,7 +139,7 @@ class MainActivity : ComponentActivity() {
     private var listings by mutableStateOf(emptyList<KiwiListing>())
     private var showReceivers by mutableStateOf(false)
     private var receiversLoading by mutableStateOf(false)
-    private var receiverNote by mutableStateOf("Receivers appear after they answer.")
+    private var receiverNote by mutableStateOf("")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
     private val sdrLock = Any()
@@ -163,19 +162,19 @@ class MainActivity : ComponentActivity() {
     private var dial by mutableStateOf("14.074")
     private var dialBanner by mutableStateOf(tuneFor("FT8", "20m")!!.banner)
     private var grid by mutableStateOf("")
-    private var gridNote by mutableStateOf("Type a grid, or use one GPS fix.")
+    private var gridNote by mutableStateOf("")
 
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startListen()
-        else status = "Mic permission denied. Allow Microphone in Android Settings > Apps > QSO2Go > Permissions, then press Start receive."
+        else status = getString(R.string.status_mic_permission_denied)
     }
 
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) requestOneFix() else gridNote = LOCATION_PERMISSION_DENIED
+        if (granted) requestOneFix() else gridNote = getString(R.string.main_grid_permission_denied)
     }
 
     private val exportLauncher = registerForActivityResult(
@@ -199,6 +198,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        status = getString(R.string.status_idle)
+        sourceLabel = getString(R.string.source_mic_not_opened)
+        receiverNote = getString(R.string.receiver_initial)
+        gridNote = getString(R.string.main_grid_hint)
         ReceiveSession.register(receiveController)
         settings = SettingsStore.load(this)
         inputSource = settings.defaultInput
@@ -277,7 +280,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("$band · $mode · $dial MHz", Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            Text(stringResource(R.string.landscape_tuning, band, mode, dial), Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                             val nightDescription = stringResource(if (settings.nightMode) R.string.night_mode_on else R.string.night_mode_off)
                             TextButton(
                                 onClick = { updateSettings(settings.copy(nightMode = !settings.nightMode)) },
@@ -292,7 +295,8 @@ class MainActivity : ComponentActivity() {
                         if (state != EarState.Idle) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(sourceLabel, Modifier.weight(1f), fontSize = 12.sp)
-                                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Stop receiving" }) { Text("Stop") }
+                                val stopDescription = stringResource(R.string.landscape_stop_receiving)
+                                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = stopDescription }) { Text(stringResource(R.string.listening_stop)) }
                             }
                         }
                     }
@@ -301,8 +305,22 @@ class MainActivity : ComponentActivity() {
                     NavigationBar {
                         listOf("Main", "Receive", "History", "Log").forEach { name ->
                             NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
-                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; else -> "✓" }, Modifier.clearAndSetSemantics {}) },
-                                label = { Text(name) })
+                                icon = {
+                                    Text(stringResource(when (name) {
+                                        "Main" -> R.string.header_main_icon
+                                        "Receive" -> R.string.header_receive_icon
+                                        "History" -> R.string.header_history_icon
+                                        else -> R.string.history_selected_check
+                                    }), Modifier.clearAndSetSemantics {})
+                                },
+                                label = {
+                                    Text(stringResource(when (name) {
+                                        "Main" -> R.string.header_main
+                                        "Receive" -> R.string.header_receive
+                                        "History" -> R.string.header_history
+                                        else -> R.string.header_log
+                                    }))
+                                })
                         }
                     }
                 },
@@ -338,20 +356,25 @@ class MainActivity : ComponentActivity() {
     private fun MainTab() {
         Column(Modifier.fillMaxSize().verticalScroll(mainScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!settings.firstRunDone) FirstRunCard(settings.callsign, ::askGrid) { updateSettings(settings.copy(callsign = it, firstRunDone = true)) }
-            Text("Station setup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
-            Text("Input / source", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.main_station_setup), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
+            Text(stringResource(R.string.main_input_source), Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(inputSource)
-                    if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: "Automatic receiver · nearest with GPS", fontSize = 12.sp)
+                    Text(inputSourceLabel(inputSource))
+                    if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: stringResource(R.string.receiver_automatic), fontSize = 12.sp)
                 }
-                Button(onClick = { showSourcePicker = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Choose input source" }) { Text("Source") }
-                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Choose public SDR receiver" }) { Text("Receiver") }
+                val sourceDescription = stringResource(R.string.source_choose)
+                Button(onClick = { showSourcePicker = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = sourceDescription }) { Text(stringResource(R.string.source_button)) }
+                val receiverDescription = stringResource(R.string.receiver_choose)
+                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = receiverDescription }) { Text(stringResource(R.string.listening_receiver)) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose band, currently $band" }) { Text("Band: $band", fontSize = 12.sp) }
-                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose mode, currently $mode" }) { Text("Mode: $mode", fontSize = 12.sp) }
-                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose dial frequency" }) { Text("Dials", fontSize = 12.sp) }
+                val bandDescription = stringResource(R.string.tune_choose_band, band)
+                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = bandDescription }) { Text(stringResource(R.string.tune_band_current, band), fontSize = 12.sp) }
+                val modeDescription = stringResource(R.string.tune_choose_mode, mode)
+                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = modeDescription }) { Text(stringResource(R.string.tune_mode_current, mode), fontSize = 12.sp) }
+                val dialDescription = stringResource(R.string.tune_choose_dial)
+                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = dialDescription }) { Text(stringResource(R.string.tune_dials), fontSize = 12.sp) }
             }
             DialField(value = dial, onApply = {
                 dial = it; dialBanner = matchFrequency(it).banner
@@ -360,41 +383,42 @@ class MainActivity : ComponentActivity() {
             }, modifier = Modifier.fillMaxWidth())
             Text(dialBanner, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
-                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Stop receiving" }, enabled = state != EarState.Idle) { Text("Stop") }
+                Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text(stringResource(R.string.main_start_receive)) }
+                val stopDescription = stringResource(R.string.landscape_stop_receiving)
+                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = stopDescription }, enabled = state != EarState.Idle) { Text(stringResource(R.string.listening_stop)) }
             }
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
-            OutlinedTextField(value = grid, onValueChange = { updateGrid(it.uppercase().take(6)) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedTextField(value = grid, onValueChange = { updateGrid(it.uppercase().take(6)) }, label = { Text(stringResource(R.string.main_grid)) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { askGrid() }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Use GPS once") }
+                Button(onClick = { askGrid() }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.main_grid_gps)) }
                 Text(gridNote, Modifier.padding(start = 8.dp), fontSize = 12.sp)
             }
-            TextButton(onClick = { showTools = !showTools }, modifier = Modifier.heightIn(min = MinTouch)) { Text(if (showTools) "Hide diagnostics" else "Diagnostics") }
+            TextButton(onClick = { showTools = !showTools }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(if (showTools) R.string.diag_hide else R.string.diag_show)) }
             if (showTools) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { playTone() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle) { Text("Speaker test") }
-                    Button(onClick = { decodeFixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text("FT8 fixture") }
-                    Button(onClick = { decodeJs8Fixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text("JS8 fixture") }
+                    Button(onClick = { playTone() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle) { Text(stringResource(R.string.diag_speaker)) }
+                    Button(onClick = { decodeFixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text(stringResource(R.string.diag_ft8_fixture)) }
+                    Button(onClick = { decodeJs8Fixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text(stringResource(R.string.diag_js8_fixture)) }
                 }
-                Text("Fixture output is diagnostic only; never saved as heard traffic.", fontSize = 12.sp)
+                Text(stringResource(R.string.diag_fixture_notice), fontSize = 12.sp)
             }
         }
     }
 
     @Composable
     private fun SourcePicker() {
-        AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text("Receive input") }, text = {
+        AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
             Column {
                 listOf("Mic", "Public SDR", "USB audio (unavailable)").forEach { source ->
                     Button(onClick = {
                         if (inputSource != source && state != EarState.Idle) stopAll()
                         inputSource = source; showSourcePicker = false
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(source) }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(inputSourceLabel(source)) }
                 }
-                Text("Mic is capture-only.", fontSize = 12.sp)
+                Text(stringResource(R.string.source_mic_capture_only), fontSize = 12.sp)
             }
-        }, confirmButton = { TextButton(onClick = { showSourcePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Close") } })
+        }, confirmButton = { TextButton(onClick = { showSourcePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) } })
     }
 
     @Composable
@@ -421,7 +445,7 @@ class MainActivity : ComponentActivity() {
         val waterfallControls: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { waterfallExpanded = !waterfallExpanded }, modifier = Modifier.heightIn(min = MinTouch)) {
-                    Text(if (waterfallExpanded) "Collapse waterfall" else "Expand waterfall")
+                    Text(stringResource(if (waterfallExpanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand))
                 }
                 RxFilterChip(rxOnly) { rxOnly = !rxOnly }
             }
@@ -437,11 +461,11 @@ class MainActivity : ComponentActivity() {
                     )
                     if (state == EarState.Idle) {
                         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (!landscape) Text("Not receiving")
+                            if (!landscape) Text(stringResource(R.string.receive_not_receiving))
                             Button(
                                 onClick = { if (inputSource == "Mic") askMic() else startSdr() },
                                 modifier = Modifier.heightIn(min = MinTouch),
-                            ) { Text("Start receive") }
+                            ) { Text(stringResource(R.string.main_start_receive)) }
                         }
                     }
                 }
@@ -451,14 +475,14 @@ class MainActivity : ComponentActivity() {
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp,
                 maxLines = if (landscape) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             if (inputSource == "Mic") {
-                Text("Mic input is waterfall-only for now. Decoding needs the Public SDR source.",
+                Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
             if (!landscape && state == EarState.Listening) Text(sourceLabel, fontSize = 12.sp)
         }
         val decoderAvailability: @Composable () -> Unit = {
             if (mode != "FT8" && mode != "JS8") {
-                Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.receive_decoder_unavailable, mode), color = MaterialTheme.colorScheme.primary)
             }
         }
         if (landscape) {
@@ -477,7 +501,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
+            Text(stringResource(R.string.receive_title, mode), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
             receiveStatus()
             waterfallControls()
             waterfallPanel(Modifier.height(if (waterfallExpanded) 160.dp else 0.dp))
@@ -490,7 +514,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
         val query = if (history) historyQuery else receiveQuery
-        val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"
+        val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)
         DecodeResults(entries, mode, query, { if (history) historyQuery = it else receiveQuery = it },
             queryLabel, settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
             selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll) { DecodeLogBar() }
@@ -501,7 +525,7 @@ class MainActivity : ComponentActivity() {
         selectedHeard?.let { item ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f), fontSize = 12.sp)
-                Button(onClick = { confirmLog = true }, modifier = Modifier.heightIn(min = MinTouch), enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
+                Button(onClick = { confirmLog = true }, modifier = Modifier.heightIn(min = MinTouch), enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text(stringResource(R.string.confirm_log_qso)) }
             }
         }
     }
@@ -533,27 +557,32 @@ class MainActivity : ComponentActivity() {
         val validTime = Regex("\\d{2}:\\d{2}:\\d{2}").matches(time) && runCatching { java.time.LocalTime.parse(time) }.isSuccess
         val normalizedGrid = confirmedGrid.trim().uppercase()
         val validGrid = normalizedGrid.isEmpty() || Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2})?").matches(normalizedGrid)
-        AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text("Confirm completed QSO") }, text = {
+        AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text(stringResource(R.string.confirm_title)) }, text = {
             Column(Modifier.verticalScroll(remember { ScrollState(0) }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (item.mode == "JS8") "JS8 frame and callsign are unverified. Only log if you independently completed this contact." else "Only log if you completed this contact. A decode is not a QSO.")
-                Text("${displayHeardCall(item.callsign, item.mode)} · ${item.band} · ${item.mode} · ${item.dialMhz} MHz")
-                Text("Captured near ${localClock(item.utc, item.utcDate)} local; this is not the confirmed contact time.", fontSize = 12.sp)
+                Text(stringResource(if (item.mode == "JS8") R.string.confirm_js8_warning else R.string.confirm_warning))
+                Text(stringResource(R.string.confirm_contact, displayHeardCall(item.callsign, item.mode), item.band.orEmpty(), item.mode.orEmpty(), item.dialMhz.orEmpty()))
+                Text(stringResource(R.string.confirm_capture_time, localClock(item.utc, item.utcDate)), fontSize = 12.sp)
                 if (item.mode == "JS8") Text(displayHeardText(item.text, item.mode), fontSize = 12.sp)
-                Text("Enter the actual completed contact date and time in UTC.", fontSize = 12.sp)
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Contact date UTC · YYYYMMDD") }, singleLine = true,
+                Text(stringResource(R.string.confirm_enter_utc), fontSize = 12.sp)
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(stringResource(R.string.confirm_date)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Contact time UTC · HH:mm:ss") }, singleLine = true)
-                OutlinedTextField(value = confirmedGrid, onValueChange = { confirmedGrid = it.uppercase() }, label = { Text("Confirmed contact grid · optional") }, singleLine = true)
+                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(stringResource(R.string.confirm_time)) }, singleLine = true)
+                OutlinedTextField(value = confirmedGrid, onValueChange = { confirmedGrid = it.uppercase() }, label = { Text(stringResource(R.string.confirm_grid)) }, singleLine = true)
             }
-        }, confirmButton = { Button(onClick = { logSelectedDecode(date, time, normalizedGrid); confirmLog = false }, modifier = Modifier.heightIn(min = MinTouch), enabled = validDate && validTime && validGrid) { Text("Confirm and save") } }, dismissButton = { TextButton(onClick = { confirmLog = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Cancel") } })
+        }, confirmButton = { Button(onClick = { logSelectedDecode(date, time, normalizedGrid); confirmLog = false }, modifier = Modifier.heightIn(min = MinTouch), enabled = validDate && validTime && validGrid) { Text(stringResource(R.string.confirm_save)) } }, dismissButton = { TextButton(onClick = { confirmLog = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.log_cancel)) } })
     }
 
     @Composable
     private fun TunePickerWindow() {
         var query by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { showTunePicker = false }, title = { Text("Choose $tuneSection") }, text = {
+        val sectionLabel = stringResource(when (tuneSection) {
+            "Band" -> R.string.tune_band
+            "Mode" -> R.string.decode_mode
+            else -> R.string.tune_dial
+        })
+        AlertDialog(onDismissRequest = { showTunePicker = false }, title = { Text(stringResource(R.string.tune_choose, sectionLabel)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search $tuneSection") }, singleLine = true)
+                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(stringResource(R.string.tune_search, sectionLabel)) }, singleLine = true)
                 LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
                     when (tuneSection) {
                         "Band" -> items(bands().filter { it.contains(query, true) }) { name ->
@@ -568,7 +597,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showTunePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Close") } })
+        }, confirmButton = { TextButton(onClick = { showTunePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) } })
     }
 
     @Composable
@@ -582,7 +611,7 @@ class MainActivity : ComponentActivity() {
         )
         AlertDialog(
             onDismissRequest = { showReceivers = false },
-            title = { Text("Public SDR receivers · ${available.size} available") },
+            title = { Text(stringResource(R.string.receiver_title, available.size)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (receiversLoading) {
@@ -594,7 +623,7 @@ class MainActivity : ComponentActivity() {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("Search receiver, place, country") },
+                        label = { Text(stringResource(R.string.receiver_search)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
@@ -603,7 +632,7 @@ class MainActivity : ComponentActivity() {
                             item(key = "region-$region") { Text(region, color = Color(0xFFE0A100), fontSize = 12.sp) }
                             items(rows, key = { it.host }) { row ->
                                 val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
-                                    " · ${distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt()} km"
+                                    stringResource(R.string.receiver_distance, distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt())
                                 } else ""
                                 Button(
                                     onClick = { chooseReceiver(row); showReceivers = false },
@@ -611,7 +640,7 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).heightIn(min = MinTouch),
                                 ) {
                                     Text(
-                                        "${row.name} · ${row.users}/${row.usersMax}$km",
+                                        stringResource(R.string.receiver_listing, row.name, row.users, row.usersMax, km),
                                         fontSize = 13.sp,
                                         maxLines = 2,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -624,8 +653,8 @@ class MainActivity : ComponentActivity() {
             },
             confirmButton = {
                 Row {
-                    TextButton(onClick = { refreshReceivers() }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Refresh") }
-                    Button(onClick = { showReceivers = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Close") }
+                    TextButton(onClick = { refreshReceivers() }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.receiver_refresh)) }
+                    Button(onClick = { showReceivers = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) }
                 }
             },
         )
@@ -647,7 +676,7 @@ class MainActivity : ComponentActivity() {
             tuneGeneration++
             stopAll()
             dial = ""
-            dialBanner = "No listed $band $mode dial. Choose another pair or enter a dial manually."
+            dialBanner = getString(R.string.tune_no_listed_dial, band, mode)
         } else showTune(primary)
     }
 
@@ -677,13 +706,15 @@ class MainActivity : ComponentActivity() {
         val dialHz = parseFrequency(dialText)
         val spans = if (dialHz == null) emptyList() else waterfallSpans(bandName, dialHz)
         val rows = (spans.maxOfOrNull { it.row } ?: -1) + 1
-        val segments = spans.joinToString(", ") { it.label }.ifEmpty { "no segments" }
+        val segments = if (spans.isEmpty()) stringResource(R.string.tune_no_segments)
+        else spans.joinToString(stringResource(R.string.tune_segment_separator)) { it.label }
+        val stripDescription = stringResource(R.string.tune_band_strip, bandName, segments)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height((28 * rows.coerceAtLeast(1) + 4).dp)
                 .background(Color(0xFF12161A))
-                .semantics { contentDescription = "Band plan strip for $bandName, $segments" },
+                .semantics { contentDescription = stripDescription },
         ) {
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
@@ -719,7 +750,7 @@ class MainActivity : ComponentActivity() {
             val text = Ft8Bridge.decodeWav(file.absolutePath)
             Log.i("QSO2Go", "fixture bridge: $text")
             runOnUiThread {
-                status = "Fixture bridge, not WSJT-X: $text"
+                status = getString(R.string.diag_ft8_fixture_result, text)
             }
         }.start()
     }
@@ -733,10 +764,10 @@ class MainActivity : ComponentActivity() {
                 val text = Js8Bridge.decodeWav(file.absolutePath, 0)
                 check(text.lineSequence().any { it == "KN4CRD: @ALLCALL 73" }) { "$name -> $text" }
                 Log.i("QSO2Go", "JS8Call synthetic fixture PASS (diagnostic, not RF): $name -> ${displayJs8DecodeResult(text)}")
-                runOnUiThread { status = "JS8Call synthetic fixture PASS · not received traffic" }
+                runOnUiThread { status = getString(R.string.diag_js8_fixture_pass) }
             } catch (error: Exception) {
                 Log.e("QSO2Go", "JS8 fixture failed", error)
-                runOnUiThread { status = "JS8 fixture failed: ${error.message}" }
+                runOnUiThread { status = getString(R.string.diag_js8_fixture_failed, error.message) }
             }
         }.start()
     }
@@ -755,7 +786,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshReceivers() {
         receiversLoading = true
-        receiverNote = "Reading the KiwiSDR directory, then checking who answers. USA first."
+        receiverNote = getString(R.string.receiver_reading_directory)
         Thread {
             val lookup = KiwiClient.loadLive()
             val live = lookup.listings
@@ -767,14 +798,14 @@ class MainActivity : ComponentActivity() {
                 val usa = live.count { it.country == "USA" }
                 receiverNote = when {
                     live.isEmpty() && lookup.directoryPages == 0 ->
-                        "Kiwi directory did not answer. Checked ${lookup.seeds} fallback receivers; ${lookup.statusReplies} replied."
+                        getString(R.string.receiver_directory_no_reply, lookup.seeds, lookup.statusReplies)
                     live.isEmpty() && lookup.statusReplies == 0 ->
-                        "Directory loaded ${lookup.seeds} receivers, but no receiver status page answered. Network may block port 8073."
+                        getString(R.string.receiver_status_no_reply, lookup.seeds)
                     live.isEmpty() ->
-                        "${lookup.statusReplies} receiver status pages answered, but none permit the public API."
-                    userLat == null -> "$usa USA answered, ${live.size} total. No fix, so the default is not nearest."
-                    nearest == null -> "$usa USA answered, ${live.size} total. None have an open slot."
-                    else -> "$usa USA answered, ${live.size} total. Default is the nearest open receiver."
+                        getString(R.string.receiver_status_no_api, lookup.statusReplies)
+                    userLat == null -> getString(R.string.receiver_default_no_fix, usa, live.size)
+                    nearest == null -> getString(R.string.receiver_no_open_slot, usa, live.size)
+                    else -> getString(R.string.receiver_nearest_open, usa, live.size)
                 }
             }
         }.start()
@@ -798,7 +829,7 @@ class MainActivity : ComponentActivity() {
         }
         if (plan.startSelected) {
             state = EarState.Listening
-            status = "Connecting ${row.name}"
+            status = getString(R.string.status_connecting, row.name)
             connectSdr(row)
         }
     }
@@ -808,14 +839,14 @@ class MainActivity : ComponentActivity() {
         askNotificationPermission()
         val hz = parseFrequency(dial)
         if (hz == null) {
-            status = "Set a dial first."
+            status = getString(R.string.status_set_dial)
             return
         }
         stopListenNow()
         val gen = synchronized(sdrLock) { ++sdrGen }
         state = EarState.Listening
-        status = "Checking which receivers answer."
-        sourceLabel = "SDR"
+        status = getString(R.string.status_checking_receivers)
+        sourceLabel = getString(R.string.source_sdr)
         Thread {
             val lookup = if (listings.isEmpty()) KiwiClient.loadLive() else KiwiLookup(listings, 0, listings.size, listings.size)
             val live = lookup.listings
@@ -826,7 +857,7 @@ class MainActivity : ComponentActivity() {
                 if (gen != sdrGen) return@post
                 listings = live
                 if (chosen == null) {
-                    status = "No public receiver with an open API slot."
+                    status = getString(R.string.status_no_public_receiver)
                     state = EarState.Idle
                     return@post
                 }
@@ -849,8 +880,8 @@ class MainActivity : ComponentActivity() {
             pendingReconnect = null
             reconnectAttempt = 0
         }
-        sourceLabel = "SDR ${listing.place}"
-        status = "Connecting ${listing.name}"
+        sourceLabel = getString(R.string.source_sdr_place, listing.place)
+        status = getString(R.string.status_connecting, listing.name)
         if (reconnecting) Qso2goListeningService.update(this, "SDR", dial, status)
         else Qso2goListeningService.start(this, "SDR", dial)
         sdrWrite = 0
@@ -1010,7 +1041,7 @@ class MainActivity : ComponentActivity() {
         if (context.mode != "FT8" || tuning != tuneGeneration) return
         val gen = connectionGen
         if (decodeBusy) {
-            mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "Bridge busy. Slot skipped." }
+            mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_bridge_busy) }
             return
         }
         decodeBusy = true
@@ -1024,13 +1055,13 @@ class MainActivity : ComponentActivity() {
                 val medianDt = Ft8Bridge.lastMedianDt()
                 val logDt = String.format(java.util.Locale.ROOT, "%+.2f", medianDt)
                 val statusDt = if (dtCount > 0) {
-                    String.format(java.util.Locale.ROOT, " · DT %+.1f s", medianDt)
+                    getString(R.string.status_ft8_dt, String.format(java.util.Locale.ROOT, "%+.1f", medianDt))
                 } else ""
                 Log.i("QSO2Go", "FT8 slot ${context.utc} median DT $logDt s over $dtCount decodes")
                 Log.i("QSO2Go", "${context.mode} bridge: $text")
                 mainHandler.post {
                     if (gen != sdrGen || tuning != tuneGeneration) return@post
-                    status = "FT8 bridge, not WSJT-X. $text$statusDt"
+                    status = getString(R.string.status_ft8_result, text, statusDt)
                     val incoming = attachFt8Details(context.parse(text), text, details).map { it.copy(utcDate = slot.date) }
                     if (incoming.isNotEmpty()) {
                         heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
@@ -1038,7 +1069,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
-                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "FT8 bridge failed: ${error.message}" }
+                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft8_failed, error.message) }
             } finally { decodeBusy = false }
         }.start()
     }
@@ -1069,9 +1100,9 @@ class MainActivity : ComponentActivity() {
                         ?.copy(js8Speed = slot.speed, utcDate = job.date)
                 }.toList()
                 val summary = when (incoming.size) {
-                    0 -> "no decode"
+                    0 -> getString(R.string.status_no_decode)
                     1 -> displayHeardText(incoming[0].text, "JS8")
-                    else -> "${incoming.size} frames"
+                    else -> getString(R.string.status_js8_frames, incoming.size)
                 }
                 mainHandler.post {
                     if (job.connectionGen != sdrGen || job.tuning != tuneGeneration) return@post
@@ -1079,15 +1110,16 @@ class MainActivity : ComponentActivity() {
                         heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
                         saveHeardHistory(heard)
                         val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
-                        status = "JS8 ${slot.speed}: $summary · $shown on this dial"
-                    } else if (!status.contains(" on this dial")) {
-                        status = "JS8 ${slot.speed}: $summary"
+                        status = getString(R.string.status_js8_result_count, slot.speed, summary, shown)
+                        lastJs8CountStatus = status
+                    } else if (status != lastJs8CountStatus) {
+                        status = getString(R.string.status_js8_result, slot.speed, summary)
                     }
                 }
             } catch (error: Exception) {
                 mainHandler.post {
                     if (job.connectionGen == sdrGen && job.tuning == tuneGeneration) {
-                        status = "JS8 ${slot.speed} failed: ${error.message}"
+                        status = getString(R.string.status_js8_failed, slot.speed, error.message)
                     }
                 }
             } finally {
@@ -1129,11 +1161,11 @@ class MainActivity : ComponentActivity() {
             manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> {
-                gridNote = "No location provider. Type the grid."
+                gridNote = getString(R.string.main_grid_no_provider)
                 return
             }
         }
-        gridNote = "Waiting for one fix from $provider."
+        gridNote = getString(R.string.main_grid_waiting, provider)
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 manager.removeUpdates(this)
@@ -1141,7 +1173,7 @@ class MainActivity : ComponentActivity() {
                 updateGrid(computed)
                 userLat = location.latitude
                 userLon = location.longitude
-                gridNote = "GPS ${location.latitude.format()} ${location.longitude.format()} → $computed"
+                gridNote = getString(R.string.main_grid_gps_fix, location.latitude.format(), location.longitude.format(), computed)
             }
         }
         try {
@@ -1151,10 +1183,10 @@ class MainActivity : ComponentActivity() {
                 updateGrid(computed)
                 userLat = last.latitude
                 userLon = last.longitude
-                gridNote = "Last fix ${last.latitude.format()} ${last.longitude.format()} → $computed. Waiting for a fresh one."
+                gridNote = getString(R.string.main_grid_last_fix, last.latitude.format(), last.longitude.format(), computed)
             }
         } catch (security: SecurityException) {
-            gridNote = LOCATION_PERMISSION_DENIED
+            gridNote = getString(R.string.main_grid_permission_denied)
         }
     }
 
@@ -1163,7 +1195,7 @@ class MainActivity : ComponentActivity() {
         stopPlayback()
         val opened = openMic()
         if (opened == null) {
-            status = "Mic did not open."
+            status = getString(R.string.status_mic_open_failed)
             return
         }
         val (recorder, label) = opened
@@ -1171,7 +1203,7 @@ class MainActivity : ComponentActivity() {
         record = recorder
         stopListen = false
         state = EarState.Listening
-        status = "Listening. Speaker is off. 2.9 Hz bins."
+        status = getString(R.string.status_listening)
         recorder.startRecording()
         Qso2goListeningService.start(this, "Mic", dial)
         listenThread = Thread {
@@ -1224,9 +1256,9 @@ class MainActivity : ComponentActivity() {
             AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED
         ) == "true"
         val choices = buildList {
-            if (tryUnprocessed) add(MediaRecorder.AudioSource.UNPROCESSED to "unprocessed")
-            add(MediaRecorder.AudioSource.VOICE_RECOGNITION to "voice recognition")
-            add(MediaRecorder.AudioSource.MIC to "mic")
+            if (tryUnprocessed) add(MediaRecorder.AudioSource.UNPROCESSED to getString(R.string.source_mic_unprocessed))
+            add(MediaRecorder.AudioSource.VOICE_RECOGNITION to getString(R.string.source_mic_voice_recognition))
+            add(MediaRecorder.AudioSource.MIC to getString(R.string.source_mic_generic))
         }
         for ((src, name) in choices) {
             val recorder = AudioRecord(
@@ -1237,7 +1269,7 @@ class MainActivity : ComponentActivity() {
                 min * 4,
             )
             if (recorder.state == AudioRecord.STATE_INITIALIZED) {
-                return recorder to "mic source: $name · 2.9 Hz bins"
+                return recorder to getString(R.string.source_mic_detail, name)
             }
             recorder.release()
         }
@@ -1273,7 +1305,7 @@ class MainActivity : ComponentActivity() {
             .build()
         track = player
         state = EarState.Playing
-        status = "Playing a 1 kHz tone. Mic is off."
+        status = getString(R.string.status_playing)
         player.write(pcm, 0, pcm.size)
         player.setNotificationMarkerPosition(pcm.size)
         player.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
@@ -1306,7 +1338,7 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString(ADIF_KEY, current + qso.toAdif()).apply()
         savedAdif = prefs.getString(ADIF_KEY, "").orEmpty()
         selectedHeard = null
-        status = "Logged confirmed ${qso.callsign} to local ADIF."
+        status = getString(R.string.status_logged, qso.callsign)
     }
 
     private fun saveAdif(stored: String) {
@@ -1360,7 +1392,7 @@ class MainActivity : ComponentActivity() {
         stopListenNow()
         stopPlayback()
         state = EarState.Idle
-        status = "Idle. Mic and speaker do not run together."
+        status = getString(R.string.status_idle)
         peak = 0f
     }
 
@@ -1390,7 +1422,7 @@ class MainActivity : ComponentActivity() {
         track = null
         if (state == EarState.Playing) {
             state = EarState.Idle
-            status = "Tone finished. Mic is still off."
+            status = getString(R.string.status_tone_finished)
         }
     }
 }

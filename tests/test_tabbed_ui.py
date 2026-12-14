@@ -3,61 +3,68 @@ import pathlib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'app/src/main/java/com/drummonds/qso2go/MainActivity.kt'
+PACKAGE = ROOT / 'app/src/main/java/com/drummonds/qso2go'
+ACTIVITY = (PACKAGE / 'MainActivity.kt').read_text()
+STRINGS = (ROOT / 'app/src/main/res/values/strings.xml').read_text()
+SOURCE = '\n'.join(p.read_text() for p in sorted(PACKAGE.glob('*.kt'))) + '\n' + STRINGS
 
 class TabbedUiTest(unittest.TestCase):
     def test_main_starts_and_each_workspace_is_a_tab(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         self.assertIn('mutableStateOf("Main")', s)
         for label in ('Main', 'Receive', 'History', 'Log'):
             self.assertIn('"' + label + '" ->', s)
         self.assertIn('NavigationBar', s)
 
     def test_unsupported_modes_do_not_enter_ft8_decoder(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         slot = s.split('private fun decodeSlot(')[1].split('private fun askMic')[0]
         self.assertIn('if (!supportsWidebandReceive(mode))', s)
         self.assertNotIn('Ft8Bridge.decodeWav', slot)
-        self.assertIn('decoder unavailable', s)
+        self.assertIn('name="receive_decoder_unavailable">%1$s decoder unavailable', STRINGS)
+        self.assertIn('stringResource(R.string.receive_decoder_unavailable, mode)', s)
 
     def test_receive_reserves_space_for_output_at_large_font(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
         self.assertIn('waterfallExpanded', receive)
-        self.assertIn('Expand waterfall', receive)
-        self.assertIn('Collapse waterfall', receive)
+        self.assertIn('name="receive_waterfall_expand">Expand waterfall', STRINGS)
+        self.assertIn('name="receive_waterfall_collapse">Collapse waterfall', STRINGS)
+        self.assertIn('stringResource(if (waterfallExpanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand)', receive)
         self.assertIn('height(if (waterfallExpanded) 160.dp else 0.dp)', receive)
         self.assertNotIn('height(210.dp)', receive)
         self.assertIn('Modifier.weight(1f)', receive)
         self.assertIn('BandStrip(band, dial)', receive)
-        self.assertNotIn('Hide frequency reference', receive)
-        self.assertNotIn('gold: dial', s)
-        self.assertNotIn('clock not measured', receive)
-        self.assertNotIn('Reports are message content', receive)
+        self.assertNotIn('Hide frequency reference', SOURCE)
+        self.assertNotIn('gold: dial', SOURCE)
+        self.assertNotIn('clock not measured', SOURCE)
+        self.assertNotIn('Reports are message content', SOURCE)
         self.assertIn('localClock(item.utc, item.utcDate)', s)
-        self.assertNotIn('${item.utc} UTC', s)
+        self.assertNotIn('${item.utc} UTC', SOURCE)
 
     def test_sdr_directory_check_starts_before_choose(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
         self.assertIn('refreshReceivers()', startup)
-        choose = s.split('Text("Receiver")')[0].split('Button(')[-1]
+        self.assertIn('name="listening_receiver">Receiver', STRINGS)
+        self.assertIn('Text(stringResource(R.string.listening_receiver))', s)
+        choose = s.split('Text(stringResource(R.string.listening_receiver))')[0].split('Button(')[-1]
         self.assertNotIn('refreshReceivers()', choose)
 
     def test_band_and_mode_changes_apply_table_primary_dial(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         picker = s.split('private fun TunePickerWindow()')[1].split('private fun ReceiverPickerWindow()')[0]
         self.assertIn('pickMode(candidate)', picker)
         self.assertIn('tuneFor(mode, band)', s.split('private fun pickBand')[1].split('private fun showTune')[0])
         self.assertIn('dial = ""', s.split('private fun pickBand')[1].split('private fun showTune')[0])
 
     def test_history_is_current_band_and_mode_across_dials(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         self.assertIn('"History" -> HistoryScreen(historyForContext(heard, band, mode)', s)
-        self.assertIn('Text(stringResource(R.string.history_title, band, mode)', SOURCE.with_name('HistoryScreen.kt').read_text())
+        self.assertIn('Text(stringResource(R.string.history_title, band, mode)', (PACKAGE / 'HistoryScreen.kt').read_text())
         self.assertIn('<string name="history_title">History · %1$s · %2$s</string>',
-                      (ROOT / 'app/src/main/res/values/strings.xml').read_text())
-        self.assertNotIn('all modes / bands', s)
+                      STRINGS)
+        self.assertNotIn('all modes / bands', SOURCE)
 
     def test_live_tuning_command_is_observable_and_not_decoder_gated(self):
         s = (ROOT / 'app/src/main/java/com/drummonds/qso2go/KiwiClient.kt').read_text()
@@ -65,7 +72,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('java.util.Locale.US', s)
 
     def test_old_receiver_pcm_and_retune_settling_are_guarded(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
         live = s.split('private fun onSdrPcm')[1].split('private fun resetFt8Collector')[0]
@@ -73,7 +80,7 @@ class TabbedUiTest(unittest.TestCase):
                         live.index('ft8Collector.push(twelve, receivedAtMs)'))
 
     def test_js8_is_decoded_separately_from_ft8(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         slot = s.split('private fun decodeSlot(')[1].split('private fun decodeJs8Slot')[0]
         self.assertIn('context.mode != "FT8" || tuning != tuneGeneration', slot)
         self.assertNotIn('Js8Bridge', slot)
@@ -82,13 +89,13 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('js8Speed = slot.speed', js8)
         self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
-        self.assertNotIn('JS8 speed', s)
+        self.assertNotIn('JS8 speed', SOURCE)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
         self.assertIn('mode != "JS8"', receive)
-        self.assertNotIn('JS8 decoder unavailable', s)
+        self.assertNotIn('JS8 decoder unavailable', SOURCE)
 
     def test_live_sdr_resampling_preserves_phase_across_packets(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         live = s.split('private fun onSdrPcm')[1].split('private fun pushSdrWaterfall')[0]
         self.assertIn('decodeResampler.push(pcm)', live)
         self.assertIn('waterfallResampler.push(pcm)', live)
@@ -96,7 +103,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('decodeResampler = StreamingPcmResampler(rate, 12_000)', s)
 
     def test_terminal_sdr_connection_clears_listening_state(self):
-        activity = SOURCE.read_text()
+        activity = ACTIVITY
         kiwi = (ROOT / 'app/src/main/java/com/drummonds/qso2go/KiwiClient.kt').read_text()
         self.assertIn('onTerminal = { reason ->', activity)
         self.assertIn('if (gen != sdrGen) return@post', activity)
@@ -107,7 +114,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('onTerminal(reason)', kiwi)
 
     def test_sdr_pcm_teardown_excludes_inflight_callbacks(self):
-        source = SOURCE.read_text()
+        source = ACTIVITY
         self.assertIn('private val sdrLock = Any()', source)
         self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', source)
         self.assertIn('synchronized(sdrLock) {', source.split('onTerminal = { reason ->')[1].split(').also')[0])
@@ -115,17 +122,22 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('decodeSlot(capture.pcm, connectionGen, context)', source)
 
     def test_all_decode_status_posts_are_generation_guarded(self):
-        s = SOURCE.read_text()
-        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "Bridge busy. Slot skipped."', s)
-        self.assertNotIn('JS8 ${slot.speed} busy. Slot skipped.', s)
+        s = ACTIVITY
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_bridge_busy)', s)
+        self.assertIn('name="status_bridge_busy">Bridge busy. Slot skipped.', STRINGS)
+        self.assertNotIn('JS8 ${slot.speed} busy. Slot skipped.', SOURCE)
+        self.assertNotIn('busy. Slot skipped.', SOURCE.replace('Bridge busy. Slot skipped.', ''))
         self.assertIn('slot.queue.offer(job)', s)
-        self.assertIn('status = "JS8 ${slot.speed}: $summary"', s)
-        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "FT8 bridge failed:', s)
+        self.assertIn('status = getString(R.string.status_js8_result, slot.speed, summary)', s)
+        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = getString(R.string.status_ft8_failed, error.message)', s)
         self.assertIn('if (job.connectionGen == sdrGen && job.tuning == tuneGeneration)', s)
-        self.assertIn('status = "JS8 ${slot.speed} failed: ${error.message}"', s)
+        self.assertIn('status = getString(R.string.status_js8_failed, slot.speed, error.message)', s)
+        self.assertIn('name="status_js8_result">JS8 %1$s: %2$s', STRINGS)
+        self.assertIn('name="status_ft8_failed">FT8 bridge failed: %1$s', STRINGS)
+        self.assertIn('name="status_js8_failed">JS8 %1$s failed: %2$s', STRINGS)
 
     def test_js8_live_collection_includes_boundary_packet(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         js8 = s.split('private fun feedJs8(')[1].split('private fun pushSdrWaterfall')[0]
         self.assertIn('val receivedAtMs = System.currentTimeMillis()', s)
         self.assertIn('onSdrPcm(rate, samples, gen, receivedAtMs)', s)
@@ -133,22 +145,24 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', js8)
         self.assertNotIn('if (!slot.collecting)', js8)
 
-        self.assertIn('val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"', s)
-        self.assertNotIn('"Search active FT8 decodes"', s)
+        self.assertIn('val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)', s)
+        self.assertIn('name="history_search">Search history · call, grid, band, mode, dial', STRINGS)
+        self.assertIn('name="receive_search">Search active %1$s decodes', STRINGS)
+        self.assertNotIn('Search active FT8 decodes', SOURCE)
 
     def test_log_is_confirmed_without_manufactured_date(self):
-        s = SOURCE.read_text()
+        s = ACTIVITY
         log = s.split('private fun logSelectedDecode')[1].split('private fun stopAll')[0]
         self.assertNotIn('utcDateNow()', log)
         self.assertNotIn('selected.band ?: band', log)
         self.assertIn('selectedHeard = null', log)
-        self.assertIn('Confirm completed QSO', s)
-        screen = SOURCE.with_name('LogScreen.kt').read_text()
-        strings = ROOT / 'app/src/main/res/values/strings.xml'
+        self.assertIn('Confirm completed QSO', SOURCE)
+        self.assertIn('Text(stringResource(R.string.confirm_title))', s)
+        screen = (PACKAGE / 'LogScreen.kt').read_text()
         self.assertIn('LogScreen(', s.split('private fun LogTab()')[1].split('@Composable')[0])
         self.assertIn('stringResource(R.string.log_search)', screen)
-        self.assertIn('name="log_search">Search saved ADIF', strings.read_text())
-        self.assertIn('Search history', s)
+        self.assertIn('name="log_search">Search saved ADIF', STRINGS)
+        self.assertIn('Search history', SOURCE)
 
 if __name__ == '__main__':
     unittest.main()

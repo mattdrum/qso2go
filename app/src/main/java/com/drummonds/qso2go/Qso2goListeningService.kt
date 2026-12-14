@@ -71,7 +71,12 @@ class Qso2goListeningService : Service() {
                 Intent(context, Qso2goListeningService::class.java).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
-            val detail = listOf(source, dial).filter { it.isNotBlank() }.joinToString(context.getString(R.string.log_separator))
+            val sourceLabel = when (source) {
+                "Mic" -> context.getString(R.string.settings_input_mic)
+                "SDR" -> context.getString(R.string.source_sdr)
+                else -> source
+            }
+            val detail = listOf(sourceLabel, dial).filter { it.isNotBlank() }.joinToString(context.getString(R.string.log_separator))
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_listening)
                 .setContentTitle(title)
