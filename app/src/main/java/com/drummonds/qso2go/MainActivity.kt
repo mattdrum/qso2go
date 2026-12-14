@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -187,13 +197,13 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("QSO2Go · $CALLSIGN", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
-                            Text(state.name.uppercase(), fontSize = 12.sp)
+                            Text(state.name.uppercase(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
                         }
                         Text("$band · $mode · $dial MHz", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         if (state != EarState.Idle) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(sourceLabel, Modifier.weight(1f), fontSize = 11.sp)
-                                Button(onClick = { stopAll() }) { Text("Stop") }
+                                Button(onClick = { stopAll() }, modifier = Modifier.semantics { contentDescription = "Stop receiving" }) { Text("Stop") }
                             }
                         }
                     }
@@ -202,7 +212,7 @@ class MainActivity : ComponentActivity() {
                     NavigationBar {
                         listOf("Main", "Receive", "History", "Log").forEach { name ->
                             NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
-                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; else -> "✓" }) },
+                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; else -> "✓" }, Modifier.clearAndSetSemantics {}) },
                                 label = { Text(name) })
                         }
                     }
@@ -227,20 +237,20 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MainTab() {
         Column(Modifier.fillMaxSize().verticalScroll(mainScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Station setup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            Text("Input / source", color = MaterialTheme.colorScheme.primary)
+            Text("Station setup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
+            Text("Input / source", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(inputSource)
                     if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: "Automatic receiver · nearest with GPS", fontSize = 12.sp)
                 }
-                Button(onClick = { showSourcePicker = true }) { Text("Source") }
-                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }) { Text("Choose") }
+                Button(onClick = { showSourcePicker = true }, modifier = Modifier.semantics { contentDescription = "Choose input source" }) { Text("Source") }
+                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.semantics { contentDescription = "Choose public SDR receiver" }) { Text("Choose") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f)) { Text("Band: $band", fontSize = 12.sp) }
-                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f)) { Text("Mode: $mode", fontSize = 12.sp) }
-                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f)) { Text("Dials", fontSize = 12.sp) }
+                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f).semantics { contentDescription = "Choose band, currently $band" }) { Text("Band: $band", fontSize = 12.sp) }
+                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f).semantics { contentDescription = "Choose mode, currently $mode" }) { Text("Mode: $mode", fontSize = 12.sp) }
+                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f).semantics { contentDescription = "Choose dial frequency" }) { Text("Dials", fontSize = 12.sp) }
             }
             OutlinedTextField(value = dial, onValueChange = {
                 dial = it; dialBanner = matchFrequency(it).banner
@@ -250,9 +260,9 @@ class MainActivity : ComponentActivity() {
             Text(dialBanner, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
-                Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
+                Button(onClick = { stopAll() }, modifier = Modifier.semantics { contentDescription = "Stop receiving" }, enabled = state != EarState.Idle) { Text("Stop") }
             }
-            Text(status, fontSize = 12.sp)
+            Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
             OutlinedTextField(value = grid, onValueChange = { grid = it.uppercase().take(6) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { askGrid() }) { Text("Use GPS once") }
@@ -288,7 +298,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ReceiveTab() {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
             if (state == EarState.Listening) Text(sourceLabel, fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { waterfallExpanded = !waterfallExpanded }) {
@@ -296,7 +306,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (waterfallExpanded) {
-                Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp).background(Color.Black)) {
+                val listening = if (state == EarState.Listening) "Listening" else "Not listening"
+                Box(
+                    Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp).background(Color.Black)
+                        .semantics { contentDescription = "Waterfall, 0 to 3000 hertz, $listening" },
+                ) {
                     Canvas(Modifier.fillMaxSize()) {
                         waterfallTick
                         drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
@@ -323,13 +337,25 @@ class MainActivity : ComponentActivity() {
         }
         val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
             OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(queryLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text("${rows.size} matches · ${entries.size} stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 11.sp)
             if (rows.isEmpty()) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
             LazyColumn(Modifier.weight(1f), state = if (history) historyScroll else receiveScroll, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(rows) { item ->
-                    Column(Modifier.fillMaxWidth().background(if (selectedHeard == item) Color(0xFF25303A) else MaterialTheme.colorScheme.surface).clickable { selectedHeard = item }.padding(12.dp)) {
+                    val isSelected = selectedHeard == item
+                    val selectionBorder = if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(if (isSelected) Color(0xFF25303A) else MaterialTheme.colorScheme.surface)
+                            .then(selectionBorder)
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Button
+                            }
+                            .clickable(onClickLabel = "Select decode for logging") { selectedHeard = item }
+                            .padding(12.dp),
+                    ) {
                         Text("${localClock(item.utc, item.utcDate)} · ${displayHeardCall(item.callsign, item.mode)} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         Text("${item.band ?: "unknown band"} · ${item.mode ?: "unknown mode"}${item.js8Speed?.let { " $it" } ?: ""} · ${item.dialMhz ?: "unknown dial"} MHz", fontSize = 11.sp)
                         Text(displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
@@ -351,7 +377,7 @@ class MainActivity : ComponentActivity() {
         val records = splitAdifRecords(savedAdif)
         val rows = records.filter { it.contains(logQuery, true) }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Local QSO log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text("Local QSO log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
             OutlinedTextField(value = logQuery, onValueChange = { logQuery = it }, label = { Text("Search saved ADIF · call, date, band, mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text("${rows.size} matches · ${records.size} saved records", fontSize = 11.sp)
             if (records.any { !hasAdifManualUtcMarker(it) })
@@ -533,11 +559,13 @@ class MainActivity : ComponentActivity() {
         val dialHz = parseFrequency(dialText)
         val spans = if (dialHz == null) emptyList() else waterfallSpans(bandName, dialHz)
         val rows = (spans.maxOfOrNull { it.row } ?: -1) + 1
+        val segments = spans.joinToString(", ") { it.label }.ifEmpty { "no segments" }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height((28 * rows.coerceAtLeast(1) + 4).dp)
-                .background(Color(0xFF12161A)),
+                .background(Color(0xFF12161A))
+                .semantics { contentDescription = "Band plan strip for $bandName, $segments" },
         ) {
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
