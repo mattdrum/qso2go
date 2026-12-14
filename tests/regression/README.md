@@ -1,11 +1,16 @@
 # Host decoder regression tests
 
-The WAVs in `fixtures/regression/` contain real on-air amateur radio audio
+The FT8 and JS8 WAVs in `fixtures/regression/` contain real on-air amateur radio audio
 recorded from a public KiwiSDR in Westerville, Ohio, on 2026-12-14 at about
 03:03–03:40 UTC. They are 12 kHz mono USB captures. The FT8 fixtures include
 six 15-second slots on 40 m and 80 m and two 18-second windows of the same
 busy 40 m slot, with 0 and 3 seconds of added delay. The two JS8 captures are
 15-second Normal-mode slots on 40 m.
+
+The six synthetic WAVs in `fixtures/regression/cwpsk/` are 8 kHz mono
+captures of CW at 8, 20, and 35 WPM and of BPSK31, QPSK31, and BPSK63.
+The 35 WPM fixture includes hand-keying jitter, carrier drift, and fading.
+The generator uses fixed seeds for repeatable waveforms.
 
 ## Running the suite
 
@@ -20,7 +25,9 @@ The Linux host builds need Python 3.9 or later, GCC, and a C++20-capable g++.
 The JS8 build also needs single-precision FFTW development files
 (`libfftw3-dev` on Debian and Ubuntu). The JS8 test reports a skip if g++
 or the FFTW header is missing. The FT8 host build itself requires g++.
-The builds write to `qso2go-ft8-host` and `qso2go-js8-host` under `${TMPDIR:-/tmp}`.
+The CW/PSK class also reports a skip if g++ is missing.
+The builds write to `qso2go-ft8-host`, `qso2go-js8-host`, and
+`qso2go-cwpsk-host` under `${TMPDIR:-/tmp}`.
 The stored references are sufficient for a test run.
 
 With Gradle available, run `gradle :app:hostDecoderRegression` from the
@@ -52,6 +59,21 @@ resolved callsigns. Copy the `ft8_40m_030945.wav` reference list to both
 The JS8 references are the exact presented messages from this tree's
 JS8Call-improved decoder. Desktop JS8Call 2.2.0 supplied the frame counts.
 
+Run the CW/PSK fixture generator from the repository root with NumPy
+installed.
+
+```sh
+python3 tests/cwpsk/make_fixtures.py
+```
+
+The script rewrites the WAVs and prints the synthesis metadata. The
+checked-in `fixtures/regression/cwpsk/ground_truth.json` also records the
+known sent text, fldigi 4.2.06 output, and fldigi's character error rate
+(CER) against the sent text. The fldigi reference was captured by feeding
+each WAV in real time via PulseAudio to a headless fldigi with AFC on,
+squelch off, and CW tracking set to 5–40 WPM. If the waveform changes,
+repeat that capture and update the stored metadata, decoded text, and CER.
+
 ## What the checks measure
 
 - The app's default FT8 configuration must return unique messages totaling
@@ -70,3 +92,18 @@ JS8Call-improved decoder. Desktop JS8Call 2.2.0 supplied the frame counts.
   silence, and return -1 for a missing WAV.
 - Each stored JS8 Normal message must appear verbatim in its fixture's
   output, with no WAV error.
+- For CW/PSK, the suite collapses whitespace and uppercases CW before
+  computing CER against the sent text. CER must be at most 0.05 for
+  each fixture except `cw_35wpm_3dB_hand`, which allows 0.12. These limits
+  apply at the stored carrier, with a +60 Hz CW or +15 Hz PSK offset,
+  and with auto carrier selection. At the stored carrier, CER must also
+  be within 0.03 of the fldigi CER or better.
+- The C ABI must produce the same text as the WAV helper with 160- and
+  37-sample streaming chunks for one CW and one BPSK31 fixture. Running
+  those decoders in parallel threads must reproduce the individual
+  results. A missing path must return -1 with a `wav error` message, and
+  a 16-byte output buffer must stay in bounds and end in NUL.
+- CW speed must track 20 WPM within 15% and 8 WPM within 20%. The sum
+  of process CPU time for the tuned WAV decodes, divided by their
+  total audio duration, must be less than 0.02 CPU seconds per audio
+  second.

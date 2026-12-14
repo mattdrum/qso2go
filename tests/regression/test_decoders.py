@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Check the native host decoders against stored on-air references."""
+from array import array
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import os
@@ -9,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
+import time
 import unittest
 import wave
 
@@ -162,6 +166,176 @@ class JS8Regression(unittest.TestCase):
                 self.assertNotIn("wav error", body.lower())
                 self.assertGreaterEqual(count, len(expected))
                 self.assertEqual(recovered, expected, body)
+
+
+class CWPSKRegression(unittest.TestCase):
+    fixtures = FIXTURES / "cwpsk"
+    # ABI values from app/src/main/cpp/textmode_decoder.h.
+    modes = {"CW": 0, "BPSK31": 1, "QPSK31": 2, "BPSK63": 3}
+    streaming_cases = ("cw_20wpm_0dB", "bpsk31_-8dB")
+
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("g++") is None:
+            raise unittest.SkipTest("CW/PSK host build requires g++")
+        sys.path.insert(0, str(ROOT / "tests"))
+        try:
+            from cwpsk.build_host import build
+            from cwpsk import cer
+        finally:
+            sys.path.pop(0)
+        cls.cer = cer
+        cls.cases = json.loads((cls.fixtures / "ground_truth.json").read_text(
+            encoding="utf-8"))["fixtures"]
+        library, _ = build()
+        cls.native = ctypes.CDLL(str(library))
+        handle = ctypes.c_void_p
+        integer = ctypes.c_int
+        real = ctypes.c_double
+        char_ptr = ctypes.c_char_p
+        pcm_ptr = ctypes.POINTER(ctypes.c_int16)
+        signatures = {
+            "q2g_decode_text_wav": (integer, [char_ptr, integer, real, char_ptr, integer]),
+            "q2g_textdec_create": (handle, [integer, integer, real]),
+            "q2g_textdec_process": (integer, [handle, pcm_ptr, integer, char_ptr, integer]),
+            "q2g_textdec_destroy": (None, [handle]),
+            "q2g_textdec_set_afc": (None, [handle, integer]),
+            "q2g_textdec_wpm": (real, [handle]),
+        }
+        for symbol, (result, arguments) in signatures.items():
+            function = getattr(cls.native, symbol)
+            function.restype = result
+            function.argtypes = arguments
+
+    def decode_wav(self, name, carrier):
+        out = ctypes.create_string_buffer(OUT_LEN)
+        count = self.native.q2g_decode_text_wav(
+            os.fsencode(self.fixtures / f"{name}.wav"),
+            self.modes[self.cases[name]["mode"]], carrier, out, len(out),
+        )
+        self.assertGreaterEqual(count, 0, out.value)
+        self.assertEqual(count, len(out.value))
+        return out.value
+
+    def stream_wav(self, name, chunk_size, start=None):
+        case = self.cases[name]
+        with wave.open(str(self.fixtures / f"{name}.wav"), "rb") as wav:
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth()), (1, 2))
+            rate = wav.getframerate()
+            pcm = array("h")
+            pcm.frombytes(wav.readframes(wav.getnframes()))
+        if sys.byteorder != "little":
+            pcm.byteswap()
+
+        native = self.native
+        decoder = native.q2g_textdec_create(self.modes[case["mode"]], rate, case["carrier_hz"])
+        self.assertTrue(decoder)
+        out = ctypes.create_string_buffer(1024)
+        parts = []
+
+        def feed(samples, offset, count):
+            chunk = (ctypes.c_int16 * count).from_buffer(samples, offset * samples.itemsize)
+            written = native.q2g_textdec_process(decoder, chunk, count, out, len(out))
+            while written > 0:
+                parts.append(out.raw[:written])
+                written = native.q2g_textdec_process(decoder, None, 0, out, len(out))
+            self.assertEqual(written, 0)
+
+        try:
+            if start is not None:
+                start.wait()
+            for offset in range(0, len(pcm), chunk_size):
+                feed(pcm, offset, min(chunk_size, len(pcm) - offset))
+            if case["mode"] == "CW":
+                # Match the WAV helper's 1.2-second final key-up gap.
+                native.q2g_textdec_set_afc(decoder, 0)
+                silence = array("h", [0]) * chunk_size
+                gap = rate * 6 // 5
+                for offset in range(0, gap, chunk_size):
+                    feed(silence, 0, min(chunk_size, gap - offset))
+            return b"".join(parts), native.q2g_textdec_wpm(decoder)
+        finally:
+            native.q2g_textdec_destroy(decoder)
+
+    def test_fixture_accuracy_and_cpu(self):
+        cpu_seconds = audio_seconds = 0.0
+        for name, case in self.cases.items():
+            with self.subTest(wav=name):
+                mode = case["mode"]
+                carrier = case["carrier_hz"]
+                limit = 0.12 if name == "cw_35wpm_3dB_hand" else 0.05
+                fldigi_limit = case["fldigi_cer_vs_text"] + 0.03
+                expected = self.cer.normalise(case["text"], mode)
+                with wave.open(str(self.fixtures / f"{name}.wav"), "rb") as wav:
+                    audio_seconds += wav.getnframes() / wav.getframerate()
+                start = time.process_time()
+                tuned = self.decode_wav(name, carrier)
+                cpu_seconds += time.process_time() - start
+                outputs = {
+                    "tuned": tuned,
+                    "mistuned": self.decode_wav(name, carrier + (60 if mode == "CW" else 15)),
+                    "auto": self.decode_wav(name, 0),
+                }
+                rates = {
+                    setting: self.cer.cer(self.cer.normalise(body.decode(), mode), expected)
+                    for setting, body in outputs.items()
+                }
+                scores = ", ".join(f"{setting} {score:.4f} (margin {limit - score:+.4f})"
+                                   for setting, score in rates.items())
+                print(f"{name}: CER {scores}; fldigi {case['fldigi_cer_vs_text']:.4f} "
+                      f"(margin {fldigi_limit - rates['tuned']:+.4f})", flush=True)
+                for setting, score in rates.items():
+                    with self.subTest(carrier=setting):
+                        self.assertLessEqual(score, limit, outputs[setting])
+                self.assertLessEqual(rates["tuned"], fldigi_limit, tuned)
+        cpu_per_audio_second = cpu_seconds / audio_seconds
+        print(f"CW/PSK: {cpu_per_audio_second:.6f} CPU s/audio s "
+              f"over {audio_seconds:.2f} audio s", flush=True)
+        self.assertLess(cpu_per_audio_second, 0.02)
+
+    def test_streaming_chunk_sizes(self):
+        for name in self.streaming_cases:
+            expected = self.decode_wav(name, self.cases[name]["carrier_hz"])
+            for chunk_size in (160, 37):
+                with self.subTest(wav=name, chunk_size=chunk_size):
+                    decoded, _ = self.stream_wav(name, chunk_size)
+                    self.assertEqual(decoded, expected)
+
+    def test_parallel_decoders(self):
+        expected = [self.stream_wav(name, 160)[0] for name in self.streaming_cases]
+        start = Barrier(2, timeout=5)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(self.stream_wav, name, 160, start)
+                       for name in self.streaming_cases]
+            self.assertEqual([future.result()[0] for future in futures], expected)
+
+    def test_wav_contract(self):
+        decode = self.native.q2g_decode_text_wav
+        name = self.streaming_cases[0]
+        carrier = self.cases[name]["carrier_hz"]
+        mode = self.modes["CW"]
+        out = ctypes.create_string_buffer(OUT_LEN)
+        with tempfile.TemporaryDirectory(prefix="qso2go-cwpsk-contract-") as directory:
+            missing = Path(directory) / "missing.wav"
+            self.assertEqual(decode(os.fsencode(missing), mode, carrier, out, len(out)), -1)
+            self.assertIn(b"wav error", out.value.lower())
+
+        capacity = 16
+        guard = b"\xa5" * 16
+        out = ctypes.create_string_buffer(b"\xa5" * capacity + guard, capacity + len(guard))
+        expected = self.decode_wav(name, carrier)
+        self.assertGreater(len(expected), capacity - 1)
+        count = decode(os.fsencode(self.fixtures / f"{name}.wav"), mode, carrier, out, capacity)
+        self.assertEqual(count, capacity - 1)
+        self.assertEqual(out.raw[:capacity], expected[:count] + b"\0")
+        self.assertEqual(out.raw[capacity:], guard)
+
+    def test_cw_tracked_wpm(self):
+        for name, expected, tolerance in (("cw_20wpm_0dB", 20, 0.15),
+                                          ("cw_8wpm_3dB", 8, 0.20)):
+            with self.subTest(wav=name):
+                _, tracked = self.stream_wav(name, 160)
+                self.assertAlmostEqual(tracked, expected, delta=expected * tolerance)
 
 
 if __name__ == "__main__":

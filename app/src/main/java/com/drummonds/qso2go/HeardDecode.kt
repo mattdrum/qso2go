@@ -21,13 +21,14 @@ private val gridPattern = Regex("""^[A-R]{2}\d{2}(?:[A-X]{2})?$""")
 private val reportPattern = Regex("""^(?:R?[+-]\d{1,2}|R(?:R)?73|73)$""")
 private val callsignPattern = Regex("""^[A-Z0-9/]{3,11}$""")
 
+internal fun looksLikeCallsign(word: String): Boolean =
+    callsignPattern.matches(word) && word.any(Char::isDigit) && !gridPattern.matches(word) && !reportPattern.matches(word)
+
 fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: String? = null, dialMhz: String? = null): HeardDecode? {
     val text = raw.trim().uppercase()
     if (text.isBlank() || text == "NO DECODE" || text.startsWith("WAV ERROR")) return null
     val words = text.split(Regex("\\s+"))
-    val callWords = words.filter { word ->
-        callsignPattern.matches(word) && word.any(Char::isDigit) && !gridPattern.matches(word) && !reportPattern.matches(word)
-    }
+    val callWords = words.filter(::looksLikeCallsign)
     val callsign = if (mode == "JS8") {
         words.firstOrNull()?.removeSuffix(":")?.takeIf { sender ->
             words.first().endsWith(":") && callsignPattern.matches(sender) && sender.any(Char::isDigit)
@@ -62,7 +63,7 @@ fun mergeHeardDecodes(
     val result = mutableListOf<HeardDecode>()
     for (row in combined) {
         val duplicateIndex = result.indexOfFirst { prior ->
-            prior.text == row.text && prior.js8Speed == row.js8Speed &&
+            row.mode?.let(::supportsTextReceive) != true && prior.text == row.text && prior.js8Speed == row.js8Speed &&
                 prior.band == row.band && prior.mode == row.mode && prior.dialMhz == row.dialMhz &&
                 (row.mode != "JS8" || (row.utcDate != null && prior.utcDate == row.utcDate &&
                     utcSecondsApart(prior.utc, row.utc) < when (row.js8Speed) {

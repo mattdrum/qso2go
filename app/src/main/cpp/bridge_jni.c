@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <stdlib.h>
 
+#include "textmode_decoder.h"
+
 int qso2go_decode_ft8_wav(const char* path, char* out, int out_len);
 double qso2go_ft8_last_median_dt(void);
 int qso2go_ft8_last_dt_count(void);
@@ -68,4 +70,135 @@ Java_com_drummonds_qso2go_Ft8Bridge_lastDtCount(JNIEnv* env, jobject object)
     (void)env;
     (void)object;
     return qso2go_ft8_last_dt_count();
+}
+
+static q2g_textdec* text_decoder(jlong handle)
+{
+    return (q2g_textdec*)(intptr_t)handle;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_create(JNIEnv* env, jobject object, jint mode, jint sampleRate, jdouble carrierHz)
+{
+    (void)env;
+    (void)object;
+    return (jlong)(intptr_t)q2g_textdec_create(mode, sampleRate, carrierHz);
+}
+
+JNIEXPORT void JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_destroy(JNIEnv* env, jobject object, jlong handle)
+{
+    (void)env;
+    (void)object;
+    q2g_textdec_destroy(text_decoder(handle));
+}
+
+JNIEXPORT void JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_setCarrier(JNIEnv* env, jobject object, jlong handle, jdouble hz)
+{
+    (void)env;
+    (void)object;
+    q2g_textdec_set_carrier(text_decoder(handle), hz);
+}
+
+JNIEXPORT void JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_setAfc(JNIEnv* env, jobject object, jlong handle, jboolean on)
+{
+    (void)env;
+    (void)object;
+    q2g_textdec_set_afc(text_decoder(handle), on);
+}
+
+JNIEXPORT void JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_setPassband(JNIEnv* env, jobject object, jlong handle, jdouble lo, jdouble hi)
+{
+    (void)env;
+    (void)object;
+    q2g_textdec_set_passband(text_decoder(handle), lo, hi);
+}
+
+JNIEXPORT void JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_setSquelch(JNIEnv* env, jobject object, jlong handle, jboolean on)
+{
+    (void)env;
+    (void)object;
+    q2g_textdec_set_squelch(text_decoder(handle), on);
+}
+
+JNIEXPORT jdouble JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_carrier(JNIEnv* env, jobject object, jlong handle)
+{
+    (void)env;
+    (void)object;
+    return q2g_textdec_carrier(text_decoder(handle));
+}
+
+JNIEXPORT jdouble JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_wpm(JNIEnv* env, jobject object, jlong handle)
+{
+    (void)env;
+    (void)object;
+    return q2g_textdec_wpm(text_decoder(handle));
+}
+
+JNIEXPORT jdouble JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_snrDb(JNIEnv* env, jobject object, jlong handle)
+{
+    (void)env;
+    (void)object;
+    return q2g_textdec_snr_db(text_decoder(handle));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_dcd(JNIEnv* env, jobject object, jlong handle)
+{
+    (void)env;
+    (void)object;
+    return q2g_textdec_dcd(text_decoder(handle)) != 0;
+}
+
+static jint text_sample_count(JNIEnv* env, jshortArray pcm, jint n)
+{
+    if (!pcm || n <= 0) return 0;
+    const jsize length = (*env)->GetArrayLength(env, pcm);
+    return n < length ? n : length;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_process(JNIEnv* env, jobject object, jlong handle,
+                                               jshortArray pcm, jint n)
+{
+    (void)object;
+    n = text_sample_count(env, pcm, n);
+    jshort* samples = n ? (*env)->GetShortArrayElements(env, pcm, NULL) : NULL;
+    if (n && !samples) return NULL;
+
+    // Even the highest supported baud produces several samples per output
+    // byte. The fixed headroom covers replay after carrier acquisition.
+    const int out_len = n / 16 + 1024;
+    char* out = malloc((size_t)out_len);
+    if (out) q2g_textdec_process(text_decoder(handle), samples, n, out, out_len);
+    if (samples) (*env)->ReleaseShortArrayElements(env, pcm, samples, JNI_ABORT);
+    if (!out) {
+        jclass oom = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+        if (oom) (*env)->ThrowNew(env, oom, "text decoder output buffer");
+        return NULL;
+    }
+    jstring result = (*env)->NewStringUTF(env, out);
+    free(out);
+    return result;
+}
+
+JNIEXPORT jdouble JNICALL
+Java_com_drummonds_qso2go_TextModeBridge_peakPick(JNIEnv* env, jobject object, jshortArray pcm,
+                                                jint n, jint sampleRate, jdouble lo, jdouble hi)
+{
+    (void)object;
+    n = text_sample_count(env, pcm, n);
+    if (n == 0) return -1;
+    jshort* samples = (*env)->GetShortArrayElements(env, pcm, NULL);
+    if (!samples) return -1;
+    const double peak = q2g_peak_pick(samples, n, sampleRate, lo, hi);
+    (*env)->ReleaseShortArrayElements(env, pcm, samples, JNI_ABORT);
+    return peak;
 }

@@ -60,6 +60,14 @@ private fun snapRxOffset(hz: Float): Int =
 
 data class WaterfallMarker(val hz: Int, val label: String, val highlight: Boolean)
 
+/** CW/PSK31 mode: taps tune the decoder carrier instead of the FT8/JS8 RX offset. */
+data class TextCarrierOverlay(
+    val carrierHz: Double,
+    val trackedHz: Double,
+    val halfBandwidthHz: Double,
+    val onSetCarrier: (Double) -> Unit,
+)
+
 @Composable
 fun WaterfallView(
     bitmap: Bitmap,
@@ -70,6 +78,7 @@ fun WaterfallView(
     listening: Boolean,
     onSetOffset: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    textCarrier: TextCarrierOverlay? = null,
 ) {
     val image = remember(bitmap, tick) { bitmap.asImageBitmap() }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
@@ -77,11 +86,14 @@ fun WaterfallView(
         if (night) ColorFilter.tint(Color(0xFFB32020), BlendMode.Modulate) else null
     }
     val setOffset by rememberUpdatedState(onSetOffset)
+    val currentTextCarrier by rememberUpdatedState(textCarrier)
     val listeningLabel = stringResource(if (listening) R.string.waterfall_listening else R.string.waterfall_not_listening)
     val description = stringResource(R.string.waterfall_description, WATERFALL_HZ, rxOffsetHz, listeningLabel)
-    val rxLabel = stringResource(R.string.waterfall_rx_offset, rxOffsetHz)
-    val down = stringResource(R.string.waterfall_move_rx_down)
-    val up = stringResource(R.string.waterfall_move_rx_up)
+    val carrierHz = textCarrier?.carrierHz
+    val rxLabel = if (carrierHz != null) stringResource(R.string.waterfall_text_carrier, carrierHz.roundToInt())
+        else stringResource(R.string.waterfall_rx_offset, rxOffsetHz)
+    val down = stringResource(if (carrierHz != null) R.string.waterfall_move_carrier_down else R.string.waterfall_move_rx_down)
+    val up = stringResource(if (carrierHz != null) R.string.waterfall_move_carrier_up else R.string.waterfall_move_rx_up)
     val scaleColor = if (night) Color(0xFFFFAAAA) else Color(0xFFC5D0D6)
     val scaleLabelColor = if (night) Color(0xFFC83A3A) else scaleColor
     val cursorColor = if (night) Color(0xFFFF8080) else Color(0xFF70E0FF)
@@ -102,23 +114,40 @@ fun WaterfallView(
             .pointerInput(Unit) {
                 detectTapGestures { point ->
                     if (size.width > 0) {
-                        val hz = (point.x / size.width * WATERFALL_HZ).roundToInt()
-                        setOffset(snapRxOffset(hz.toFloat()))
+                        val overlay = currentTextCarrier
+                        if (overlay != null) {
+                            overlay.onSetCarrier(waterfallTapToHz(point.x, size.width.toFloat()))
+                        } else {
+                            val hz = (point.x / size.width * WATERFALL_HZ).roundToInt()
+                            setOffset(snapRxOffset(hz.toFloat()))
+                        }
                     }
                 }
             }
             .semantics {
                 contentDescription = description
                 stateDescription = rxLabel
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    rxOffsetHz.toFloat(), MIN_RX_HZ.toFloat()..MAX_RX_HZ.toFloat(),
-                    steps = (MAX_RX_HZ - MIN_RX_HZ) / RX_STEP_HZ - 1,
-                )
-                setProgress { changeOffset(it) }
-                customActions = listOf(
-                    CustomAccessibilityAction(down) { changeOffset(rxOffsetHz - 50f) },
-                    CustomAccessibilityAction(up) { changeOffset(rxOffsetHz + 50f) },
-                )
+                if (carrierHz != null) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        carrierHz.toFloat().coerceIn(0f, WATERFALL_HZ.toFloat()), 0f..WATERFALL_HZ.toFloat(),
+                        steps = WATERFALL_HZ.toInt() / RX_STEP_HZ - 1,
+                    )
+                    setProgress { currentTextCarrier?.let { c -> c.onSetCarrier(it.toDouble()) }; true }
+                    customActions = listOf(
+                        CustomAccessibilityAction(down) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz - 50.0) }; true },
+                        CustomAccessibilityAction(up) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz + 50.0) }; true },
+                    )
+                } else {
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        rxOffsetHz.toFloat(), MIN_RX_HZ.toFloat()..MAX_RX_HZ.toFloat(),
+                        steps = (MAX_RX_HZ - MIN_RX_HZ) / RX_STEP_HZ - 1,
+                    )
+                    setProgress { changeOffset(it) }
+                    customActions = listOf(
+                        CustomAccessibilityAction(down) { changeOffset(rxOffsetHz - 50f) },
+                        CustomAccessibilityAction(up) { changeOffset(rxOffsetHz + 50f) },
+                    )
+                }
             },
     ) {
         if (size.width < 1f || size.height < 1f) return@Canvas
@@ -149,9 +178,19 @@ fun WaterfallView(
             if (major) label(hz.toString(), x, size.height - 2.dp.toPx(), scaleLabelColor)
         }
 
-        val rxX = xAt(rxOffsetHz)
-        drawLine(cursorColor, Offset(rxX, 0f), Offset(rxX, scaleTop), 1.dp.toPx())
-        label(rxLabel, rxX, scaleTop - 4.dp.toPx(), cursorColor)
+        if (textCarrier != null) {
+            fun xHz(hz: Double) = size.width * (hz / WATERFALL_HZ).coerceIn(0.0, 1.0).toFloat()
+            val left = xHz(textCarrier.carrierHz - textCarrier.halfBandwidthHz)
+            val right = xHz(textCarrier.carrierHz + textCarrier.halfBandwidthHz)
+            drawRect(cursorColor.copy(alpha = 0.23f), Offset(left, 0f), androidx.compose.ui.geometry.Size(right - left, scaleTop))
+            val tracked = xHz(textCarrier.trackedHz)
+            drawLine(cursorColor, Offset(tracked, 0f), Offset(tracked, scaleTop), 1.dp.toPx())
+            label(rxLabel, tracked, scaleTop - 4.dp.toPx(), cursorColor)
+        } else {
+            val rxX = xAt(rxOffsetHz)
+            drawLine(cursorColor, Offset(rxX, 0f), Offset(rxX, scaleTop), 1.dp.toPx())
+            label(rxLabel, rxX, scaleTop - 4.dp.toPx(), cursorColor)
+        }
 
         val markerTick = 6.dp.toPx()
         val labelGap = 4.dp.toPx()

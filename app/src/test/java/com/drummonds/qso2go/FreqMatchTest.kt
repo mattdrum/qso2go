@@ -7,6 +7,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreqMatchTest {
+    @Test fun cwUsesUsbDialFrequencies() {
+        assertEquals(listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY"), modes())
+        assertEquals(14_030_000L, tuneFor("CW", "20m")!!.dialHz)
+        assertEquals("14.030", mhzText(tuneFor("CW", "20m")!!.dialHz))
+        bands().forEach { assertNull(tuneFor("CW", it)!!.signalHz) }
+    }
+
+    @Test fun waterfallTapMapsAndClampsTheAudioFrequency() {
+        assertEquals(0.0, waterfallTapToHz(-10f, 400f), 0.001)
+        assertEquals(750.0, waterfallTapToHz(100f, 400f), 0.001)
+        assertEquals(3_000.0, waterfallTapToHz(500f, 400f), 0.001)
+        assertEquals(0.0, waterfallTapToHz(100f, 0f), 0.001)
+    }
+
     @Test
     fun kHzAndMhzBothHit20mFt8Dial() {
         val a = matchFrequency("14074")

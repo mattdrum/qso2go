@@ -91,7 +91,11 @@ class TabbedUiTest(unittest.TestCase):
         self.assertNotIn('pickJs8Speed', s)
         self.assertNotIn('JS8 speed', SOURCE)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
-        self.assertIn('mode != "JS8"', receive)
+        # JS8 must never fall into the "decoder unavailable" branch: that guard now
+        # lives in supportsWidebandReceive (FT8 + JS8) and supportsTextReceive (CW + PSK31).
+        self.assertIn('!supportsWidebandReceive(mode) && !textMode', receive)
+        receive_context = (ROOT / 'app/src/main/java/com/drummonds/qso2go/ReceiveContext.kt').read_text()
+        self.assertIn('fun supportsWidebandReceive(mode: String): Boolean = mode == "FT8" || mode == "JS8"', receive_context)
         self.assertNotIn('JS8 decoder unavailable', SOURCE)
 
     def test_live_sdr_resampling_preserves_phase_across_packets(self):

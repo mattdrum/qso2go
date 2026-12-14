@@ -57,7 +57,7 @@
     <string name="settings_licence">GPL-3.0-or-later. Bundles ft8mon, pocketfft, FFTW and JS8Call-derived code; see the source repository for notices.</string>
     <string name="welcome_title">Welcome to QSO2Go</string>
     <string name="welcome_receive_only">Listen only. QSO2Go is receive-only.</string>
-    <string name="welcome_inputs">Public SDR decodes FT8 and JS8. Mic shows a waterfall only for now.</string>
+    <string name="welcome_inputs">Public SDR decodes FT8, JS8, CW and PSK31. Mic decodes CW and PSK31 and shows a waterfall only for FT8 and JS8.</string>
     <string name="welcome_callsign">Set your callsign to highlight messages addressed to you.</string>
     <string name="welcome_location">Use my location for grid</string>
     <string name="welcome_done">Done</string>
@@ -259,4 +259,17 @@
     <string name="tune_no_segments">no segments</string>
     <string name="tune_search">Search %1$s</string>
     <string name="tune_segment_separator">", "</string>
+    <string name="waterfall_text_carrier">Carrier %1$d Hz</string>
+    <string name="waterfall_move_carrier_down">Move decoder carrier down 50 Hz</string>
+    <string name="waterfall_move_carrier_up">Move decoder carrier up 50 Hz</string>
+    <string name="text_status_cw">CW · %1$.0f WPM · %2$.0f Hz · SNR %3$.0f dB</string>
+    <string name="text_status_psk">%1$s · %2$.1f Hz · %3$s</string>
+    <string name="text_dcd">DCD</string>
+    <string name="text_no_dcd">No DCD</string>
+    <string name="text_carrier_down">−10 Hz</string>
+    <string name="text_carrier_up">+10 Hz</string>
+    <string name="text_afc_on">AFC on</string>
+    <string name="text_afc_off">AFC off</string>
+    <string name="text_squelch_on">Squelch on</string>
+    <string name="text_squelch_off">Squelch off</string>
 </resources>

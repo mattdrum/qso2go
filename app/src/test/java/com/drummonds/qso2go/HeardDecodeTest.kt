@@ -6,6 +6,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HeardDecodeTest {
+    @Test fun textReceivePreservesCaseAndRepeatedLines() {
+        for (mode in listOf("CW", "PSK31")) {
+            val row = HeardDecode("12:00:00", "CQ de K4MBD", "K4MBD", null, null, mode = mode)
+            assertEquals(row.text, displayHeardText(row.text, mode))
+            assertEquals(row.callsign, displayHeardCall(row.callsign, mode))
+            assertEquals(listOf(row, row), mergeHeardDecodes(listOf(row), listOf(row)))
+        }
+    }
+
     @Test
     fun parsesCqWithCallsignAndGrid() {
         val heard = parseHeardDecode("CQ DX OA4ENG FH17", "12:34:45")!!

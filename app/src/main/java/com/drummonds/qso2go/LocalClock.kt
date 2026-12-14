@@ -24,3 +24,10 @@ private fun localArrival(utc: String, utcDate: String?, zone: ZoneId): java.time
         ?: LocalDate.now(ZoneOffset.UTC)
     return date.atTime(time).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
 }
+
+internal fun utcAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+    .withZone(java.time.ZoneOffset.UTC)
+    .format(java.time.Instant.ofEpochMilli(epochMs))
+internal fun utcDateAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
+    .withZone(java.time.ZoneOffset.UTC)
+    .format(java.time.Instant.ofEpochMilli(epochMs))

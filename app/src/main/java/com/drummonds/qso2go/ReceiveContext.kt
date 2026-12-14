@@ -16,6 +16,8 @@ data class ReceiveContext(
 
 fun supportsWidebandReceive(mode: String): Boolean = mode == "FT8" || mode == "JS8"
 
+fun supportsTextReceive(mode: String): Boolean = mode == "CW" || mode == "PSK31"
+
 fun js8SpeedCode(name: String): Int = when (name) {
     "Fast" -> 1
     "Turbo" -> 2

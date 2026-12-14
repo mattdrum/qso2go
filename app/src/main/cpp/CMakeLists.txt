@@ -8,6 +8,18 @@ set(FT8 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8mon)
 set(POCKETFFT ${CMAKE_SOURCE_DIR}/../../../../third_party/pocketfft)
 set(JS8 ${CMAKE_SOURCE_DIR}/../../../../third_party/js8call-improved)
 
+set(FLDIGI ${CMAKE_SOURCE_DIR}/../../../../third_party/fldigi)
+set(TEXTMODE_SOURCES
+    textmode_decoder.cc
+    ${FLDIGI}/cw.cxx
+    ${FLDIGI}/morse.cxx
+    ${FLDIGI}/psk.cxx
+    ${FLDIGI}/pskcoeff.cxx
+    ${FLDIGI}/pskvaricode.cxx
+    ${FLDIGI}/viterbi.cxx
+)
+set_source_files_properties(${TEXTMODE_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
+
 set(FT8_SOURCES
     ft8mon_bridge.cc
     ft8_message_filter.cc
@@ -22,6 +34,7 @@ set_source_files_properties(${FT8_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
 
 add_library(qso2goft8 SHARED
     ${FT8_SOURCES}
+    ${TEXTMODE_SOURCES}
     bridge_jni.c
     js8call_decode.cpp
     js8_frame_unpack.cpp
@@ -32,6 +45,7 @@ add_library(qso2goft8 SHARED
 target_include_directories(qso2goft8 PRIVATE
     ${FT8}
     ${POCKETFFT}
+    ${FLDIGI}
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/qt_shim
     ${JS8}
