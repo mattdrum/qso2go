@@ -23,7 +23,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +56,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
@@ -69,7 +69,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -154,7 +153,7 @@ class MainActivity : ComponentActivity() {
     private var waterfallResampler = StreamingPcmResampler(12_000, SAMPLE_RATE)
     private val js8Collectors = listOf("Normal", "Fast", "Turbo", "Slow", "Ultra").map { Js8Collector(it) }
     private val ft8Collector = Ft8SlotCollector()
-    private data class Ft8SlotContext(val tuning: Int, val receive: ReceiveContext)
+    private data class Ft8SlotContext(val tuning: Int, val receive: ReceiveContext, val date: String)
     private val ft8Contexts = mutableMapOf<Long, Ft8SlotContext>()
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
@@ -175,6 +174,12 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) requestOneFix() else gridNote = LOCATION_PERMISSION_DENIED
+    }
+
+    private val exportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) exportAdif(uri)
     }
 
     private val notificationPermission = registerForActivityResult(
@@ -283,11 +288,17 @@ class MainActivity : ComponentActivity() {
                 },
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                    val tabState = rememberSaveableStateHolder()
+                    tabState.SaveableStateProvider(activeTab) {
                     when (activeTab) {
                         "Main" -> MainTab()
                         "Receive" -> ReceiveTab()
-                        "History" -> DecodeList(historyForContext(heard, band, mode), true)
+                        "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
+                            historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
+                            remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
+                            { selectedHeard = it }, historyScroll) { DecodeLogBar() }
                         "Log" -> LogTab()
+                    }
                     }
                 }
             }
@@ -413,70 +424,37 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
         val query = if (history) historyQuery else receiveQuery
-        val rows = entries.filter { item ->
-            val shown = localClock(item.utc, item.utcDate)
-            query.isBlank() || listOfNotNull(shown, item.utc, item.band, item.mode, item.dialMhz, item.js8Speed, item.callsign, item.grid, item.report, item.text).any { it.contains(query, true) }
-        }
         val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
-            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(queryLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Text("${rows.size} matches · ${entries.size} stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 12.sp)
-            if (rows.isEmpty()) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
-            LazyColumn(Modifier.weight(1f), state = if (history) historyScroll else receiveScroll, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(rows) { item ->
-                    val isSelected = selectedHeard == item
-                    val selectionBorder = if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(if (isSelected) Color(0xFF25303A) else MaterialTheme.colorScheme.surface)
-                            .then(selectionBorder)
-                            .semantics {
-                                selected = isSelected
-                                role = Role.Button
-                            }
-                            .clickable(onClickLabel = "Select decode for logging") { selectedHeard = item }
-                            .padding(12.dp),
-                    ) {
-                        Text("${localClock(item.utc, item.utcDate)} · ${displayHeardCall(item.callsign, item.mode)} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                        Text("${item.band ?: "unknown band"} · ${item.mode ?: "unknown mode"}${item.js8Speed?.let { " $it" } ?: ""} · ${item.dialMhz ?: "unknown dial"} MHz", fontSize = 12.sp)
-                        Text(
-                            displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp,
-                            color = if (isAddressedToStation(item, settings.callsign)) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                        )
-                        if (item.report != null) Text(if (item.mode == "JS8") "Message contains ${item.report} · not receiver SNR" else "Report ${item.report}", fontSize = 12.sp)
-                    }
-                }
-            }
-            selectedHeard?.let { item ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f), fontSize = 12.sp)
-                    Button(onClick = { confirmLog = true }, modifier = Modifier.heightIn(min = MinTouch), enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
-                }
+        DecodeResults(entries, mode, query, { if (history) historyQuery = it else receiveQuery = it },
+            queryLabel, settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
+            selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll) { DecodeLogBar() }
+    }
+
+    @Composable
+    private fun DecodeLogBar() {
+        selectedHeard?.let { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f), fontSize = 12.sp)
+                Button(onClick = { confirmLog = true }, modifier = Modifier.heightIn(min = MinTouch), enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
             }
         }
     }
 
     @Composable
     private fun LogTab() {
-        val records = splitAdifRecords(savedAdif)
-        val rows = records.filter { it.contains(logQuery, true) }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Local QSO log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
-            OutlinedTextField(value = logQuery, onValueChange = { logQuery = it }, label = { Text("Search saved ADIF · call, date, band, mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Text("${rows.size} matches · ${records.size} saved records", fontSize = 12.sp)
-            if (records.any { !hasAdifManualUtcMarker(it) })
-                Text("Legacy entries may contain decode-derived UTC time/grid. Verify before using them.", fontSize = 12.sp)
-            if (rows.isEmpty()) Text(if (logQuery.isBlank()) "No confirmed QSOs logged." else "No matching records.")
-            LazyColumn(Modifier.weight(1f), state = logScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rows) { record ->
-                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp)) {
-                        Text(if (hasAdifManualUtcMarker(record)) "Operator UTC date/time · confirmed contact" else "Legacy · time/grid may be decode-derived", fontSize = 12.sp)
-                        Text(record + "<EOR>", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
+        LogScreen(
+            savedAdif,
+            logQuery,
+            { logQuery = it },
+            onSave = { saveAdif(it) },
+            onShare = { shareAdif() },
+            onExport = {
+                val date = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                    .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+                exportLauncher.launch(getString(R.string.log_export_filename, date))
+            },
+            listState = logScroll,
+        )
     }
 
     @Composable
@@ -867,7 +845,7 @@ class MainActivity : ComponentActivity() {
         if (receivedAtMs < collectAfterMs) return
         val captures = ft8Collector.push(twelve, receivedAtMs) { boundary ->
             ft8Contexts[boundary] = Ft8SlotContext(
-                tuneGeneration, ReceiveContext(band, mode, dial, utcAt(boundary)),
+                tuneGeneration, ReceiveContext(band, mode, dial, utcAt(receivedAtMs)), utcDateAt(receivedAtMs),
             )
         }
         for (capture in captures) {
@@ -935,6 +913,7 @@ class MainActivity : ComponentActivity() {
                 val file = java.io.File(cacheDir, "sdr-slot.wav")
                 writePcmWav(file.absolutePath, pcm, 12_000)
                 val text = decodeReceivedWav(file.absolutePath, context)
+                val details = Ft8Bridge.lastDetails()
                 val dtCount = Ft8Bridge.lastDtCount()
                 val medianDt = Ft8Bridge.lastMedianDt()
                 val logDt = String.format(java.util.Locale.ROOT, "%+.2f", medianDt)
@@ -946,7 +925,7 @@ class MainActivity : ComponentActivity() {
                 mainHandler.post {
                     if (gen != sdrGen || tuning != tuneGeneration) return@post
                     status = "FT8 bridge, not WSJT-X. $text$statusDt"
-                    val incoming = context.parse(text)
+                    val incoming = attachFt8Details(context.parse(text), text, details).map { it.copy(utcDate = slot.date) }
                     if (incoming.isNotEmpty()) {
                         heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
                         saveHeardHistory(heard)
@@ -1222,6 +1201,42 @@ class MainActivity : ComponentActivity() {
         savedAdif = prefs.getString(ADIF_KEY, "").orEmpty()
         selectedHeard = null
         status = "Logged confirmed ${qso.callsign} to local ADIF."
+    }
+
+    private fun saveAdif(stored: String) {
+        getSharedPreferences(ADIF_PREFS, MODE_PRIVATE).edit().putString(ADIF_KEY, stored).apply()
+        savedAdif = stored
+    }
+
+    private fun adifForExport(records: List<String>): String {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val timestamp = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)
+            .format(java.time.format.DateTimeFormatter.ofPattern("uuuuMMdd HHmmss", java.util.Locale.ROOT))
+        return adifExportFile(records, version, timestamp)
+    }
+
+    private fun shareAdif() {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, getString(R.string.log_share_subject))
+            putExtra(android.content.Intent.EXTRA_TEXT, adifForExport(splitAdifRecords(savedAdif)))
+        }
+        startActivity(android.content.Intent.createChooser(send, null))
+    }
+
+    private fun exportAdif(uri: android.net.Uri) {
+        val records = splitAdifRecords(savedAdif)
+        status = try {
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException()
+            output.bufferedWriter(Charsets.UTF_8).use { it.write(adifForExport(records)) }
+            resources.getQuantityString(R.plurals.log_exported, records.size, records.size)
+        } catch (error: Exception) {
+            error.localizedMessage?.takeIf { it.isNotBlank() }?.let {
+                getString(R.string.log_export_error, it)
+            } ?: getString(R.string.log_export_failed)
+        }
+        android.widget.Toast.makeText(this, status, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun stopAll() {

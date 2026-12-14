@@ -1,7 +1,8 @@
 from pathlib import Path
 import unittest
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'app/src/main/java/com/drummonds/qso2go/MainActivity.kt').read_text()
+# UI code is split across MainActivity.kt, screen files and strings.xml; check them together.
+SOURCE = '\n'.join(p.read_text() for p in sorted((ROOT / 'app/src/main/java/com/drummonds/qso2go').glob('*.kt'))) + (ROOT / 'app/src/main/res/values/strings.xml').read_text()
 NATIVE = (ROOT / 'app/src/main/cpp/js8call_decode.cpp').read_text()
 
 class Js8SourceLabelTest(unittest.TestCase):
@@ -27,7 +28,7 @@ class Js8SourceLabelTest(unittest.TestCase):
 
         self.assertIn('Legacy entries may contain decode-derived UTC time/grid', SOURCE)
         self.assertIn('records.any { !hasAdifManualUtcMarker(it) }', SOURCE)
-        self.assertIn('if (hasAdifManualUtcMarker(record))', SOURCE)
+        self.assertIn('hasAdifManualUtcMarker(record)', SOURCE)
 
         self.assertIn('val records = splitAdifRecords(savedAdif)', SOURCE)
         self.assertNotIn('savedAdif.split("<EOR>")', SOURCE)

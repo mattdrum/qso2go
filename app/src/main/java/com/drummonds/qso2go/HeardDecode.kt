@@ -12,6 +12,9 @@ data class HeardDecode(
     val dialMhz: String? = null,
     val js8Speed: String? = null,
     val utcDate: String? = null,
+    val snrDb: Int? = null,
+    val dtSec: Double? = null,
+    val audioHz: Int? = null,
 )
 
 private val gridPattern = Regex("""^[A-R]{2}\d{2}(?:[A-X]{2})?$""")

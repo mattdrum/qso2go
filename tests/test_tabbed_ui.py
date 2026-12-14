@@ -53,8 +53,10 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_history_is_current_band_and_mode_across_dials(self):
         s = SOURCE.read_text()
-        self.assertIn('"History" -> DecodeList(historyForContext(heard, band, mode), true)', s)
-        self.assertIn('Text("History · $band · $mode"', s)
+        self.assertIn('"History" -> HistoryScreen(historyForContext(heard, band, mode)', s)
+        self.assertIn('Text(stringResource(R.string.history_title, band, mode)', SOURCE.with_name('HistoryScreen.kt').read_text())
+        self.assertIn('<string name="history_title">History · %1$s · %2$s</string>',
+                      (ROOT / 'app/src/main/res/values/strings.xml').read_text())
         self.assertNotIn('all modes / bands', s)
 
     def test_live_tuning_command_is_observable_and_not_decoder_gated(self):
@@ -141,7 +143,11 @@ class TabbedUiTest(unittest.TestCase):
         self.assertNotIn('selected.band ?: band', log)
         self.assertIn('selectedHeard = null', log)
         self.assertIn('Confirm completed QSO', s)
-        self.assertIn('Search saved ADIF', s)
+        screen = SOURCE.with_name('LogScreen.kt').read_text()
+        strings = ROOT / 'app/src/main/res/values/strings.xml'
+        self.assertIn('LogScreen(', s.split('private fun LogTab()')[1].split('@Composable')[0])
+        self.assertIn('stringResource(R.string.log_search)', screen)
+        self.assertIn('name="log_search">Search saved ADIF', strings.read_text())
         self.assertIn('Search history', s)
 
 if __name__ == '__main__':

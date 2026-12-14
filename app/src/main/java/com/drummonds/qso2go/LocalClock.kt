@@ -8,10 +8,19 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 fun localClock(utc: String, utcDate: String?, zone: ZoneId = ZoneId.systemDefault()): String {
-    val time = runCatching { LocalTime.parse(utc) }.getOrNull() ?: return utc
-    val date = utcDate?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
-        ?: LocalDate.now(ZoneOffset.UTC)
-    val shown = date.atTime(time).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
+    val shown = localArrival(utc, utcDate, zone) ?: return utc
     val pattern = if (utcDate != null) "MMM d, h:mm:ss a" else "h:mm:ss a"
     return DateTimeFormatter.ofPattern(pattern, java.util.Locale.US).format(shown)
+}
+
+private val arrivalClockFormat = DateTimeFormatter.ofPattern("HHmmss", java.util.Locale.ROOT)
+
+internal fun receiveClock(utc: String, utcDate: String?, zone: ZoneId = ZoneId.systemDefault()): String? =
+    localArrival(utc, utcDate, zone)?.format(arrivalClockFormat)
+
+private fun localArrival(utc: String, utcDate: String?, zone: ZoneId): java.time.ZonedDateTime? {
+    val time = runCatching { LocalTime.parse(utc) }.getOrNull() ?: return null
+    val date = utcDate?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
+        ?: LocalDate.now(ZoneOffset.UTC)
+    return date.atTime(time).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
 }

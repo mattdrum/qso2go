@@ -11,14 +11,17 @@ class HeardHistoryTest {
         val old = current.copy(utcDate = null)
         val stored = encodeHeardHistory(listOf(current, old))
         assertEquals(listOf(current, old), decodeHeardHistory(stored))
-        val nineFields = stored.lineSequence().last().split('\t').dropLast(1).joinToString("\t")
+        val nineFields = stored.lineSequence().last().split('\t').take(9).joinToString("\t")
         assertEquals(listOf(old), decodeHeardHistory(nineFields))
+        val tenFields = stored.lineSequence().first().split('\t').take(10).joinToString("\t")
+        assertEquals(listOf(current), decodeHeardHistory(tenFields))
     }
 
     @Test
     fun historyRoundTripsWithoutLosingItsColumns() {
         val entries = listOf(
-            HeardDecode("12:34:45", "CQ DX OA4ENG FH17", "OA4ENG", "FH17", null, band = "20m", mode = "FT8", dialMhz = "14.074"),
+            HeardDecode("12:34:45", "CQ DX OA4ENG FH17", "OA4ENG", "FH17", null, band = "20m", mode = "FT8", dialMhz = "14.074",
+                snrDb = -16, dtSec = 0.2, audioHz = 1377),
             HeardDecode("12:35:00", "SP9UPH F6DQZ +17", "F6DQZ", null, "+17", band = "40m", mode = "FT8", dialMhz = "7.074"),
         )
         assertEquals(entries, decodeHeardHistory(encodeHeardHistory(entries)))

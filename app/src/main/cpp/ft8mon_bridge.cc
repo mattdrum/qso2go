@@ -12,6 +12,10 @@
 #include "ft8_message_filter.h"
 #include "unpack.h"
 
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
+
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -20,7 +24,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
+#include <locale>
 #include <mutex>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -39,9 +47,15 @@ constexpr int window_samples = 18 * sample_rate;
 
 std::mutex decode_mutex;
 // entry() joins its workers before returning and serializes their callbacks.
+struct DecodeDetails {
+    std::optional<int> snr;
+    double dt;
+    int hz;
+};
+
 struct SlotDecodes {
     std::vector<std::string> messages;
-    std::vector<double> dts;
+    std::vector<DecodeDetails> details;
     double nominal_start;
 };
 
@@ -49,6 +63,7 @@ SlotDecodes* slot;
 // Keep each caller's statistics paired with its decode, including across JNI calls.
 thread_local double last_median_dt = 0.0;
 thread_local int last_dt_count = 0;
+thread_local std::string last_details;
 
 uint32_t little_endian(const unsigned char* bytes, int size)
 {
@@ -116,7 +131,7 @@ double budget_seconds()
         ? seconds : default_budget_seconds;
 }
 
-int collect_message(int* bits, double, double, double offset, const char*, double, int, int)
+int collect_message(int* bits, double hz0, double, double offset, const char*, double snr, int, int)
 {
     std::string message = unpack(bits);
     // ft8mon marks unresolved hashes as <...22>/<...12>; WSJT-X shows <...>.
@@ -131,7 +146,9 @@ int collect_message(int* bits, double, double, double offset, const char*, doubl
     if (std::find(slot->messages.begin(), slot->messages.end(), message) != slot->messages.end())
         return 1; // Already reported. Workers may still cancel it locally.
     slot->messages.push_back(message);
-    slot->dts.push_back(offset - slot->nominal_start);
+    const std::optional<int> snr_db = std::isfinite(snr)
+        ? std::optional<int>(static_cast<int>(std::lround(snr))) : std::nullopt;
+    slot->details.push_back({snr_db, offset - slot->nominal_start, static_cast<int>(std::lround(hz0))});
     return 2; // New decode. Subtract it from the slot.
 }
 } // namespace
@@ -139,10 +156,19 @@ int collect_message(int* bits, double, double, double offset, const char*, doubl
 extern "C" double qso2go_ft8_last_median_dt(void) { return last_median_dt; }
 extern "C" int qso2go_ft8_last_dt_count(void) { return last_dt_count; }
 
+#ifdef __ANDROID__
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_drummonds_qso2go_Ft8Bridge_lastDetails(JNIEnv* env, jobject)
+{
+    return env->NewStringUTF(last_details.c_str());
+}
+#endif
+
 extern "C" int qso2go_decode_ft8_wav(const char* path, char* out, int out_len)
 {
     last_median_dt = 0.0;
     last_dt_count = 0;
+    last_details.clear();
     if (!out || out_len < 8)
         return -1;
     out[0] = '\0';
@@ -175,7 +201,10 @@ extern "C" int qso2go_decode_ft8_wav(const char* path, char* out, int out_len)
         slot = nullptr;
     }
 
-    auto& dts = decoded.dts;
+    std::vector<double> dts;
+    dts.reserve(decoded.details.size());
+    for (const DecodeDetails& detail : decoded.details)
+        dts.push_back(detail.dt);
     last_dt_count = dts.size();
     if (!dts.empty()) {
         std::sort(dts.begin(), dts.end());
@@ -184,15 +213,27 @@ extern "C" int qso2go_decode_ft8_wav(const char* path, char* out, int out_len)
 
     int written = 0;
     int count = 0;
+    std::ostringstream details;
+    details.imbue(std::locale::classic());
+    details << std::fixed << std::setprecision(1);
     for (const std::string& message : decoded.messages) {
+        if (message.size() + (written ? 1 : 0) >= static_cast<size_t>(out_len - written))
+            break;
         const int n = std::snprintf(out + written, out_len - written, "%s%s",
                                     written ? "\n" : "", message.c_str());
         if (n < 0 || n >= out_len - written)
             break;
         written += n;
+        if (count)
+            details << '\n';
+        const DecodeDetails& detail = decoded.details[count];
+        if (detail.snr)
+            details << *detail.snr;
+        details << '\t' << detail.dt << '\t' << detail.hz;
         ++count;
     }
     if (!count)
         std::snprintf(out, out_len, "no decode");
+    last_details = details.str();
     return count;
 }

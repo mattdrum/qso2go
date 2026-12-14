@@ -11,4 +11,6 @@ object Ft8Bridge {
     // Read on the same thread as decodeWav.
     external fun lastMedianDt(): Double
     external fun lastDtCount(): Int
+    // Read on the decode thread, immediately after decodeWav.
+    external fun lastDetails(): String
 }

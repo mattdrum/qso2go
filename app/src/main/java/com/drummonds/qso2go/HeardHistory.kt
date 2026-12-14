@@ -18,13 +18,16 @@ private fun readHistoryField(value: String): String? {
 
 fun encodeHeardHistory(entries: List<HeardDecode>, limit: Int = 500): String =
     entries.take(limit).joinToString("\n") { entry ->
-        listOf(entry.utc, entry.text, entry.callsign, entry.grid, entry.report, entry.band, entry.mode, entry.dialMhz, entry.js8Speed, entry.utcDate)
-            .joinToString("\t") { historyField(it) }
+        listOf(
+            entry.utc, entry.text, entry.callsign, entry.grid, entry.report,
+            entry.band, entry.mode, entry.dialMhz, entry.js8Speed, entry.utcDate,
+            entry.snrDb?.toString(), entry.dtSec?.toString(), entry.audioHz?.toString(),
+        ).joinToString("\t") { historyField(it) }
     }
 
 fun decodeHeardHistory(stored: String): List<HeardDecode> = stored.lineSequence().mapNotNull { line ->
     val fields = line.split('\t')
-    if (fields.size !in listOf(5, 8, 9, 10)) return@mapNotNull null
+    if (fields.size !in listOf(5, 8, 9, 10, 13)) return@mapNotNull null
     val utc = readHistoryField(fields[0]) ?: return@mapNotNull null
     val text = readHistoryField(fields[1]) ?: return@mapNotNull null
     HeardDecode(
@@ -34,5 +37,8 @@ fun decodeHeardHistory(stored: String): List<HeardDecode> = stored.lineSequence(
         fields.getOrNull(7)?.let(::readHistoryField),
         fields.getOrNull(8)?.let(::readHistoryField),
         fields.getOrNull(9)?.let(::readHistoryField),
+        fields.getOrNull(10)?.let(::readHistoryField)?.toIntOrNull(),
+        fields.getOrNull(11)?.let(::readHistoryField)?.toDoubleOrNull()?.takeIf(Double::isFinite),
+        fields.getOrNull(12)?.let(::readHistoryField)?.toIntOrNull(),
     )
 }.toList()
