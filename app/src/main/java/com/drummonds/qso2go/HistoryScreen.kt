@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,15 +56,17 @@ fun HistoryScreen(
     selected: HeardDecode?,
     onSelect: (HeardDecode) -> Unit,
     listState: LazyListState,
+    onOpenSettings: () -> Unit,
     footer: @Composable () -> Unit = {},
 ) {
     DecodeResults(entries, mode, query, onQuery, stringResource(R.string.history_search), settings, myCall,
         workedCalls, selected, onSelect, listState, groupByCall = settings.groupByCallsign,
+        onOpenSettings = onOpenSettings,
         title = {
             Text(stringResource(R.string.history_title, band, mode), style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(top = 12.dp).semantics { heading() })
         },
-        controls = { showAll ->
+        controls = { showAll, toMeChip ->
             val chipColors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -86,6 +83,7 @@ fun HistoryScreen(
                     label = { Text(stringResource(R.string.history_group_by_call)) },
                     leadingIcon = if (settings.groupByCallsign) ({ HistorySelectedCheck() }) else null,
                     colors = chipColors)
+                toMeChip()
                 if (mode == "JS8" && !showAll && (settings.js8HideHeartbeats || settings.js8HideAutoReplies || settings.js8HideFragments)) {
                     Text(stringResource(R.string.history_clean_view), Modifier.padding(vertical = 16.dp), fontSize = 12.sp)
                 }
@@ -100,7 +98,6 @@ private fun HistorySelectedCheck() {
     Text(stringResource(R.string.history_selected_check), Modifier.clearAndSetSemantics {})
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DecodeResults(
     entries: List<HeardDecode>,
@@ -114,15 +111,20 @@ internal fun DecodeResults(
     selected: HeardDecode?,
     onSelect: (HeardDecode) -> Unit,
     listState: LazyListState,
+    onOpenSettings: () -> Unit,
     groupByCall: Boolean = false,
     title: @Composable () -> Unit = {},
-    controls: @Composable (Boolean) -> Unit = {},
+    controls: (@Composable (Boolean, @Composable () -> Unit) -> Unit)? = null,
     footer: @Composable () -> Unit,
 ) {
     var showAll by rememberSaveable(mode) { mutableStateOf(false) }
     var expandedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val matching = remember(entries, query) {
-        entries.filter { item ->
+    var toMe by rememberSaveable(myCall) { mutableStateOf(false) }
+    val eligible = remember(entries, myCall, toMe) {
+        if (toMe && myCall.isNotBlank()) filterToMe(entries, myCall) else entries
+    }
+    val matching = remember(eligible, query) {
+        eligible.filter { item ->
             query.isBlank() || listOfNotNull(localClock(item.utc, item.utcDate), receiveClock(item.utc, item.utcDate), item.utc, item.band,
                 item.mode, item.dialMhz, item.js8Speed, item.callsign, item.grid, item.report, item.text)
                 .any { it.contains(query, ignoreCase = true) }
@@ -142,13 +144,26 @@ internal fun DecodeResults(
         title()
         OutlinedTextField(value = query, onValueChange = onQuery, label = { Text(queryLabel) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
-        controls(showAll)
+        val toMeChip: @Composable () -> Unit = {
+            if (myCall.isNotBlank()) {
+                FilterChip(selected = toMe, onClick = { toMe = !toMe },
+                    label = { Text(stringResource(R.string.decode_to_me)) })
+            }
+        }
+        controls?.invoke(showAll, toMeChip)
+        if (myCall.isBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.decode_to_me_hint), Modifier.weight(1f), fontSize = 12.sp)
+                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings_title)) }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (hidden > 0 && !showAll) stringResource(R.string.decode_filtered_matches, visible.size, hidden)
                 else stringResource(R.string.decode_matches, visible.size),
                 Modifier.weight(1f), fontSize = 12.sp,
             )
+            if (controls == null) toMeChip()
             if (hidden > 0) {
                 TextButton(onClick = { showAll = !showAll }) {
                     Text(stringResource(if (showAll) R.string.decode_restore_filters else R.string.decode_show_hidden))
@@ -159,36 +174,29 @@ internal fun DecodeResults(
             Text(stringResource(R.string.decode_rx_legend), fontSize = 11.sp)
             if (mode == "JS8") Text(stringResource(R.string.decode_js8_legend), fontSize = 11.sp)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val tableWidth = maxOf(maxWidth, 280.dp, with(LocalDensity.current) { 12.sp.toDp() } * 24)
-            val listModifier = if (compact && tableWidth > maxWidth) {
-                Modifier.horizontalScroll(rememberScrollState()).width(tableWidth).fillMaxHeight()
-            } else Modifier.fillMaxSize()
-            LazyColumn(listModifier, state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
-                if (compact) stickyHeader { DecodeHeader() }
-                if (visible.isEmpty()) {
-                    item {
-                        Text(stringResource(if (query.isBlank() && matching.isEmpty()) R.string.decode_empty else R.string.decode_no_matches),
-                            fontSize = 13.sp)
-                    }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
+            if (visible.isEmpty()) {
+                item {
+                    Text(stringResource(if (query.isBlank() && entries.isEmpty()) R.string.decode_empty else R.string.decode_no_matches),
+                        fontSize = 13.sp)
                 }
-                if (groupByCall) {
-                    for (group in groups) {
-                        val expanded = group.key in expandedKeys
-                        item(key = group.key) {
-                            DecodeGroupRow(group, compact, expanded, myCall, workedCalls) {
-                                expandedKeys = ArrayList(if (expanded) expandedKeys - group.key else expandedKeys + group.key)
-                            }
-                        }
-                        if (expanded) {
-                            items(group.thread) { item ->
-                                Box(Modifier.padding(start = if (compact) 0.dp else 12.dp)) { decodeRow(item) }
-                            }
+            }
+            if (groupByCall) {
+                for (group in groups) {
+                    val expanded = group.key in expandedKeys
+                    item(key = group.key) {
+                        DecodeGroupRow(group, compact, expanded, myCall, workedCalls) {
+                            expandedKeys = ArrayList(if (expanded) expandedKeys - group.key else expandedKeys + group.key)
                         }
                     }
-                } else {
-                    items(visible) { decodeRow(it) }
+                    if (expanded) {
+                        items(group.thread) { item ->
+                            Box(Modifier.padding(start = if (compact) 0.dp else 12.dp)) { decodeRow(item) }
+                        }
+                    }
                 }
+            } else {
+                items(visible) { decodeRow(it) }
             }
         }
         footer()
@@ -215,13 +223,18 @@ private fun DecodeGroupRow(
             Text(stringResource(if (expanded) R.string.history_expanded else R.string.history_collapsed),
                 Modifier.padding(start = 8.dp), fontSize = 12.sp)
         }
+        val directed = decodeAddressedToMe(latest, myCall)
         if (compact) {
-            val directed = decodeAddressedToMe(latest, myCall)
-            Row(Modifier.fillMaxWidth().background(decodeTint(latest, directed))) {
-                DecodeCompactContent(latest, directed, latest.callsign?.uppercase() in workedCalls)
-            }
+            DecodeCompactContent(latest, directed, latest.callsign?.uppercase() in workedCalls)
         } else {
-            Text(displayHeardText(latest.text, latest.mode), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+            val toYou = stringResource(R.string.decode_to_you)
+            Text(
+                displayHeardText(latest.text, latest.mode),
+                modifier = if (directed) Modifier.fillMaxWidth().background(decodeTint(latest, true))
+                    .semantics { contentDescription = toYou } else Modifier,
+                color = if (directed) decodeTextColor() else Color.Unspecified,
+                fontSize = 13.sp, softWrap = true, overflow = TextOverflow.Clip,
+            )
         }
     }
 }

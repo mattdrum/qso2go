@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -17,10 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -30,21 +32,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val decodeWords = Regex("[^A-Z0-9/@]+", RegexOption.IGNORE_CASE)
-
-internal fun decodeAddressedToMe(item: HeardDecode, myCall: String): Boolean {
-    if (isAddressedToStation(item, myCall)) return true
-    if (myCall.isBlank() || item.mode != "JS8") return false
-    val body = item.text.substringAfter(':', "")
-    return body.split(decodeWords).any { it.removePrefix("@").equals(myCall, ignoreCase = true) } ||
-        item.text.split(decodeWords).any { it.equals("@$myCall", ignoreCase = true) }
-}
+internal fun decodeAddressedToMe(item: HeardDecode, myCall: String): Boolean =
+    isDirectedToMe(item, myCall)
 
 @Composable
 internal fun decodeTint(item: HeardDecode, directed: Boolean): Color {
     val night = LocalNight.current
     return when {
-        directed -> if (night) Color(0x66601010) else Color(0x55E5484D)
+        directed -> if (night) Color(0xFF422207) else Color(0xFF22435B)
         item.text.startsWith("CQ ") || " CQ " in item.text ->
             if (night) Color(0x33401818) else Color(0x3332D74B)
         else -> MaterialTheme.colorScheme.surface
@@ -52,7 +47,7 @@ internal fun decodeTint(item: HeardDecode, directed: Boolean): Color {
 }
 
 @Composable
-private fun compactTextColor(worked: Boolean = false): Color = when {
+internal fun decodeTextColor(worked: Boolean = false): Color = when {
     LocalNight.current -> if (worked) Color(0xFFE58A8A) else Color(0xFFFFAAAA)
     worked -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.onSurface
@@ -66,121 +61,127 @@ fun DecodeRowCompact(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val directed = decodeAddressedToMe(item, myCall)
-    Row(
-        Modifier.fillMaxWidth().background(decodeTint(item, directed))
-            .selectDecode(selected, onClick)
-            .heightIn(min = 40.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DecodeCompactContent(item, directed, item.callsign?.uppercase() in workedCalls)
-    }
-}
-
-@Composable
-fun DecodeHeader() {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-            .semantics(mergeDescendants = true) { heading() }
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-    ) {
-        DecodeColumns(
-            stringResource(R.string.decode_rx), stringResource(R.string.decode_db),
-            stringResource(R.string.decode_dt), stringResource(R.string.decode_hz),
-            stringResource(R.string.decode_mode), stringResource(R.string.decode_message),
-            color = compactTextColor(),
-        )
-    }
-}
-
-@Composable
-internal fun RowScope.DecodeCompactContent(item: HeardDecode, directed: Boolean = false, worked: Boolean = false) {
-    val missing = stringResource(R.string.decode_missing)
-    val mode = when (item.mode) {
-        "JS8" -> stringResource(R.string.decode_js8_mode, item.js8Speed?.firstOrNull()?.toString().orEmpty())
-        null -> missing
-        else -> item.mode
-    }
-    DecodeColumns(
-        item.utc.replace(":", "").ifBlank { missing },
-        item.snrDb?.takeIf { item.mode == "FT8" }?.let { String.format(Locale.ROOT, "%+d", it) } ?: missing,
-        item.dtSec?.takeIf { item.mode == "FT8" }?.let { String.format(Locale.ROOT, "%+.1f", it) } ?: missing,
-        item.audioHz?.takeIf { item.mode == "FT8" }?.toString() ?: missing,
-        mode,
-        item.text,
-        directed = directed,
-        worked = worked,
-        color = compactTextColor(worked),
+    DecodeCompactContent(
+        item, decodeAddressedToMe(item, myCall), item.callsign?.uppercase() in workedCalls,
+        modifier = Modifier.selectDecode(selected, onClick), showDetails = selected,
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowScope.DecodeColumns(
-    time: String, db: String, dt: String, hz: String, mode: String, message: String,
-    color: Color, directed: Boolean = false, worked: Boolean = false,
+internal fun DecodeCompactContent(
+    item: HeardDecode,
+    directed: Boolean,
+    worked: Boolean,
+    modifier: Modifier = Modifier,
+    showDetails: Boolean = false,
 ) {
-    val addressedDescription = if (directed) stringResource(R.string.decode_addressed) else ""
-    val weight = if (directed) FontWeight.Bold else FontWeight.Normal
-    DecodeCell(time, Modifier.width(56.dp), color, weight)
-    DecodeCell(db, Modifier.width(36.dp), color, weight)
-    DecodeCell(dt, Modifier.width(40.dp), color, weight)
-    DecodeCell(hz, Modifier.width(44.dp), color, weight)
-    DecodeCell(mode, Modifier.width(44.dp), color, weight)
-    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        if (directed) {
-            Text(
-                stringResource(R.string.decode_directed_marker),
-                Modifier.padding(end = 2.dp).semantics { contentDescription = addressedDescription },
-                color = color, fontSize = 12.sp, maxLines = 1,
-            )
+    val time = item.utc.replace(":", "").ifBlank { stringResource(R.string.decode_missing) }
+    val call = item.callsign ?: displayHeardCall(null, item.mode)
+    val snr = item.snrDb?.let { String.format(Locale.ROOT, "%+03d", it) }
+    val mode = if (item.mode == "JS8") {
+        stringResource(R.string.decode_js8_mode, item.js8Speed?.firstOrNull()?.toString().orEmpty())
+    } else item.mode
+    val bandMode = listOfNotNull(item.band, mode).joinToString(" ")
+    val description = listOfNotNull(
+        if (directed) stringResource(R.string.decode_to_you) else null, time, call, snr, item.text,
+        if (worked) stringResource(R.string.decode_worked_call) else null,
+    ).joinToString(", ")
+    val color = decodeTextColor(worked)
+    val header: @Composable (Modifier) -> Unit = { headerModifier ->
+        FlowRow(headerModifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(time, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+            val station = listOfNotNull(
+                call,
+                if (directed) stringResource(R.string.decode_directed_marker) else null,
+                if (worked) stringResource(R.string.decode_worked_marker) else null,
+            ).joinToString(" ")
+            Text(station, color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+            if (snr != null) Text(snr, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+            if (bandMode.isNotEmpty()) Text(bandMode, color = color, fontSize = 11.sp, lineHeight = 13.sp)
         }
-        if (worked) {
-            val workedDescription = stringResource(R.string.decode_worked_call)
-            Text(
-                stringResource(R.string.decode_worked_marker),
-                Modifier.padding(end = 3.dp).semantics { contentDescription = workedDescription },
-                color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1,
-            )
+    }
+    val message: @Composable (Modifier) -> Unit = { messageModifier ->
+        Text(item.text, messageModifier, color = color, fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp, lineHeight = 17.sp, softWrap = true, overflow = TextOverflow.Clip)
+    }
+
+    Column(
+        Modifier.fillMaxWidth().background(decodeTint(item, directed)).then(modifier)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                header(Modifier.width(150.dp))
+                message(Modifier.weight(1f))
+            }
+        } else {
+            header(Modifier.fillMaxWidth())
+            message(Modifier.fillMaxWidth())
         }
-        DecodeCell(message, Modifier.weight(1f), color, weight)
+        if (showDetails) DecodeCompactDetails(item, color)
     }
 }
 
 @Composable
-private fun DecodeCell(value: String, modifier: Modifier, color: Color, weight: FontWeight) {
-    Text(
-        value, modifier, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = weight,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
+private fun DecodeCompactDetails(item: HeardDecode, color: Color) {
+    val mode = item.mode?.let { mode ->
+        item.js8Speed?.let { stringResource(R.string.decode_detailed_mode_speed, mode, it) } ?: mode
+    }
+    val details = listOfNotNull(
+        item.snrDb?.let { "${stringResource(R.string.decode_db)} $it" },
+        item.dtSec?.let { "${stringResource(R.string.decode_dt)} ${String.format(Locale.ROOT, "%+.1f", it)} s" },
+        item.audioHz?.let { "$it ${stringResource(R.string.decode_hz)}" },
+        item.grid?.let { "${stringResource(R.string.settings_grid)} $it" },
+        item.report?.let { stringResource(R.string.decode_report, it) },
+        item.dialMhz?.let { stringResource(R.string.decode_detail_dial, it) },
+        item.band?.let { stringResource(R.string.tune_band_current, it) },
+        mode?.let { "${stringResource(R.string.decode_mode)} $it" },
+        item.utcDate?.let { stringResource(R.string.utc_clock, it) },
     )
+    if (details.isNotEmpty()) {
+        Text(details.joinToString(" · "), color = color, fontSize = 11.sp, lineHeight = 13.sp)
+    }
 }
 
 @Composable
 fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onClick: () -> Unit) {
+    val directed = decodeAddressedToMe(item, myCall)
+    val toYou = stringResource(R.string.decode_to_you)
+    val color = if (directed) decodeTextColor() else Color.Unspecified
     Column(
         Modifier.fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface)
-            .selectDecode(selected, onClick).padding(12.dp),
+            .background(when {
+                directed -> decodeTint(item, true)
+                selected -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surface
+            })
+            .selectDecode(selected, onClick)
+            .then(if (directed) Modifier.semantics { contentDescription = toYou } else Modifier)
+            .padding(12.dp),
     ) {
         Text(
             stringResource(R.string.decode_detailed_station, localClock(item.utc, item.utcDate),
                 displayHeardCall(item.callsign, item.mode), item.grid ?: stringResource(R.string.decode_no_grid)),
-            fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = color,
         )
         val mode = item.mode ?: stringResource(R.string.decode_unknown_mode)
         val modeWithSpeed = item.js8Speed?.let { stringResource(R.string.decode_detailed_mode_speed, mode, it) } ?: mode
         Text(
             stringResource(R.string.decode_detailed_tuning, item.band ?: stringResource(R.string.decode_unknown_band),
                 modeWithSpeed, item.dialMhz ?: stringResource(R.string.decode_unknown_dial)),
-            fontSize = 12.sp,
+            fontSize = 12.sp, color = color,
         )
         Text(
             displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp,
-            color = if (decodeAddressedToMe(item, myCall)) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            color = color, softWrap = true, overflow = TextOverflow.Clip,
         )
         if (item.report != null) {
             Text(
                 stringResource(if (item.mode == "JS8") R.string.decode_js8_report else R.string.decode_report, item.report),
-                fontSize = 12.sp,
+                fontSize = 12.sp, color = color,
             )
         }
     }

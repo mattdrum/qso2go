@@ -139,6 +139,14 @@ fun SettingsScreen(
                 onChange(settings.copy(js8HideFragments = it))
             }
 
+            SettingsHeading(stringResource(R.string.settings_to_me_alerts))
+            SettingsSwitch(stringResource(R.string.settings_to_me_sound), settings.alertToMeSound) {
+                onChange(settings.copy(alertToMeSound = it))
+            }
+            SettingsSwitch(stringResource(R.string.settings_to_me_vibrate), settings.alertToMeVibrate) {
+                onChange(settings.copy(alertToMeVibrate = it))
+            }
+
             SettingsHeading(stringResource(R.string.settings_session))
             SettingsSwitch(stringResource(R.string.settings_auto_reconnect), settings.autoReconnect) {
                 onChange(settings.copy(autoReconnect = it))

@@ -24,6 +24,8 @@ data class AppSettings(
     val js8HideAutoReplies: Boolean = true,
     val js8HideFragments: Boolean = true,
     val rxOffsetHz: Int = 1500,
+    val alertToMeSound: Boolean = false,
+    val alertToMeVibrate: Boolean = false,
 )
 
 object SettingsStore {
@@ -44,6 +46,8 @@ object SettingsStore {
             autoReconnect = prefs.getBoolean("autoReconnect", defaults.autoReconnect),
             dropAlertSound = prefs.getBoolean("dropAlertSound", defaults.dropAlertSound),
             dropAlertVibrate = prefs.getBoolean("dropAlertVibrate", defaults.dropAlertVibrate),
+            alertToMeSound = prefs.getBoolean("alertToMeSound", defaults.alertToMeSound),
+            alertToMeVibrate = prefs.getBoolean("alertToMeVibrate", defaults.alertToMeVibrate),
             historyLimit = prefs.getInt("historyLimit", defaults.historyLimit),
             firstRunDone = prefs.getBoolean("firstRunDone", defaults.firstRunDone),
             compactHistory = prefs.getBoolean("compactHistory", defaults.compactHistory),
@@ -68,6 +72,8 @@ object SettingsStore {
             .putBoolean("autoReconnect", settings.autoReconnect)
             .putBoolean("dropAlertSound", settings.dropAlertSound)
             .putBoolean("dropAlertVibrate", settings.dropAlertVibrate)
+            .putBoolean("alertToMeSound", settings.alertToMeSound)
+            .putBoolean("alertToMeVibrate", settings.alertToMeVibrate)
             .putInt("historyLimit", settings.historyLimit)
             .putBoolean("firstRunDone", settings.firstRunDone)
             .putBoolean("compactHistory", settings.compactHistory)
@@ -88,16 +94,5 @@ private val maidenheadGrid = Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2})?")
 internal fun isValidGrid(value: String): Boolean =
     maidenheadGrid.matches(value.trim().uppercase(Locale.ROOT))
 
-internal fun isAddressedToStation(item: HeardDecode, callsign: String): Boolean {
-    if (callsign.isBlank()) return false
-    val message = item.text.trim()
-    val directed = when (item.mode) {
-        "FT8" -> message
-        "JS8" -> {
-            if (!message.substringBefore(' ').endsWith(':')) return false
-            message.substringAfter(':').trimStart().substringBefore('>')
-        }
-        else -> return false
-    }
-    return directed.takeWhile { !it.isWhitespace() }.trim('<', '>').equals(callsign, ignoreCase = true)
-}
+internal fun isAddressedToStation(item: HeardDecode, callsign: String): Boolean =
+    isDirectedToMe(item, callsign)

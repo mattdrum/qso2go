@@ -62,19 +62,7 @@ fun mergeHeardDecodes(
     val combined = incoming.asReversed() + existing
     val result = mutableListOf<HeardDecode>()
     for (row in combined) {
-        val duplicateIndex = result.indexOfFirst { prior ->
-            row.mode?.let(::supportsTextReceive) != true && prior.text == row.text && prior.js8Speed == row.js8Speed &&
-                prior.band == row.band && prior.mode == row.mode && prior.dialMhz == row.dialMhz &&
-                (row.mode != "JS8" || (row.utcDate != null && prior.utcDate == row.utcDate &&
-                    utcSecondsApart(prior.utc, row.utc) < when (row.js8Speed) {
-                        "Slow" -> 60
-                        "Normal" -> 30
-                        "Fast" -> 20
-                        "Turbo" -> 12
-                        "Ultra" -> 8
-                        else -> 0
-                    }))
-        }
+        val duplicateIndex = result.indexOfFirst { isMergeDuplicate(row, it) }
         if (duplicateIndex < 0) {
             result += row
         } else if (row.mode == "JS8" && row.utcDate != null &&
@@ -85,6 +73,19 @@ fun mergeHeardDecodes(
     }
     return result.sortedWith(compareByDescending<HeardDecode> { it.utcDate ?: "" }.thenByDescending { it.utc }).take(limit)
 }
+
+internal fun isMergeDuplicate(row: HeardDecode, prior: HeardDecode): Boolean =
+    row.mode?.let(::supportsTextReceive) != true && prior.text == row.text && prior.js8Speed == row.js8Speed &&
+        prior.band == row.band && prior.mode == row.mode && prior.dialMhz == row.dialMhz &&
+        (row.mode != "JS8" || (row.utcDate != null && prior.utcDate == row.utcDate &&
+            utcSecondsApart(prior.utc, row.utc) < when (row.js8Speed) {
+                "Slow" -> 60
+                "Normal" -> 30
+                "Fast" -> 20
+                "Turbo" -> 12
+                "Ultra" -> 8
+                else -> 0
+            }))
 
 private fun utcSecondsApart(a: String, b: String): Int {
     val first = runCatching { java.time.LocalTime.parse(a) }.getOrNull() ?: return Int.MAX_VALUE

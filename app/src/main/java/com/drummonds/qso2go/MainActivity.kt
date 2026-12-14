@@ -10,9 +10,13 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -89,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -216,6 +221,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         status = getString(R.string.status_idle)
         sourceLabel = getString(R.string.source_mic_not_opened)
@@ -359,7 +365,7 @@ class MainActivity : ComponentActivity() {
                         "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
                             historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
                             remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
-                            { selectedHeard = it }, historyScroll) { DecodeLogBar() }
+                            { selectedHeard = it }, historyScroll, onOpenSettings = { showSettings = true }) { DecodeLogBar() }
                         "Log" -> LogTab()
                         "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = settings.callsign)
                     }
@@ -595,7 +601,8 @@ class MainActivity : ComponentActivity() {
         val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)
         DecodeResults(entries, mode, query, { if (history) historyQuery = it else receiveQuery = it },
             queryLabel, settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
-            selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll) { DecodeLogBar() }
+            selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll,
+            onOpenSettings = { showSettings = true }) { DecodeLogBar() }
     }
 
     @Composable
@@ -917,10 +924,42 @@ class MainActivity : ComponentActivity() {
                 if (textReceiveToken != token) return@post
                 textSnapshot = snapshot
                 if (lines.isNotEmpty()) {
-                    heard = mergeHeardDecodes(heard, lines, limit = settings.historyLimit)
-                    saveHeardHistory(heard)
+                    addReceivedDecodes(lines)
                 }
             }
+        }
+    }
+
+    private fun addReceivedDecodes(incoming: List<HeardDecode>) {
+        val previous = heard
+        heard = mergeHeardDecodes(previous, incoming, limit = settings.historyLimit)
+        saveHeardHistory(heard)
+
+        if (!settings.alertToMeSound && !settings.alertToMeVibrate) return
+        val hasNewDirectedDecode = incoming.any { item ->
+            isDirectedToMe(item, settings.callsign) &&
+                previous.none { it == item || isMergeDuplicate(item, it) }
+        }
+        if (!hasNewDirectedDecode) return
+
+        if (settings.alertToMeSound) {
+            runCatching {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                RingtoneManager.getRingtone(this, uri)?.apply {
+                    audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                    play()
+                }
+            }.onFailure { Log.w("QSO2Go", "Could not play the receive alert", it) }
+        }
+        if (settings.alertToMeVibrate) {
+            runCatching {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    getSystemService(Vibrator::class.java)
+                }
+                vibrator?.vibrate(VibrationEffect.createOneShot(180L, VibrationEffect.DEFAULT_AMPLITUDE))
+            }.onFailure { Log.w("QSO2Go", "Could not vibrate for the receive alert", it) }
         }
     }
 
@@ -1226,8 +1265,7 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.status_ft8_result, text, statusDt)
                     val incoming = attachFt8Details(context.parse(text), text, details).map { it.copy(utcDate = slot.date) }
                     if (incoming.isNotEmpty()) {
-                        heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
-                        saveHeardHistory(heard)
+                        addReceivedDecodes(incoming)
                     }
                 }
             } catch (error: Exception) {
@@ -1269,8 +1307,7 @@ class MainActivity : ComponentActivity() {
                 mainHandler.post {
                     if (job.connectionGen != sdrGen || job.tuning != tuneGeneration) return@post
                     if (incoming.isNotEmpty()) {
-                        heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
-                        saveHeardHistory(heard)
+                        addReceivedDecodes(incoming)
                         val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
                         status = getString(R.string.status_js8_result_count, slot.speed, summary, shown)
                         lastJs8CountStatus = status
