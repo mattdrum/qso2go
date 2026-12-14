@@ -4,31 +4,33 @@ project(qrgft8 C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(FT8 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8_lib)
+set(FT8 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8mon)
+set(POCKETFFT ${CMAKE_SOURCE_DIR}/../../../../third_party/pocketfft)
 set(JS8 ${CMAKE_SOURCE_DIR}/../../../../third_party/js8call-improved)
 
+set(FT8_SOURCES
+    ft8mon_bridge.cc
+    ${FT8}/ft8.cc
+    ${FT8}/fft.cc
+    ${FT8}/libldpc.c
+    ${FT8}/osd.cc
+    ${FT8}/unpack.cc
+    ${FT8}/util.cc
+)
+set_source_files_properties(${FT8_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
+
 add_library(qrgft8 SHARED
-    bridge_decode.c
+    ${FT8_SOURCES}
     bridge_jni.c
     js8call_decode.cpp
     js8_frame_unpack.cpp
     ${JS8}/JS8_JSC/JSC_map.cpp
     ${JS8}/JS8_Mode/FrequencyTracker.cpp
-    ${FT8}/ft8/constants.c
-    ${FT8}/ft8/crc.c
-    ${FT8}/ft8/decode.c
-    ${FT8}/ft8/encode.c
-    ${FT8}/ft8/ldpc.c
-    ${FT8}/ft8/message.c
-    ${FT8}/ft8/text.c
-    ${FT8}/common/monitor.c
-    ${FT8}/common/wave.c
-    ${FT8}/fft/kiss_fft.c
-    ${FT8}/fft/kiss_fftr.c
 )
 
 target_include_directories(qrgft8 PRIVATE
     ${FT8}
+    ${POCKETFFT}
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/qt_shim
     ${JS8}
@@ -37,5 +39,6 @@ target_include_directories(qrgft8 PRIVATE
 )
 target_compile_definitions(qrgft8 PRIVATE HAVE_STPCPY)
 target_compile_options(qrgft8 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexceptions -frtti>)
-target_link_libraries(qrgft8 m ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libfftw3f.so)
+find_package(Threads REQUIRED)
+target_link_libraries(qrgft8 Threads::Threads m ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libfftw3f.so)
 target_link_options(qrgft8 PRIVATE "-Wl,-z,max-page-size=16384")

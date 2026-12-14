@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qrg
 
-// Debug WAV hook only. ft8_lib is the bridge while the WSJT-X Fortran
-// Android build is stuck. This is not the shipped decoder.
+// Decodes 12 kHz mono PCM WAV slots with the native ft8mon decoder.
 object Ft8Bridge {
     init {
         System.loadLibrary("qrgft8")

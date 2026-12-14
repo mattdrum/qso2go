@@ -36,9 +36,18 @@ JNIEXPORT jstring JNICALL
 Java_com_drummonds_qrg_Ft8Bridge_decodeWav(JNIEnv* env, jclass clazz, jstring path)
 {
     (void)clazz;
+    if (path == NULL) return (*env)->NewStringUTF(env, "wav error: null path");
     const char* cpath = (*env)->GetStringUTFChars(env, path, NULL);
-    char out[512];
-    qrg_decode_ft8_wav(cpath, out, sizeof(out));
+    if (cpath == NULL) return NULL;
+    const int out_len = 16384;
+    char* out = malloc(out_len);
+    if (out == NULL) {
+        (*env)->ReleaseStringUTFChars(env, path, cpath);
+        return (*env)->NewStringUTF(env, "wav error: out of memory");
+    }
+    qrg_decode_ft8_wav(cpath, out, out_len);
     (*env)->ReleaseStringUTFChars(env, path, cpath);
-    return (*env)->NewStringUTF(env, out);
+    jstring result = (*env)->NewStringUTF(env, out);
+    free(out);
+    return result;
 }
