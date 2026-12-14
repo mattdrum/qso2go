@@ -1,15 +1,19 @@
 # QRG Roadmap: all-digital-modes toolbox for hams on Android
 
-Status: draft for Matthew (K4MBD) to review. Written 2026-12-13 against master (2f21830) plus the unproven wip/0.6.12 branch.
+Status: draft, revised 2026-12-13 with Matthew's answers to the open questions and his decoder-quality requirement (section 7). Written against master (2f21830) plus the unproven wip/0.6.12 branch.
 Scope decision (2026-12-13): QRG grows from an FT8/JS8 receive companion into a **digital-mode toolbox for hams on Android**. Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
 
-**Hard rule that does not change:** only an explicit operator action ever keys a transmitter. No decode, timer, remote message, or automation may do it. (Section 3.6 shows what this means for FT8 auto-sequencing, JS8 auto-replies and ARQ modes, which need a decision from Matthew.)
+**Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** listen-only is the default and transmit is off until the operator enables it. Beyond that, QRG matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
+
+**Decoder quality is a top-level principle (Matthew, 2026-12-13): "decoders need to be fixed and robust."** A mode ships only when its decoder matches the desktop reference (WSJT-X, JS8Call, fldigi) on decode count and accuracy over a shared corpus of real on-air recordings, including weak, crowded-band, QSB and drift cases, not just synthetic fixtures. The harness that enforces this is Phase 1 work and blocks adding new modes (section 3.7).
 
 How to read the evidence: a link means I opened that page or repo during this research. Anything marked **(unverified)** is my inference or recollection and needs a check before it drives a decision. Porting-difficulty ratings are my own estimates, not measurements. Mode physical-layer numbers that are not cited are standard published values I did not re-check, and none of them drives a decision here.
 
 ---
 
 ## 0. Summary and surprises
+
+0. **Revision notes (2026-12-13).** Matthew decided the transmit rule, the mode order and the decoder-quality bar; section 7 records these and the defaults Volt took for the other questions. The mode order below follows his priorities (JS8, CW, PSK31 first). The one activity source I could read, [PSK Reporter statistics](https://pskreporter.info/stats), counts automated spot reports and is dominated by FT8, so it supports "FT8 first" but does not measure JS8 vs CW vs PSK31 popularity (section 6).
 
 1. **The "gap" in the October design plan has closed.** The plan said no app covers both FT8-family and keyboard modes. [qFT8](https://qft8.com/) (HB9IPH, v3.46 dated 2026-12-13) now lists 281 modes (FT8, FT4, JS8, WSPR, CW, RTTY, PSK, Olivia, SSTV, FreeDV, APRS and more). It also lists 258 radio models with USB CAT, Bluetooth SPP/LE serial and Icom LAN, and it has KiwiSDR as a listen-only source. It is free but **not open source**: its [LICENSE](https://github.com/lquesada/qFT8/blob/main/LICENSE) says "All rights reserved", and the [README](https://github.com/lquesada/qFT8) says source will "eventually" be published. QRG's differentiators are therefore: GPL-3 and fully open, web SDRs as a first-class input, listen-first design, and a log that holds only operator-confirmed QSOs. The "nobody does this" argument is gone.
 2. **Licensing is mostly easy, with one hard stop and two traps.** Hard stop: VARA is closed shareware ([terms](https://varamodem.com/wp-content/uploads/2026/04/Terms-of-use.pdf)). Trap 1: some packet/APRS code is **GPL-2.0-only**; APRSdroid's README says "GPLv2" and cannot be copied into a GPL-3 tree unless its files say "or later". Dire Wolf and multimon-ng headers do say "or later", so those are fine. Trap 2: [qFT8](https://github.com/lquesada/qFT8) is source-unavailable, so it can be studied for behavior but not copied. Everything else I checked (WSJT-X, JS8Call-improved, fldigi, AndFlmsg, MSHV, QSSTV: GPL-3; ft8_lib, FT8CN, ardopcf, Pat, usb-serial-for-android: MIT; Robot36: 0BSD; Oboe: Apache-2.0; rade_c and radae: BSD-2) fits a GPL-3 app if notices are kept.
@@ -33,7 +37,7 @@ How to read the evidence: a link means I opened that page or repo during this re
 | License | GPL-3.0-or-later, one tree, no paywall. |
 
 **Decisions in the October plan and skill notes that this roadmap supersedes** (they should be patched when Matthew approves the scope):
-- "v1 does not transmit; no CAT, no PTT" becomes "listen-only default; TX opt-in in Phase 4".
+- "v1 does not transmit; no CAT, no PTT" becomes "listen-only default; TX opt-in, now Phase 6".
 - "Out: JT65, JT9, FST4, Q65, MSK144, FT2" and "APRS/packet: other apps cover it" become "in scope, lower priority".
 - "Nobody covers both families" is wrong as of qFT8 (see 0.1).
 - README still says "local-only repository; no remotes" and "This is not a transmitter". Both are stale (the repo is now on GitHub, and TX is on the roadmap).
@@ -42,7 +46,7 @@ How to read the evidence: a link means I opened that page or repo during this re
 
 ## 2. Mode catalog
 
-Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QRG stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 4.
+Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QRG stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 6.
 
 ### 2.1 WSJT family
 
@@ -53,7 +57,7 @@ Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assu
 | **JT65 / JT9** | WSJT-X (jt65_decode.f90, jt9_decode.f90 present in the tree); MSHV acknowledges both | Yes | High (Fortran) or Med (MSHV). Older WSJT-X relied on a closed helper for JT65 (unverified whether any remains in 3.0.x); check at pin time. | Thin daily HF use now. | Low priority. |
 | **Q65** | WSJT-X (q65_decode.f90); WSJT-X 3.0 adds QMAP and "Q65 Pileup" ([notes](https://raw.githubusercontent.com/WSJTX/wsjtx/HEAD/Release_Notes.txt)) | Yes | High (Fortran) | Mostly VHF and up and EME; HF use is niche. Long periods (60 s and up). | Defer. |
 | **MSK144** | WSJT-X (mskrtd.f90) | Yes | High | VHF meteor scatter. Public HF web SDRs cannot supply 6 m or 2 m audio, so it needs the phone mic or USB audio from a rig. | Defer. |
-| **WSPR** | wsprd in WSJT-X: [lib/wsprd](https://github.com/WSJTX/wsjtx/tree/HEAD/lib/wsprd) has wsprd.c, fano.c, jelinek.c and an encoder simulator, wsprsim.c (GPL-3) | Yes | Low to Med (C, needs FFTW, which is already in jniLibs per the handoff) | Excellent fit for web SDRs: 2-minute slots, very weak signals. | Beacon-style transmission. Under the hard rule it must be operator-started per session; see 3.6 and section 5 (97.221). |
+| **WSPR** | wsprd in WSJT-X: [lib/wsprd](https://github.com/WSJTX/wsjtx/tree/HEAD/lib/wsprd) has wsprd.c, fano.c, jelinek.c and an encoder simulator, wsprsim.c (GPL-3) | Yes | Low to Med (C, needs FFTW, which is already in jniLibs per the handoff) | Excellent fit for web SDRs: 2-minute slots, very weak signals. | Beacon-style transmission. A WSPR beacon is an opt-in the operator enables, with the desktop-style watchdog and Halt safeguards; see 3.6 and section 5 (97.221). |
 | **FST4 / FST4W** | WSJT-X (fst4_decode.f90); aimed at LF/MF ([notes](https://raw.githubusercontent.com/WSJTX/wsjtx/HEAD/Release_Notes.txt)) | Yes | High (Fortran) | Low value for HF-only web SDRs. | Defer. |
 | **FT2** | Appears in MSHV (credits IU8LMC) and qFT8; **not** in the WSJT-X 3.0.2 notes I read. Spec and status unverified. | Unknown | Unknown | Experimental. | Defer; revisit only if a documented spec appears. |
 
@@ -66,13 +70,13 @@ Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assu
 | C. Cross-compile WSJT-X Fortran with LLVM flang-new | Same decoder as desktop, all modes at once | Termux builds flang-new for Android ([build.sh](https://github.com/termux/ndk-toolchain-clang-with-flang/blob/main/build-flang.sh)); one hobby project reports a device-verified Fortran test on Android 16 arm64 ([octave-android](https://github.com/tzhazuma/octave-android)) | **Unverified for WSJT-X**: flang runtime, OpenMP, FFTW linkage and static-buffer assumptions are unknown. Do a timeboxed spike first. |
 | D. Hand-port or watch a rewrite | e.g. [mfsk-core](https://github.com/jl1nie/mfsk-core), a pure-Rust library claiming FT8/FT4/FST4/WSPR/JT9/JT65 | 0 stars, license not checked, maturity unknown | Watch only. |
 
-**Recommendation:** keep A as the shipping bridge, run a 1 to 2 day spike on C (cross-compile one WSJT-X decoder and time it on the S24 against a recorded slot), and fall back to B if C stalls. Do not claim WSJT-X parity until a side-by-side on the same WAV says so (this is already a rule in the repo notes).
+**Recommendation:** keep A as the shipping bridge only until the parity bar in 3.7 is met; run a 1 to 2 day spike on C (cross-compile one WSJT-X decoder and time it on the S24 against a recorded slot), and fall back to B if C stalls. **The decoder-quality bar favors the real WSJT-X engine (C) or MSHV (B) over ft8_lib for FT8/FT4**, because ft8_lib is a lightweight decoder and found fewer messages than WSJT-X Improved on the one busy-band file above. Whether ft8_lib can reach parity is decided by the corpus, not assumed; it stays acceptable only as a debug bridge until then. Do not claim WSJT-X parity until a side-by-side on the same WAV says so (this is already a rule in the repo notes).
 
 ### 2.3 JS8
 
 | Mode | Ref impl and license | GPL-3 fit | NDK | Notes |
 |---|---|---|---|---|
-| **JS8 (all five speeds)** | [JS8Call-improved](https://github.com/JS8Call-improved/JS8Call-improved) (GPL-3; derived from WSJT-X per its [site](https://js8call.com/JS8Call-improved/)) | Already integrated in wip/0.6.12 | Done (needs proof on the air) | RX: finish the on-air verification listed in the handoff first. TX: the encoder lives in the same code, but JS8Call's heartbeat, auto-acknowledge and relay features are **automatic transmissions**. QRG must not copy that automation (3.6). |
+| **JS8 (all five speeds)** | [JS8Call-improved](https://github.com/JS8Call-improved/JS8Call-improved) (GPL-3; derived from WSJT-X per its [site](https://js8call.com/JS8Call-improved/)) | Already integrated in wip/0.6.12 | Done (needs proof on the air) | RX: finish the on-air verification listed in the handoff first. TX: the encoder lives in the same code. JS8Call's heartbeat, auto-acknowledge and relay features are **automatic transmissions**; under the 2026-12-13 decision QRG may offer them as explicit opt-ins that behave like JS8Call, where they only transmit while AUTO or the heartbeat is enabled by the operator and the idle watchdog has not fired (3.6). |
 
 ### 2.4 Keyboard modes (fldigi family)
 
@@ -126,7 +130,7 @@ The existing Android APRS ecosystem (APRSdroid, [codec2_talkie](https://github.c
 | Mode | Status | Position |
 |---|---|---|
 | **VARA HF/FM** | Closed-source **shareware** ("try before you buy", no modification) per its [terms](https://varamodem.com/wp-content/uploads/2026/04/Terms-of-use.pdf). | Do not implement or bundle. At most, recognize by bandwidth/waterfall and label "VARA (proprietary, not decoded)". |
-| **ARDOP** | [ardopcf](https://github.com/pflarue/ardop) is MIT, C, with a public spec ([ARDOP_Specification_20171127.pdf](https://github.com/pflarue/ardop/tree/HEAD/docs)). The maintainers ask that the "ardop" name not be used for incompatible software. | Technically portable. But it is an **ARQ** protocol: the station transmits acknowledgments automatically in response to received frames, which collides with the hard rule (3.6). Not before Phase 5, and only with an explicit operator-armed session design. |
+| **ARDOP** | [ardopcf](https://github.com/pflarue/ardop) is MIT, C, with a public spec ([ARDOP_Specification_20171127.pdf](https://github.com/pflarue/ardop/tree/HEAD/docs)). The maintainers ask that the "ardop" name not be used for incompatible software. | Technically portable. But it is an **ARQ** protocol: the station transmits acknowledgments automatically in response to received frames. That is a form of automated transmission, so it is an opt-in the operator arms for a session, with the desktop-style safeguards (3.6). Not before Phase 5, and only with an explicit operator-armed session design. |
 | **Pat / Winlink client** | [Pat](https://github.com/la5nta/pat) (MIT, Go) | Out of scope for the decoder roadmap. Notes only. |
 | **PACTOR** | Proprietary (modem hardware); I did not open a license source, so this is **unverified**. | Do not implement. |
 
@@ -169,7 +173,7 @@ Three decode shapes cover the catalog; each modem is a plugin that declares whic
 | **Stream decoder** | PSK, RTTY, Olivia, Contestia, MFSK, Thor, DominoEX, MT63, CW, Hell | Continuous PCM, a **carrier cursor** (tap-to-tune on the waterfall), RSID as optional auto-ID |
 | **Image / packet decoder** | SSTV, APRS AFSK | Continuous PCM, VIS or sync trigger, an image pane or packet log |
 
-Each plugin also declares: sample rate, bandwidth, TX capability (**none by default**), and CPU budget. A matching **Modulator** interface (message in, PCM out) is added only in Phase 4. Decode results keep the repo's existing honesty rules: unverified text is labeled; no invented SNR, DT or sender.
+Each plugin also declares: sample rate, bandwidth, TX capability (**none by default**), and CPU budget. A matching **Modulator** interface (message in, PCM out) is added only in Phase 6. Decode results keep the repo's existing honesty rules: unverified text is labeled; no invented SNR, DT or sender.
 
 CPU budget is a real constraint: JS8 already runs five speeds in parallel, and the October notes say one slow worker must not block the others. A host-level scheduler should cap concurrent decoders and show the operator what is running.
 
@@ -187,16 +191,77 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 | TX | WSJT-X states the RX requirement only. A tighter TX window is likely (FT4 especially) but I have no cited number. **Unverified.** | Require a recent NTP check or GPS fix before enabling TX, and show clock offset in the TX screen. Pick the threshold after measuring. |
 | USB audio path | USB codec latency is typically tens of ms (unverified); negligible against ±1 s. | Measure once with a loopback test per rig. |
 
-### 3.6 Transmit safety layer (Phase 4 design constraints)
+### 3.6 Transmit safety layer (TX phase design constraints)
 
-The hard rule needs an exact meaning, because several popular features transmit "by themselves":
+**Policy (Matthew, 2026-12-13):** match the desktop apps, as opt-in features. Listen-only is the default and transmit stays off until the operator enables it. Auto-sequencing, JS8 auto-reply and heartbeat, and CQ/WSPR beacons are then available as explicit opt-ins with the same behavior and safeguards the desktop apps use. The earlier rule ("only an explicit operator tap keys TX") is retired.
 
-- **TxController is the only code that can call setPtt(true).** It takes an OperatorAction token that only a UI tap or key press can mint. Decode events, timers, network messages and background services cannot mint one.
-- **Per-transmission confirmation** is the default. A stricter interpretation (every FT8 message needs its own tap) versus a looser one (operator arms a QSO and the app sends the next message in sequence while the operator is present) is **Matthew's call**; see open question 1. Dangling automation (WSPR/JS8 beacons, JS8 auto-acknowledge, ARDOP ARQ, unattended CQ) stays out until he decides.
-- **Watchdogs:** a maximum transmit duration per mode; PTT released on app pause, USB detach, audio underrun and Bluetooth drop; and the rig's own time-out timer as the backstop (the IC-7300 has a Time-Out Timer setting, visible in the AA2MF sheet).
+**What the desktop apps actually do (checked 2026-12-13):**
+
+| App | Control | Behavior | Source |
+|---|---|---|---|
+| WSJT-X | **Enable Tx** | A separate TX-enable state. Transmission starts at the proper time only while it is active. Double-clicking a decoded call sets TX enable **only if** the option "Double-click on call sets Tx enable" is checked. | [WSJT-X guide](https://wsjt.sourceforge.io/wsjtx-doc/wsjtx-main-3.0.0.html), section 9 tutorial |
+| WSJT-X | **Auto Seq** | Operator aid. "When Auto-Seq is enabled, the program de-activates Enable Tx at the end of each QSO. WSJT-X will not make consecutive, fully automated QSOs." | guide section 10.3 |
+| WSJT-X | **Halt Tx** | Stops the transmission (also the Tune test transmission). | guide, Tune/Halt Tx text; button in [mainwindow.ui](https://github.com/WSJTX/wsjtx/blob/HEAD/widgets/mainwindow.ui) |
+| WSJT-X | **TX watchdog** | Setting "Tx watchdog" in minutes; source default is 6. It counts idle minutes and, once the limit is reached, disables transmit ("Runaway Tx watchdog"). It is not applied in WSPR or FST4W. The countdown only runs while Enable Tx is active. A separate tune watchdog (default 90 s) stops Tune. | [Configuration.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/Configuration.cpp), [mainwindow.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/widgets/mainwindow.cpp), [status bar doc](https://github.com/WSJTX/wsjtx/blob/HEAD/doc/user_guide/en/controls-functions-status-bar.adoc) |
+| WSJT-X | Wait and Reply / Wait and Call / Wait and Pounce | Optional features; when enabled, DX Call and Enable Tx turn yellow "to warn you that an automatic transmission may occur". | guide section 10.4 |
+| JS8Call-improved | **AUTO** (auto-reply) | Directed queries (SNR?, GRID?, relay, etc.) are answered automatically **if** AUTO is enabled by the operator. | [JS8Call user guide](https://js8call.com/JS8Call-improved/d6/d14/md_docs_2user__guide_2JS8Call__User__Guide.html) |
+| JS8Call-improved | Heartbeat | "HB off by default"; an idle timer can disable heartbeat after no mouse or keyboard movement. | JS8Call user guide |
+| JS8Call-improved | **TX idle watchdog** | Setting "TxIdleWatchdog", source default 60 (minutes). When it fires it stops TX and turns off auto-reply, heartbeat and CQ; any key or mouse press resets it. Transmit also requires the TX-monitor button to be on (ensureCanTransmit). | [JS8_UI/mainwindow.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/mainwindow.cpp), [Configuration.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/Configuration.cpp) |
+| fldigi | Not researched for this revision | Keyboard modes are operator-typed; its TX controls and any automatic modes are **unverified** here. | none |
+
+**What QRG copies:**
+
+- **TX is a separate, visible state.** A transmit master switch (like JS8Call's TX monitor / WSJT-X Enable Tx) is off at every start and after a crash or restart. Enabling transmit is an explicit operator action. Listen-only is the default.
+- **A decode alone never enables TX.** A received decode can advance an already-enabled, operator-armed sequence (auto-sequencing, JS8 AUTO reply), exactly as the desktop apps do; it cannot turn TX on by itself. Double-tap-to-reply exists only if the operator turns on that option.
+- **Opt-in automation list:** FT8/FT4 auto-sequencing (ends with TX disabled at the end of each QSO, as WSJT-X does), JS8 AUTO replies and heartbeat (heartbeat off by default), repeated CQ, WSPR beacon. Each is off until enabled, and each shows clearly when it is armed.
+- **Idle TX watchdog:** configurable minutes, with a visible countdown; when it fires it stops TX and disarms auto-reply, heartbeat and CQ, as JS8Call does. Default values: start from the desktop defaults (WSJT-X 6 min, JS8Call 60 min) and let Matthew pick per mode.
+- **Halt TX:** always visible, stops TX immediately and releases PTT, and disarms automation.
+- **QRG-specific platform safeguards** (phone-specific, on top of the desktop behavior): PTT released on USB detach, Bluetooth drop, audio underrun, app crash or process death; a maximum single-transmission duration per mode; and the rig's own time-out timer as the backstop (the IC-7300 has a Time-Out Timer setting, visible in the AA2MF sheet).
+- **TxController is still the only code that can call setPtt(true),** and it checks the TX-enabled state, the watchdog and Halt every time. This is an implementation guard, not a per-transmission tap requirement.
 - **Audio hygiene:** the TX audio path carries only QRG's modulator. Android system and other-app sounds must not reach the USB audio device while PTT is down. Whether notification sounds route to a USB codec by default is **unverified** (the [Oboe guide](https://android.googlesource.com/platform/external/oboe/+/refs/heads/master/docs/FullGuide.md) says other apps' sounds still play when an exclusive stream is open); test it and consider requesting exclusive access to the endpoint.
 - **Level control:** the app volume sets drive into the rig; FT8CN users tune the volume slider until ALC reads zero ([user report](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)). Provide a calibrated output slider and a tune tone, with a warning, not a block.
 - **Log:** transmitted messages are recorded locally; the confirmed-QSO log stays operator-confirmed.
+
+### 3.7 Decoder test harness and regression benchmark (Phase 1; blocks new modes)
+
+**Principle:** decoders must be fixed and robust. A mode ships only when its decoder matches the desktop reference on decode count and accuracy over real on-air recordings, including hard cases. Synthetic fixtures stay as unit tests but do not count as proof.
+
+**Corpus.**
+- Real on-air recordings (WAV) per mode, captured from public web SDRs and from Matthew's own radios where possible, with the source, dial, band, UTC and input path recorded.
+- Case tags per recording: **normal**, **weak** (near the mode's threshold), **crowded band** (many overlapping signals), **QSB/fading**, **drift/Doppler**, **off-frequency or mistuned**, **interference/QRM**, and **transport artifacts** (packet jitter, dropouts, resampling edges from web SDR or USB audio).
+- Synthetic cases (known encoder output, added noise, controlled drift) are kept for unit tests and for measuring the sensitivity curve, but are reported separately from on-air results.
+- Size target: start with at least 20 on-air recordings per mode across the tags, and grow it; the exact count is a judgment call to revisit after the first pass.
+- Licensing: recordings of amateur transmissions are fine to keep privately; redistribution terms for recordings from third-party receivers are **unverified**, so keep the corpus out of any public release until checked.
+
+**Ground truth.**
+- Run the pinned desktop reference on the identical WAV: WSJT-X (pinned release, e.g. 3.0.2, command-line decoder jt9) for FT8/FT4/WSPR and the other WSJT modes; JS8Call-improved for each JS8 speed; fldigi for the keyboard modes and CW. Record the reference version and settings.
+- Ground truth is "what the reference decoded", plus manual review of disagreements. For keyboard modes, exact text matching is not meaningful, so use character error rate against a reference transcript. For CW, fldigi's decoder is itself only approximate, so manual transcripts are needed for part of the corpus.
+- Weak-signal messages that the reference misses but QRG decodes are **not** counted as false unless a human or a second reference says they are wrong; they are listed for review.
+
+**Metrics, per mode and per case tag.**
+- Decode recall: QRG decodes that match the reference, divided by reference decodes.
+- False decodes: QRG outputs not in the reference and not confirmed by review (wrong callsign, garbage text, phantom signal).
+- Accuracy of reported fields (SNR, DT, audio frequency) where the mode reports them.
+- Runtime on the host and on the phone, against the slot budget.
+- Determinism: same input gives the same output.
+
+**Proposed thresholds (starting points, to be tuned with Matthew; not measurements):**
+
+| Mode group | Decode recall vs reference | False decodes | Notes |
+|---|---|---|---|
+| FT8, FT4 | at least 98% overall; no tag below 95% | 0 unreviewed false decodes on the corpus | Reference: WSJT-X at the same depth setting |
+| JS8 (each speed separately) | at least 98% overall; no tag below 95% | 0 unreviewed | Each speed needs its own corpus |
+| WSPR | at least 98% | 0 unreviewed | Reference: wsprd |
+| CW, PSK31, RTTY and other keyboard modes | character error rate no worse than the fldigi reference on the same recording, by a set margin | garbled output counted via character error rate | Copy quality, not message count |
+| SSTV | image similarity vs reference decoder; VIS identification correct | wrong mode identified counts as a failure | Compare against Robot36/QSSTV output |
+
+**Runs and CI.**
+- **Host-side:** the same native decoder sources built for Linux, run over the corpus by a script that writes a machine-readable report (per recording, per tag, per mode) and compares with a stored baseline. Any drop in recall or rise in false decodes fails the run.
+- **CI:** run the host benchmark on every change to decoder, audio-capture or resampling code. The GitHub repo is private; whether GitHub Actions minutes or a self-hosted runner on Matthew's machines is preferred is open (section 7).
+- **On-phone parity:** run the same corpus through the phone build (JNI, real sample-rate conversion, real capture path via the replay source) and require the same decodes as the host run, within the thresholds, plus a timing check that the worst-case decode finishes before the next slot. A host pass does not replace the phone pass, and a phone pass does not replace a live on-air check on the installed build (existing repo rule).
+- **Regression ownership:** every fixed decoder bug adds its recording to the corpus.
+
+**Consequence for the FT8/FT4 decoder choice:** the bar favors the real WSJT-X engine or the MSHV engine over ft8_lib, which found 18 of 30 messages on one busy 20 m file ([Kholia](https://rfcorner.in/posts/ft8-decoding-challenges/)). ft8_lib stays only as a temporary bridge until the corpus shows otherwise.
 
 ---
 
@@ -239,7 +304,7 @@ The hard rule needs an exact meaning, because several popular features transmit 
 | Codecs | The Android stack knows CVSD, mSBC and LC3 for SCO ([AOSP](https://chromium.googlesource.com/aosp/platform/packages/modules/Bluetooth/+/e145a3ec0711471c0d9242b629697261c9dd7d80/system/bta/ag/bta_ag_sco.cc)). The usual figures are 8 kHz mono for CVSD and 16 kHz for mSBC (from the Bluetooth HFP spec; **unverified here**). That is enough bandwidth in principle for 200 to 3000 Hz tones but speech processing (AGC, noise suppression, band limiting) may smear weak digital signals. **Untested for FT8-class modes.** |
 | Radios | IC-705: Bluetooth 4.2 with HFP, HSP, SPP and GATT serial, up to 4 paired devices plus one headset ([Icom FAQ](https://icomamericasupport.zendesk.com/hc/en-us/articles/35050966822036-IC-705-Instructions-and-FAQs)). A user reports using FT8CN with an IC-705 over both Bluetooth and USB ([forum](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)); which parts (CAT vs audio) ran over Bluetooth is not stated. |
 | Permissions | Bluetooth connect/scan permissions are runtime permissions on Android 12+ (see the FGS prerequisites page). |
-| Verdict | Bluetooth **CAT** (SPP/BLE) is realistic in Phase 5. Bluetooth **audio** for weak-signal digital modes is a stretch goal that needs a measured test (record an FT8 slot through SCO, count decodes versus the same slot over USB). It must never be the only path for any mode. |
+| Verdict | Bluetooth **CAT** (SPP/BLE) is realistic in Phase 7. Bluetooth **audio** for weak-signal digital modes is a stretch goal that needs a measured test (record an FT8 slot through SCO, count decodes versus the same slot over USB). It must never be the only path for any mode. |
 
 ### 4.4 Network rigs (cheap wins)
 
@@ -265,7 +330,7 @@ I read the current text through the [eCFR](https://www.ecfr.gov/current/title-47
 |---|---|---|
 | [§97.3(a)(6)](https://www.ecfr.gov/current/title-47/part-97/section-97.3) and (a)(31) | "Automatic control" means compliance is achieved without the control operator at a control point; "local control" means a control operator directly manipulates the station. | A phone app with the operator present and using it is local control. |
 | [§97.109(a)-(d)](https://www.ecfr.gov/current/title-47/part-97/section-97.109) | Each station needs a control point. Only stations "specifically designated elsewhere in this part" may be automatically controlled. | Software that sends without the operator at the controls must fit a designated category. |
-| [§97.221(b)-(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.221) | An automatically controlled station may transmit RTTY/data on 6 m and shorter, and in listed HF segments (for example 28.120 to 28.189, 21.090 to 21.100, 14.0950 to 14.0995, 14.1005 to 14.112, 10.140 to 10.150, 7.100 to 7.105, 3.585 to 3.600 MHz). Elsewhere only in response to interrogation by a locally or remotely controlled station, and no transmission over 500 Hz bandwidth. | The legal reason the hard rule is sensible: an unattended QRG would have to fit these segments. It does **not** forbid auto-sequencing while the operator is present. FT8 and JS8 calling frequencies are mostly outside these segments, so unattended beacons or auto-replies there are a problem. |
+| [§97.221(b)-(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.221) | An automatically controlled station may transmit RTTY/data on 6 m and shorter, and in listed HF segments (for example 28.120 to 28.189, 21.090 to 21.100, 14.0950 to 14.0995, 14.1005 to 14.112, 10.140 to 10.150, 7.100 to 7.105, 3.585 to 3.600 MHz). Elsewhere only in response to interrogation by a locally or remotely controlled station, and no transmission over 500 Hz bandwidth. | Relevant to unattended operation: an unattended QRG would have to fit these segments. It does **not** forbid auto-sequencing while the operator is present. FT8 and JS8 calling frequencies are mostly outside these segments, so unattended beacons or auto-replies there are a problem. |
 | [§97.305(c)](https://www.ecfr.gov/current/title-47/part-97/section-97.305) and [§97.307(f)](https://www.ecfr.gov/current/title-47/part-97/section-97.307) | Which emission types are authorized by band; per-band standards. In the 80 m and 40 m rows I read, RTTY/data are limited by (f)(3): only "specified digital codes" with an authorized bandwidth of **2.8 kHz** (except 2200 m and 630 m). Phone and image have their own segments and rows. | QRG should show each mode's occupied bandwidth and warn when it exceeds the limit for the band and segment (warn, do not block). I did not read every band row; look up the exact paragraph per band before shipping any automated check. |
 | [§97.309](https://www.ecfr.gov/current/title-47/part-97/section-97.309) | (a)(4): any technique "whose technical characteristics have been documented publicly" (CLOVER, G-TOR, PACTOR are named) may be used. (b): unspecified codes are allowed in limited cases but must not be used to obscure meaning. | Public specs matter: FT8, JS8, PSK, Olivia and others have public documentation. A mode with no public spec should be noted as such. |
 | [§97.113(a)(4)](https://www.ecfr.gov/current/title-47/part-97/section-97.113) | Messages "encoded for the purpose of obscuring their meaning" are prohibited, with exceptions elsewhere in the part. | Do not add encryption or obfuscation to any on-air payload. Codec2/RADE compress speech; they are not privacy modes. |
@@ -273,62 +338,101 @@ I read the current text through the [eCFR](https://www.ecfr.gov/current/title-47
 
 ---
 
-## 6. Phased plan
+## 6. Phased plan (revised 2026-12-13 for Matthew's priorities)
 
-Sizing is relative (S, M, L), not calendar time.
+Sizing is relative (S, M, L), not calendar time. **Gate for every mode:** it is "in" only after it passes the decoder harness in 3.7 (host run, on-phone parity, then a live on-air check on the installed build). Phase 1 builds that harness, and no new mode is added before it exists and the existing FT8 and JS8 decoders have been measured with it.
+
+**Mode order.** Matthew's priority is JS8, then CW, then PSK31, "basically in order of popularity", after the platform and FT8 base. The rest follows roughly by popularity. The only activity data I could read is [PSK Reporter statistics](https://pskreporter.info/stats), "Modes over last 2 hours" (read 2026-12-13, about 21:35 ET): FT8 2,121,916; WSPR 78,927; JS8 22,078; FT4 19,618; MSK144 9,694; CW 7,228; VARAC 2,786; then small numbers for FreeDV (202), PSK31 (86), RTTY (15), JT65 (15), Olivia (2). PSK Reporter counts automated spot reports, so modes that are spotted automatically (FT8, WSPR, FT4, JS8) are heavily over-represented and keyboard/CW modes are under-counted. It therefore supports FT8 as the base but does **not** establish the order of JS8, CW, PSK31, RTTY and Olivia. **Beyond Matthew's three named modes, the order below is by judgment.**
 
 **Phase 0: Finish what is already started (S)**
-- Resolve the open handoff items: read back what is installed on the S24, run clean :app:testDebugUnitTest plus assembleDebug, prove live 40 m JS8 receive and the Log confirmation dialog on the installed build. Merge wip/0.6.12 only when Matthew says so.
+- Resolve the open handoff items: read back what is installed on the S24, run clean :app:testDebugUnitTest plus assembleDebug, prove live 40 m JS8 receive and the Log confirmation dialog on the installed build. wip/0.6.12 stays the home of the unproven decoder until the S24 is attached; merge only when Matthew says so.
 - Update README and the October plan for the new scope (3 stale statements, see section 1).
-- *Why first:* every later phase builds on this decoder and UI, and the repo's own rule is that a mode is "in" only when a fixture decodes and a live decode is seen on the same build.
 
-**Phase 1: Foundation plus WSJT family (L)**
+**Phase 1: Platform, FT8 base, and the decoder harness (L)**
 - Audio input abstraction with a replay source (3.2) and the plugin interface (3.3); move FT8 and JS8 behind it with no behavior change.
+- **Decoder harness (3.7):** corpus, ground truth from desktop references, host runner, CI, on-phone parity. Blocks all new modes.
 - Read-only rig link: USB audio RX plus CI-V frequency/mode read from an IC-7300 (4.1, 4.2). No transmit code.
 - Time-sync service with clock quality display (3.5).
-- Decoder spike (2.2 option C) and decision; then FT8 and FT4 at WSJT-X quality; then WSPR (wsprd is C); then JT65/JT9/Q65/FST4/MSK144 only if option C or B makes them cheap.
-- *Why:* the WSJT family is what ham radio actually uses on HF today, and the abstraction work unlocks everything else.
+- Decoder spike (2.2 option C, 1 to 2 days) and decision, MSHV as fallback; then FT8 at WSJT-X-level parity on the corpus.
+- *Why:* everything else builds on this, and the quality bar has to exist before more modes are added.
 
-**Phase 2: Keyboard modes and CW (M)**
-- Port the AndFlmsg/fldigi modem set (PSK, Olivia, Contestia, MFSK, Thor, DominoEX, MT63, RSID), then RTTY, CW and Hellschreiber from fldigi.
-- UI: carrier cursor on the waterfall; a scrolling text pane; mode label with reason (RSID or dial prior).
-- *Why:* mostly existing GPL-3 code with proven NDK builds; large mode count for modest work.
+**Phase 2: JS8, finished (M)**
+- Take the wip/0.6.12 JS8Call-improved all-speeds decoder through the harness for all five speeds, fix what the corpus exposes, and prove live on-air receive.
+- Multi-frame JS8 message reconstruction (listed as not implemented in the handoff).
 
-**Phase 3: Pictures, packet and voice receive (M)**
-- SSTV RX (Robot36 code, 0BSD) with an image pane and VIS auto-detect.
-- AFSK1200 APRS RX using Dire Wolf code or an original demodulator (not APRSdroid code unless its headers allow it). Needs VHF audio from mic or USB.
-- Spike: RADE RX on the S24 (timing, CPU, thermal) after the weights license is read.
-- *Why:* different UI shapes (image, packet list); needs audio sources beyond web SDRs.
+**Phase 3: CW (M)**
+- CW decode (fldigi cw_rtty/cw.cxx or own decoder), WPM estimate, and copy-quality scoring against manual transcripts (3.7). CW send comes with transmit in the TX phase.
 
-**Phase 4: Transmit, opt-in (L)**
-- TxController with OperatorAction gating and watchdogs (3.6); PTT drivers: CAT, RTS/DTR, VOX/none.
-- USB audio output, calibrated level, tune tone, dummy-load test mode; two-IC-7300 bench test.
-- Order: FT8/FT4 TX (short, well-understood, ft8_lib has an encoder) → JS8 → PSK31/RTTY/CW keyboard TX → SSTV TX → WSPR (needs the beacon decision).
-- *Why TX is not earlier:* it adds safety obligations and needs a trusted decode and timing path first. Read-only CAT in Phase 1 de-risks the radio side early.
+**Phase 4: PSK31 (M)**
+- PSK31 first (PSK63/QPSK as cheap follow-ons), from the AndFlmsg/fldigi PSK modem; carrier cursor on the waterfall; scrolling text pane.
 
-**Phase 5: Stretch (S to L each)**
-- Bluetooth CAT (SPP/BLE) and the measured Bluetooth-audio experiment.
+**Phase 5: The rest, roughly by popularity (L)**
+- Suggested order, by judgment: RTTY, then FT4 and WSPR (FT4 rides on the FT8 decoder work; WSPR uses the C wsprd), then Olivia (and Contestia), then the remaining fldigi modes (MFSK, Thor, DominoEX, MT63, Hell, RSID), then SSTV, then FreeDV/RADE receive.
+- JT65, JT9, Q65, FST4/FST4W only if the Fortran/MSHV route makes them cheap.
+- **VHF modes (APRS, MSK144) are skipped until a VHF audio path exists** (default).
+
+**Phase 6: Transmit, opt-in (L)**
+- Transmit master switch, TxController, idle TX watchdog, Halt TX, opt-in automation as in 3.6; PTT drivers: CAT, RTS/DTR, VOX/none.
+- USB audio output, calibrated level, tune tone, dummy-load test mode; bench checks from the hardware matrix (section 6.1).
+- Order follows the receive order: FT8, JS8, CW, PSK31, then the rest.
+- *Why TX is not earlier:* it adds safety obligations and needs decoders that already meet the quality bar. Read-only CAT in Phase 1 de-risks the radio side early.
+
+**Phase 7: Stretch (S to L each)**
+- **Bluetooth CAT first (SPP/BLE, e.g. IC-705); Bluetooth audio stays experimental** (default).
 - Network rig clients (rigctl, FLrig, Icom LAN).
-- RADE or FreeDV TX; ARDOP only with an operator-armed ARQ session design.
+- RADE or FreeDV TX; ARDOP only with an operator-armed ARQ session.
 - More rigs (Yaesu/Kenwood/Elecraft ASCII CAT).
 - Optional: map, full-band chart, PSK Reporter-style upload (all off by default).
 
-**Biggest risks:** (1) Fortran toolchain for the WSJT-X decoders; (2) S24 USB audio latency and behavior with two IC-7300s; (3) Bluetooth audio quality for weak-signal modes; (4) scope creep versus the closed qFT8's 281 modes (pick a mode set that is deliberately smaller and better verified); (5) the automation question in 3.6.
+**Biggest risks:** (1) Fortran toolchain for the WSJT-X decoders, now tied to the parity bar; (2) building a real on-air corpus with trustworthy ground truth, especially for CW and keyboard modes; (3) S24 USB audio latency and behavior with two IC-7300s; (4) Bluetooth audio quality for weak-signal modes; (5) scope creep versus the closed qFT8's 281 modes (pick a mode set that is deliberately smaller and better verified).
+
+### 6.1 Hardware support and test matrix (starting point, not a test plan)
+
+Matthew has on hand: two IC-7300s, an IC-705, a Digirig and a SignaLink. He has no test plan yet. This table lists what each combination would exercise; the details, order and pass criteria are still to be written.
+
+| Rig / interface | Audio path (RX / TX) | CAT path | PTT path | What to verify |
+|---|---|---|---|---|
+| IC-7300 (x2), direct USB to phone | Rig's USB audio codec, both directions | CI-V over the rig's CP210x serial port | CI-V command, or DTR/RTS if "CI-V USB Send" is set that way (AA2MF sheet) | Phone sees codec and serial together; sample rates offered; RX level and clipping; CI-V read of frequency/mode; PTT on/off and release on unplug; two identical rigs told apart by device id |
+| IC-705, USB | Rig's USB audio codec | CI-V over USB serial | CI-V command | Same as IC-7300; USB-C cable; RF susceptibility of the cable (a user reported problems with an unchoked cable, [forum](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)) |
+| IC-705, Bluetooth | Bluetooth audio via SCO/HFP (experimental) | SPP or GATT serial (Phase 7) | CI-V over Bluetooth | CAT first: connect, read frequency, PTT on/off, behavior on link drop. Audio: record a slot over SCO and compare decode count with the same slot over USB |
+| Digirig (Mobile) with a rig | CM108 USB sound card, both directions | CP2102 serial port, if the rig cable carries CAT | RTS on the CP2102, or rig VOX | Phone enumerates sound card and serial; RTS PTT; audio levels; which rig it is cabled to |
+| SignaLink USB with a rig | USB sound card, both directions | None (SignaLink has no CAT) | Interface relay keyed by audio (VOX-style) | Phone sees the sound card; TX audio level keys PTT reliably; PTT release delay ("Auto-PTT" hang time); no CAT means frequency is entered by hand |
+| Two IC-7300s together | Two USB codecs on one phone/hub | Two serial ports | As above | Device disambiguation, hub power, one rig on dummy load and the other receiving (bench idea only) |
+| Public web SDR (no rig) | Network audio, RX only | None | None | Baseline receive path; corpus capture |
+
+Open items for the matrix: which phone/tablet is the test device (the S24 Ultra from the handoff, or another), USB hub and charging arrangement, and whether any interface needs a powered hub. All unverified until tried.
 
 ---
 
-## 7. Open questions for Matthew
+## 7. Decisions and remaining questions
 
-1. **TX automation rule.** Which of these are allowed under "only an explicit operator action keys a transmitter"? (a) Tap per transmission; (b) tap to start a QSO and the app sends the next FT8 message in sequence while you are watching; (c) timed CQ or WSPR beacon you arm for a session; (d) JS8 auto-acknowledge/heartbeat; (e) ARQ modes such as ARDOP. My default is (a) only.
-2. **Decoder route.** Is a 1 to 2 day Fortran/flang spike worth it, or do you prefer committing to the MSHV engine or staying on ft8_lib until demand shows?
-3. **Mode priority.** Which keyboard modes do you actually use or want first (PSK31, RTTY, Olivia, CW)? Is SSTV a "nice to have" or an early demo?
-4. **First rigs and interfaces.** Should the first TX target be your IC-7300 over USB only, or also a Digirig and SignaLink on other rigs? Do you own a Digirig, SignaLink or IC-705 for testing?
-5. **Two IC-7300s.** Do you want dual-rig support (for example one RX and one TX), or is that only a bench test setup?
-6. **Bluetooth.** How much do you want it? Bluetooth CAT is easy; Bluetooth audio may not work well enough for weak-signal modes. Is "CAT only over Bluetooth" acceptable?
-7. **qFT8.** Positioning: compete directly on features, or stay a smaller, open, listen-first toolbox with web SDRs as the headline? (They list KiwiSDR too.)
-8. **VHF audio.** APRS and MSK144 need VHF audio. Do you have a way to feed it (HT with speaker-mic cable, a mic path from the shack), or should Phase 3 skip them?
-9. **Distribution.** Still GPL-3 only, private for now, no Play Store price decision yet? Anything to change now that TX exists?
-10. **Branch and repo hygiene.** OK to keep wip/0.6.12 as the only home for the unproven decoder until the S24 is attached, and to edit the stale README lines on a separate docs branch later?
+### 7.1 Matthew's decisions (2026-12-13)
+
+1. **TX automation:** match the desktop apps (WSJT-X, JS8Call, fldigi) as opt-in features. Listen-only is the default and transmit is off until enabled. Auto-sequencing, JS8 auto-reply/heartbeat, and CQ/WSPR beacons are explicit opt-ins with the same behavior and safeguards the desktop apps use (TX watchdog, Halt TX). This replaces the earlier "only an explicit operator tap keys TX" rule; a received decode alone never enables TX. See 3.6.
+2. **Mode priority:** JS8, CW, PSK31 first, then the rest roughly by popularity. Reflected in section 6.
+3. **Hardware:** two IC-7300s, an IC-705, a Digirig and a SignaLink are available; no test plan yet. Starting matrix in 6.1.
+4. **Decoder quality:** "decoders need to be fixed and robust." Made a top-level principle with a harness and parity bar (3.7), Phase 1, blocking new modes.
+
+### 7.2 Defaults Volt took for the other questions (change any of them)
+
+| Topic | Default |
+|---|---|
+| Decoder route | 1 to 2 day Fortran/flang spike, then MSHV C++ fallback; ft8_lib only as a temporary bridge (2.2, 3.7). |
+| Bluetooth | Bluetooth CAT first; Bluetooth audio experimental (Phase 7). |
+| Positioning vs qFT8 | Open, listen-first, web-SDR-first toolbox; not a race to 281 modes. |
+| License and distribution | GPL-3, private repository for now; no store decision. |
+| wip/0.6.12 | Stays the home of the unproven decoder until the S24 is attached. |
+| VHF modes | Skip APRS and MSK144 until a VHF audio path exists. |
+
+### 7.3 Still open
+
+1. **Harness thresholds:** are the proposed recall and false-decode limits in 3.7 acceptable, and how large should the corpus be per mode?
+2. **Corpus capture:** can Matthew record on-air audio from his own radios for the corpus, or should it come only from public web SDRs?
+3. **CI location:** GitHub Actions on the private repo, or a self-hosted runner on one of Matthew's machines?
+4. **Watchdog defaults:** keep the desktop defaults (WSJT-X 6 min, JS8Call 60 min), or pick QRG's own per mode?
+5. **Two IC-7300s:** dual-rig support (for example one RX and one TX), or only a bench setup?
+6. **Test device and hardware matrix:** which phone/tablet, and when to turn 6.1 into a real test plan.
+7. **README hygiene:** OK to edit the stale README lines on a separate docs branch later?
 
 ---
 
@@ -337,6 +441,8 @@ Sizing is relative (S, M, L), not calendar time.
 Repos and apps: [qFT8](https://qft8.com/) and [source repo](https://github.com/lquesada/qFT8) · [FT8CN](https://github.com/N0BOY/FT8CN) · [ft8_lib](https://github.com/kgoba/ft8_lib) · [MSHV](https://github.com/LZ2HV/MSHV) · [WSJT-X user guide](https://wsjt.sourceforge.io/wsjtx-doc/wsjtx-main-3.0.0.html) · [WSJT-X release notes](https://raw.githubusercontent.com/WSJTX/wsjtx/HEAD/Release_Notes.txt) · [JS8Call-improved](https://github.com/JS8Call-improved/JS8Call-improved) · [fldigi](https://github.com/w1hkj/fldigi) · [AndFlmsg](https://github.com/VK2ETA/AndFlmsg) · [Robot36](https://github.com/xdsopl/robot36) · [QSSTV](https://github.com/ON4QZ/QSSTV) · [Dire Wolf](https://github.com/wb2osz/direwolf) · [multimon-ng](https://github.com/EliasOenal/multimon-ng) · [APRSdroid](https://github.com/ge0rg/aprsdroid) · [codec2_talkie](https://github.com/sh123/codec2_talkie) · [codec2](https://github.com/drowe67/codec2) · [radae](https://github.com/drowe67/radae) · [rade_c](https://github.com/freedv/rade_c) · [RADE_decode_Android](https://github.com/pepefrog1234/RADE_decode_Android) · [FreeDV-RADEV1-Android](https://github.com/byf3332/FreeDV-RADEV1-Android) · [ardopcf](https://github.com/pflarue/ardop) · [Pat](https://github.com/la5nta/pat) · [VARA terms](https://varamodem.com/wp-content/uploads/2026/04/Terms-of-use.pdf) · [mfsk-core](https://github.com/jl1nie/mfsk-core)
 
 Android and I/O: [USB audio (AOSP)](https://source.android.com/docs/core/audio/usb) · [Oboe](https://github.com/google/oboe) and [Oboe full guide](https://android.googlesource.com/platform/external/oboe/+/refs/heads/master/docs/FullGuide.md) · [Oboe #1710 (USB latency)](https://github.com/google/oboe/issues/1710) · [Android USB host](https://developer.android.com/develop/connectivity/usb/host) · [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) · [Hamlib README.android](https://github.com/Hamlib/Hamlib/blob/master/README.android) · [Bluetooth audio manager guide](https://developer.android.com/develop/connectivity/bluetooth/ble-audio/audio-manager) · [AOSP SCO codec map](https://chromium.googlesource.com/aosp/platform/packages/modules/Bluetooth/+/e145a3ec0711471c0d9242b629697261c9dd7d80/system/bta/ag/bta_ag_sco.cc) · [Bluetooth mic gist](https://gist.github.com/jooray/08ad9660329e023435586e1d4b29272b/) · [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types) · [Android time source](https://source.android.com/docs/core/connect/time-source) · [network time detection](https://source.android.com/docs/core/connect/time/network-time-detection) · [kiwiclient](https://github.com/jks-prv/kiwiclient) · [Termux flang build](https://github.com/termux/ndk-toolchain-clang-with-flang/blob/main/build-flang.sh) · [octave-android Fortran gate](https://github.com/tzhazuma/octave-android)
+
+Popularity and desktop TX behavior: [PSK Reporter statistics](https://pskreporter.info/stats) · [JS8Call-improved user guide](https://js8call.com/JS8Call-improved/d6/d14/md_docs_2user__guide_2JS8Call__User__Guide.html) · [WSJT-X Configuration.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/Configuration.cpp) · [WSJT-X mainwindow.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/widgets/mainwindow.cpp) · [JS8Call-improved mainwindow.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/mainwindow.cpp)
 
 Hardware and field reports: [Digirig Mobile guide](https://digirig.net/getting-started-with-digirig-mobile/) · [Digirig Android software thread](https://forum.digirig.net/t/android-software/141) · [SignaLink FAQ](https://tigertronics.com/slusbfaq.htm) · [SignaLink USB](https://tigertronics.com/slusbmain.htm) · [IC-7300 USB setup sheet (AA2MF)](https://www.sparc-club.org/wp-content/uploads/2020/09/IC-7300-FSK-USB-SETUP-AA2MF.pdf) · [IC-705 FAQ](https://icomamericasupport.zendesk.com/hc/en-us/articles/35050966822036-IC-705-Instructions-and-FAQs) · [FT8CN rig-control thread](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn) · [FT8 on Android decode test (Kholia)](https://rfcorner.in/posts/ft8-decoding-challenges/)
 
