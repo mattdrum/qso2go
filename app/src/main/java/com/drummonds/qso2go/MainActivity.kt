@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -49,8 +50,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,11 +88,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-private const val CALLSIGN = "K4MBD"
 private const val SAMPLE_RATE = 48_000
 private const val HEARD_PREFS = "heard_history"
 private const val HEARD_KEY = "entries"
-private const val HEARD_HISTORY_LIMIT = 500
 private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
 private val MinTouch = 48.dp
@@ -105,6 +107,8 @@ class MainActivity : ComponentActivity() {
     private var listenThread: Thread? = null
     @Volatile private var stopListen = false
 
+    private var settings by mutableStateOf(AppSettings())
+    private var showSettings by mutableStateOf(false)
     private var state by mutableStateOf(EarState.Idle)
     private var status by mutableStateOf("Idle. Mic and speaker do not run together.")
     private var sourceLabel by mutableStateOf("mic source not opened")
@@ -188,14 +192,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settings = SettingsStore.load(this)
+        inputSource = settings.defaultInput
+        band = settings.defaultBand
+        mode = settings.defaultMode
+        grid = settings.grid
+        applyPrimaryDial()
         heard = loadHeardHistory()
         savedAdif = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE).getString(ADIF_KEY, "").orEmpty()
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
         if (intent.getBooleanExtra("decode_js8_fixture", false)) decodeJs8Fixture()
-        val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (requestStartupFix(locationGranted)) requestOneFix()
-        else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (settings.gridFromLocation) askGrid()
         intent.getStringExtra("sdr_dial")?.let {
             dial = it
             parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
@@ -211,24 +219,31 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        BackHandler(enabled = state != EarState.Idle) { moveTaskToBack(true) }
-        MaterialTheme(colorScheme = darkColorScheme(
-            background = Color(0xFF0E1114), surface = Color(0xFF1A1F24),
-            primary = Color(0xFFE0A100), onBackground = Color(0xFFE8EEF2),
-            onSurface = Color(0xFFE8EEF2), onPrimary = Color(0xFF0E1114),
-            onSurfaceVariant = Color(0xFFB4C0C8), outline = Color(0xFF7D8A93),
-            surfaceVariant = Color(0xFF232A31),
-        )) {
+        BackHandler(enabled = state != EarState.Idle && !showSettings) { moveTaskToBack(true) }
+        val keepScreenOn = state != EarState.Idle && settings.keepScreenOn
+        LaunchedEffect(keepScreenOn) {
+            if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        Qso2goTheme(settings.nightMode) {
             Scaffold(
+                modifier = if (showSettings) Modifier.clearAndSetSemantics {} else Modifier,
                 topBar = {
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("QSO2Go · $CALLSIGN", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                if (settings.callsign.isBlank()) stringResource(R.string.station_title)
+                                else stringResource(R.string.station_title_with_callsign, settings.callsign),
+                                Modifier.weight(1f).padding(end = 8.dp),
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            UtcClock(Modifier.padding(end = 8.dp))
                             Text(
                                 state.name.uppercase(),
                                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 color = when (state) {
-                                    EarState.Listening -> Color(0xFF4CD964)
+                                    EarState.Listening -> if (LocalNight.current) MaterialTheme.colorScheme.onSurface else Color(0xFF4CD964)
                                     EarState.Playing -> MaterialTheme.colorScheme.primary
                                     EarState.Idle -> Color.Unspecified
                                 },
@@ -236,7 +251,19 @@ class MainActivity : ComponentActivity() {
                                 fontSize = 13.sp,
                             )
                         }
-                        Text("$band · $mode · $dial MHz", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("$band · $mode · $dial MHz", Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            val nightDescription = stringResource(if (settings.nightMode) R.string.night_mode_on else R.string.night_mode_off)
+                            TextButton(
+                                onClick = { updateSettings(settings.copy(nightMode = !settings.nightMode)) },
+                                modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = nightDescription },
+                            ) {
+                                Text(stringResource(if (settings.nightMode) R.string.night_toggle_day else R.string.night_toggle_night))
+                            }
+                            TextButton(onClick = { showSettings = true }, modifier = Modifier.heightIn(min = MinTouch)) {
+                                Text(stringResource(R.string.settings_title))
+                            }
+                        }
                         if (state != EarState.Idle) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(sourceLabel, Modifier.weight(1f), fontSize = 12.sp)
@@ -268,12 +295,14 @@ class MainActivity : ComponentActivity() {
             if (showReceivers) ReceiverPickerWindow()
             if (showSourcePicker) SourcePicker()
             if (confirmLog) ConfirmLogWindow()
+            if (showSettings) SettingsScreen(settings, ::updateSettings, ::askGrid) { showSettings = false }
         }
     }
 
     @Composable
     private fun MainTab() {
         Column(Modifier.fillMaxSize().verticalScroll(mainScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!settings.firstRunDone) FirstRunCard(settings.callsign, ::askGrid) { updateSettings(settings.copy(callsign = it, firstRunDone = true)) }
             Text("Station setup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
             Text("Input / source", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,19 +318,18 @@ class MainActivity : ComponentActivity() {
                 Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose mode, currently $mode" }) { Text("Mode: $mode", fontSize = 12.sp) }
                 Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose dial frequency" }) { Text("Dials", fontSize = 12.sp) }
             }
-            OutlinedTextField(value = dial, onValueChange = {
+            DialField(value = dial, onApply = {
                 dial = it; dialBanner = matchFrequency(it).banner
                 parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
                 retuneIfListening()
-            }, label = { Text("Dial MHz · manual entry") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }, modifier = Modifier.fillMaxWidth())
             Text(dialBanner, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
                 Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Stop receiving" }, enabled = state != EarState.Idle) { Text("Stop") }
             }
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
-            OutlinedTextField(value = grid, onValueChange = { grid = it.uppercase().take(6) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedTextField(value = grid, onValueChange = { updateGrid(it.uppercase().take(6)) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { askGrid() }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Use GPS once") }
@@ -355,9 +383,10 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp).background(Color.Black)
                         .semantics { contentDescription = "Waterfall, 0 to 3000 hertz, $listening" },
                 ) {
+                    val nightFilter = if (LocalNight.current) ColorFilter.tint(Color(0xFFB32020), BlendMode.Modulate) else null
                     Canvas(Modifier.fillMaxSize()) {
                         waterfallTick
-                        drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                        drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), colorFilter = nightFilter)
                     }
                     FrequencyTicks()
                     if (state == EarState.Idle) {
@@ -411,7 +440,10 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text("${localClock(item.utc, item.utcDate)} · ${displayHeardCall(item.callsign, item.mode)} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         Text("${item.band ?: "unknown band"} · ${item.mode ?: "unknown mode"}${item.js8Speed?.let { " $it" } ?: ""} · ${item.dialMhz ?: "unknown dial"} MHz", fontSize = 12.sp)
-                        Text(displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        Text(
+                            displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+                            color = if (isAddressedToStation(item, settings.callsign)) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                        )
                         if (item.report != null) Text(if (item.mode == "JS8") "Message contains ${item.report} · not receiver SNR" else "Report ${item.report}", fontSize = 12.sp)
                     }
                 }
@@ -586,13 +618,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun chipColors(selected: Boolean) = if (selected) {
         ButtonDefaults.buttonColors(
-            containerColor = Color(0xFFE0A100),
-            contentColor = Color(0xFF0E1114),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
         )
     } else {
         ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF1A1F24),
-            contentColor = Color(0xFFE8EEF2),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         )
     }
 
@@ -916,7 +948,7 @@ class MainActivity : ComponentActivity() {
                     status = "FT8 bridge, not WSJT-X. $text$statusDt"
                     val incoming = context.parse(text)
                     if (incoming.isNotEmpty()) {
-                        heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
+                        heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
                         saveHeardHistory(heard)
                     }
                 }
@@ -959,7 +991,7 @@ class MainActivity : ComponentActivity() {
                 mainHandler.post {
                     if (job.connectionGen != sdrGen || job.tuning != tuneGeneration) return@post
                     if (incoming.isNotEmpty()) {
-                        heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
+                        heard = mergeHeardDecodes(heard, incoming, limit = settings.historyLimit)
                         saveHeardHistory(heard)
                         val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
                         status = "JS8 ${slot.speed}: $summary · $shown on this dial"
@@ -987,6 +1019,19 @@ class MainActivity : ComponentActivity() {
         ) startListen() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    private fun updateSettings(updated: AppSettings) {
+        if (settings.grid != updated.grid) grid = updated.grid
+        settings = updated
+        SettingsStore.save(this, updated)
+    }
+
+    private fun updateGrid(value: String) {
+        grid = value
+        if ((value.isEmpty() || isValidGrid(value)) && value != settings.grid) {
+            updateSettings(settings.copy(grid = value))
+        }
+    }
+
     private fun askGrid() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
             == PackageManager.PERMISSION_GRANTED
@@ -1008,7 +1053,7 @@ class MainActivity : ComponentActivity() {
             override fun onLocationChanged(location: Location) {
                 manager.removeUpdates(this)
                 val computed = maidenhead(location.latitude, location.longitude)
-                grid = computed
+                updateGrid(computed)
                 userLat = location.latitude
                 userLon = location.longitude
                 gridNote = "GPS ${location.latitude.format()} ${location.longitude.format()} → $computed"
@@ -1018,7 +1063,7 @@ class MainActivity : ComponentActivity() {
             manager.requestLocationUpdates(provider, 0L, 0f, listener, mainLooper)
             manager.getLastKnownLocation(provider)?.let { last ->
                 val computed = maidenhead(last.latitude, last.longitude)
-                grid = computed
+                updateGrid(computed)
                 userLat = last.latitude
                 userLon = last.longitude
                 gridNote = "Last fix ${last.latitude.format()} ${last.longitude.format()} → $computed. Waiting for a fresh one."
@@ -1160,7 +1205,7 @@ class MainActivity : ComponentActivity() {
 
     private fun saveHeardHistory(entries: List<HeardDecode>) {
         getSharedPreferences(HEARD_PREFS, MODE_PRIVATE).edit()
-            .putString(HEARD_KEY, encodeHeardHistory(entries, HEARD_HISTORY_LIMIT))
+            .putString(HEARD_KEY, encodeHeardHistory(entries, settings.historyLimit))
             .apply()
     }
 
