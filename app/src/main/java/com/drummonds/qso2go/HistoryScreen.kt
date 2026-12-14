@@ -171,7 +171,7 @@ internal fun DecodeResults(
             }
         }
         if (compact) {
-            Text(stringResource(R.string.decode_rx_legend), fontSize = 11.sp)
+            Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp)
             if (mode == "JS8") Text(stringResource(R.string.decode_js8_legend), fontSize = 11.sp)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
@@ -202,6 +202,9 @@ internal fun DecodeResults(
         footer()
     }
 }
+
+internal fun rxLegendRes(local: Boolean): Int =
+    if (local) R.string.decode_rx_legend else R.string.decode_rx_legend_utc
 
 @Composable
 private fun DecodeGroupRow(
