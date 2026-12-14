@@ -178,6 +178,8 @@
     <string name="header_log">Log</string>
     <string name="header_main">Main</string>
     <string name="header_main_icon">⌂</string>
+    <string name="header_map">Map</string>
+    <string name="header_map_icon">◎</string>
     <string name="header_receive">Receive</string>
     <string name="header_receive_icon">≈</string>
     <string name="main_grid">My grid</string>
@@ -272,4 +274,6 @@
     <string name="text_afc_off">AFC off</string>
     <string name="text_squelch_on">Squelch on</string>
     <string name="text_squelch_off">Squelch off</string>
+    <string name="map_labels_toggle">Labels</string>
+    <string name="map_labels_toggle_description">Grid labels</string>
 </resources>

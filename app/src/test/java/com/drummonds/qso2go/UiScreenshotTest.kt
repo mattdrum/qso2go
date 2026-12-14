@@ -45,6 +45,7 @@ class UiScreenshotTest {
         rule.onNodeWithText("Receive").performClick(); rule.waitForIdle(); shot("02-receive")
         rule.onNodeWithText("History").performClick(); rule.waitForIdle(); shot("03-history")
         rule.onNodeWithText("Log").performClick(); rule.waitForIdle(); shot("04-log")
+        rule.onNodeWithText("Map").performClick(); rule.waitForIdle(); shot("05-map")
     }
 
     private fun setState(name: String, value: Any?) {

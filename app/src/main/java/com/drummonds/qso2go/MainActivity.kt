@@ -322,13 +322,14 @@ class MainActivity : ComponentActivity() {
                 },
                 bottomBar = {
                     NavigationBar {
-                        listOf("Main", "Receive", "History", "Log").forEach { name ->
+                        listOf("Main", "Receive", "History", "Log", "Map").forEach { name ->
                             NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
                                 icon = {
                                     Text(stringResource(when (name) {
                                         "Main" -> R.string.header_main_icon
                                         "Receive" -> R.string.header_receive_icon
                                         "History" -> R.string.header_history_icon
+                                        "Map" -> R.string.header_map_icon
                                         else -> R.string.history_selected_check
                                     }), Modifier.clearAndSetSemantics {})
                                 },
@@ -337,6 +338,7 @@ class MainActivity : ComponentActivity() {
                                         "Main" -> R.string.header_main
                                         "Receive" -> R.string.header_receive
                                         "History" -> R.string.header_history
+                                        "Map" -> R.string.header_map
                                         else -> R.string.header_log
                                     }))
                                 })
@@ -359,6 +361,7 @@ class MainActivity : ComponentActivity() {
                             remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
                             { selectedHeard = it }, historyScroll) { DecodeLogBar() }
                         "Log" -> LogTab()
+                        "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = settings.callsign)
                     }
                     }
                 }
