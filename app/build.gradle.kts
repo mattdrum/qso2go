@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+base {
+    archivesName.set("qso2go")
+}
+
 android {
     namespace = "com.drummonds.qso2go"
     compileSdk = 34
@@ -19,8 +23,8 @@ android {
         applicationId = "com.drummonds.qso2go"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "0.7.0"
+        versionCode = 46
+        versionName = "0.7.1"
         ndk {
             abiFilters += "arm64-v8a"
         }
