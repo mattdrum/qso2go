@@ -340,6 +340,13 @@ fun GridMapScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    MapToggle(
+                        stringResource(R.string.map_labels_toggle),
+                        gridLabels,
+                        description = stringResource(R.string.map_labels_toggle_description),
+                        modifier = Modifier.heightIn(min = MapTouch),
+                    ) { gridLabels = !gridLabels }
+                    MapToggle("Grid", gridLines) { gridLines = !gridLines }
                     MapPicker("Band", filter.band, listOf(null) + options.first, { it ?: "Mixed" }) {
                         filter = filter.copy(band = it)
                     }
@@ -353,13 +360,6 @@ fun GridMapScreen(
                             MapView.BOTH -> "Both"
                         }
                     }) { filter = filter.copy(view = it) }
-                    MapToggle(
-                        stringResource(R.string.map_labels_toggle),
-                        gridLabels,
-                        description = stringResource(R.string.map_labels_toggle_description),
-                        modifier = Modifier.heightIn(min = MapTouch),
-                    ) { gridLabels = !gridLabels }
-                    MapToggle("Grid", gridLines) { gridLines = !gridLines }
                     MapToggle("Grayline", grayline) { grayline = !grayline }
                     MapToggle("Paths", paths) { paths = !paths }
                     MapToggle("Online", online) { online = !online }
