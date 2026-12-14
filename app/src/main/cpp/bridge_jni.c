@@ -26,7 +26,7 @@ Java_com_drummonds_qrg_Js8Bridge_decodeWavNative(JNIEnv* env, jobject object, js
     if (path == NULL) return (*env)->NewStringUTF(env, "wav error: null path");
     const char* cpath = (*env)->GetStringUTFChars(env, path, NULL);
     if (cpath == NULL) return NULL;
-    char out[4096];
+    char out[16384];
     qrg_decode_js8_wav_speed(cpath, speed, out, sizeof(out));
     (*env)->ReleaseStringUTFChars(env, path, cpath);
     return (*env)->NewStringUTF(env, out);

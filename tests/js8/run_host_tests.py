@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Host/JNI regression runner. No network or installed Android device needed."""
+import array
 import ctypes
 import json
 import os
@@ -117,3 +118,69 @@ for speed_name in ['Normal', 'Fast', 'Turbo', 'Slow', 'Ultra']:
     others = [line for line in text.splitlines() if line and not line.startswith(speed_name + '\t')]
     assert others == [], (speed_name, others)
 print('all speeds decode without a selected speed: PASS')
+# A receive stream has no guaranteed UTC/transport alignment. A frame that
+# begins a full speed-period into a double-period window must still decode.
+import wave
+for speed_name, code, period in [('Normal',0,15),('Fast',1,10),('Turbo',2,6),('Slow',4,30),('Ultra',8,4)]:
+    wav = ROOT/'fixtures'/f'js8-{speed_name.lower()}-cq-kn4crd.wav'
+    with wave.open(str(wav)) as source:
+        audio = source.readframes(source.getnframes())
+    shifted = BUILD/f'js8-{speed_name.lower()}-unaligned.wav'
+    with wave.open(str(shifted),'wb') as target:
+        target.setnchannels(1); target.setsampwidth(2); target.setframerate(12000)
+        target.writeframes(bytes(period*12000*2)+audio)
+    out = ctypes.create_string_buffer(2048)
+    n = lib.qrg_decode_js8_wav_speed(os.fsencode(shifted),code,out,len(out))
+    assert (n,out.value.decode()) == (1,'KN4CRD: CQ CQ CQ EM73'), (speed_name,n,out.value)
+print('all speeds decode when full frame begins one period late: PASS')
+
+# Dozens of distinct Normal stations in one 3 kHz passband.
+import math
+crowd = json.loads((ROOT/'tests/js8/crowd_tones.json').read_text())
+spacing = {'Normal': 6.25, 'Fast': 10.0, 'Turbo': 20.0, 'Ultra': 31.25}
+symbols = {'Normal': 1920, 'Fast': 1200, 'Turbo': 600, 'Ultra': 384}
+starts = {'Normal': 0.5, 'Fast': 0.2, 'Turbo': 0.1, 'Ultra': 0.1}
+
+def mix_rows(rows):
+    mix = [0.0] * (15 * 12000)
+    for row in rows:
+        phase = 0.0
+        offset = round(starts[row['speed']] * 12000)
+        step = symbols[row['speed']]
+        span = 79 * step
+        freq = row['frequency_hz']
+        gap = spacing[row['speed']]
+        for symbol, tone in enumerate(int(t) for t in row['tones']):
+            for i in range(step):
+                pos = offset + symbol * step + i
+                if pos >= len(mix):
+                    break
+                phase += 2 * math.pi * (freq + gap * tone) / 12000
+                edge = min((symbol * step + i) / 120, (span - 1 - (symbol * step + i)) / 120, 1)
+                mix[pos] += 900 * math.sin(phase) * (0.5 - 0.5 * math.cos(math.pi * max(edge, 0)))
+    peak = max(abs(x) for x in mix) or 1
+    return array.array('h', [max(-32767, min(32767, round(x * 14000 / peak))) for x in mix])
+
+def write_mix(name, rows):
+    path = BUILD / name
+    with wave.open(str(path), 'wb') as target:
+        target.setnchannels(1); target.setsampwidth(2); target.setframerate(12000)
+        target.writeframes(mix_rows(rows).tobytes())
+    return path
+
+normals = [row for row in crowd if row['speed'] == 'Normal']
+out = ctypes.create_string_buffer(32768)
+n = lib.qrg_decode_js8_wav(os.fsencode(write_mix('js8-crowd-normal.wav', normals)), out, len(out))
+found = set(out.value.decode().splitlines())
+missing = [row['expected'] for row in normals if row['expected'] not in found]
+assert not missing and n >= 24, (n, missing)
+print(f'24 Normal stations in one 3 kHz passband: PASS ({n})')
+separated = [dict(normals[0], frequency_hz=400)]
+for row, freq in zip([r for r in crowd if r['speed'] != 'Normal'], (1100, 1800, 2500)):
+    separated.append(dict(row, frequency_hz=freq))
+n, text = decode_all(write_mix('js8-crowd-speeds.wav', separated))
+lines = set(text.splitlines())
+for row in separated:
+    label = f"{row['speed']}\t{row['expected']}"
+    assert label in lines, (label, n, text)
+print('mixed speeds in one 3 kHz passband: PASS')

@@ -67,7 +67,7 @@ static int js8_bp(const float llr[174], uint8_t message[87]) {
 static int js8_find_candidates(const ftx_waterfall_t *wf, ftx_candidate_t candidates[140]) {
     static const int costas[7] = {4,2,5,6,1,3,0};
     int count = 0;
-    for (int time = -6; time < 20; ++time)
+    for (int time = -6; time < wf->num_blocks - 73; ++time)
     for (int ts = 0; ts < wf->time_osr; ++ts)
     for (int fs = 0; fs < wf->freq_osr; ++fs)
     for (int freq = 0; freq + 7 < wf->num_bins; ++freq) {
@@ -207,7 +207,7 @@ static int unpack_js8(const uint8_t *bits, char *out, int size) {
 static unsigned le16(const unsigned char *p) { return p[0] | (unsigned)p[1]<<8; }
 static unsigned le32(const unsigned char *p) { return le16(p) | le16(p+2)<<16; }
 
-// Bounds-checked RIFF reader: mono 16-bit PCM, 12 kHz, one <=15-second slot.
+// Bounds-checked RIFF reader: mono 16-bit PCM, 12 kHz, at most two Slow periods.
 // Reject truncation, malformed headers and unsupported formats before DSP.
 static int js8_load_wav(const char *path, float *signal) {
     FILE *file = fopen(path,"rb");
@@ -229,7 +229,7 @@ static int js8_load_wav(const char *path, float *signal) {
                 || le32(header+8)!=24000 || le16(header+12)!=2 || le16(header+14)!=16) goto done;
             have_format = 1;
         } else if (!memcmp(header,"data",4)) {
-            if (!have_format || size%2 || size/2 < 79*384 || size/2 > 32*12000) goto done;
+            if (!have_format || size%2 || size/2 < 79*384 || size/2 > 60*12000) goto done;
             for (unsigned i=0;i<size/2;++i) {
                 unsigned char sample[2];
                 if (fread(sample,1,2,file)!=2) goto done;
@@ -249,7 +249,7 @@ int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     if (!path) { snprintf(out,out_len,"wav error"); return -1; }
-    float *signal = malloc(32 * 12000 * sizeof *signal);
+    float *signal = malloc(60 * 12000 * sizeof *signal);
     if (!signal) { snprintf(out,out_len,"memory error"); return -1; }
     int count = js8_load_wav(path,signal);
     if (count < 0) {
@@ -258,12 +258,22 @@ int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
     monitor_t mon;
     monitor_config_t cfg = {.f_min=200,.f_max=3000,.sample_rate=12000,.time_osr=2,.freq_osr=2,.protocol=FTX_PROTOCOL_FT8};
     monitor_init(&mon,&cfg);
+    // ft8_lib initializes for a 15 s slot; expand the waterfall for the entire
+    // bounded WAV before feeding it. Do not silently discard the second half.
+    if (count > 15 * 12000) {
+        free(mon.wf.mag);
+        mon.wf.max_blocks = count / mon.block_size;
+        mon.wf.mag = calloc((size_t)mon.wf.max_blocks * mon.wf.block_stride, sizeof *mon.wf.mag);
+        if (!mon.wf.mag) {
+            monitor_free(&mon); free(signal); snprintf(out,out_len,"memory error"); return -1;
+        }
+    }
     for (int i=0;i+mon.block_size<=count;i+=mon.block_size) monitor_process(&mon,signal+i);
     free(signal);
     ftx_candidate_t candidates[140];
     int total = js8_find_candidates(&mon.wf,candidates);
-    uint8_t seen[50][75]; int decoded=0,written=0;
-    for (int c=0;c<total && decoded<50;++c) {
+    uint8_t seen[80][75]; int decoded=0,written=0;
+    for (int c=0;c<total && decoded<80;++c) {
         float llr[174]; uint8_t bits[87]; char text[256];
         if (!js8_extract(&mon.wf,&candidates[c],llr) || !js8_bp(llr,bits)) continue;
         if (!unpack_js8(bits,text,sizeof text)) continue;
@@ -281,7 +291,7 @@ int qrg_decode_js8_wav(const char *path, char *out, int out_len) {
 
 static int js8_find_speed_candidates(const ftx_waterfall_t *wf, const int costas[3][7], ftx_candidate_t candidates[140]) {
     int count = 0;
-    for (int time = -8; time < 40; ++time)
+    for (int time = -8; time < wf->num_blocks - 73; ++time)
     for (int ts = 0; ts < wf->time_osr; ++ts)
     for (int fs = 0; fs < wf->freq_osr; ++fs)
     for (int freq = 0; freq + 7 < wf->num_bins; ++freq) {
@@ -319,8 +329,8 @@ static int js8_find_speed_candidates(const ftx_waterfall_t *wf, const int costas
 static int js8_decode_grid(const ftx_waterfall_t *wf, const int costas[3][7], char *out, int out_len) {
     ftx_candidate_t candidates[140];
     int total = js8_find_speed_candidates(wf, costas, candidates);
-    uint8_t seen[50][75]; int decoded=0, written=0;
-    for (int c=0;c<total && decoded<50;++c) {
+    uint8_t seen[80][75]; int decoded=0, written=0;
+    for (int c=0;c<total && decoded<80;++c) {
         float llr[174]; uint8_t bits[87]; char text[256];
         if (!js8_extract(wf,&candidates[c],llr) || !js8_bp(llr,bits)) continue;
         if (!unpack_js8(bits,text,sizeof text)) continue;
@@ -351,7 +361,7 @@ int qrg_decode_js8_wav_speed(const char *path, int speed, char *out, int out_len
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     if (!path) { snprintf(out,out_len,"wav error"); return -1; }
-    float *signal = malloc(32 * 12000 * sizeof *signal);
+    float *signal = malloc(60 * 12000 * sizeof *signal);
     if (!signal) { snprintf(out,out_len,"memory error"); return -1; }
     int count = js8_load_wav(path, signal);
     if (count < 79 * samples) {
@@ -409,7 +419,7 @@ int qrg_decode_js8_wav_all(const char *path, char *out, int out_len) {
     out[0] = 0;
     int found = 0, written = 0;
     for (int i = 0; i < 5; ++i) {
-        char one[1024];
+        char one[8192];
         int n = qrg_decode_js8_wav_speed(path, codes[i], one, sizeof one);
         if (n <= 0 || !strcmp(one, "no decode") || !strncmp(one, "wav error", 9)) continue;
         for (char *line = one; line && *line; ) {

@@ -1,0 +1,7 @@
+# JS8Call receive-side frame unpacker
+
+`app/src/main/cpp/js8_frame_unpack.cpp` ports the wire layouts, base-64 alphabet, compound/group and directed command tables, legacy Huffman table, and JSC dense-codeword receive path from `JS8_Main/Varicode.cpp` and `JS8_Mode/DecodedText.cpp` in JS8Call-improved. Copyright (C) 2018 Jordan Sherer <kn4crd@gmail.com>, GPL-3.0-or-later. The full upstream `JS8_JSC/JSC_map.cpp` is copied unmodified here with its original notice; `JS8_JSC/JSC.h` is a minimal Qt-free declaration for that table. See the original JS8Call-improved repository for upstream sources and complete license.
+
+Host test: `python3 tests/js8/test_js8_unpack.py`. On-air round trip: build the JS8Call host library and set `QRG_JS8CALL_LIB` for `python3 tests/js8/test_js8call_decoder.py`.
+
+The receiver returns the exact raw twelve-character frame if quality < 0.17, the frame is malformed, a protocol field is not recognized, a compressed word is incomplete, or the output buffer is insufficient. The frame header's JS8CallData bit is used to distinguish modern full-width dense data from legacy in-band data. This receiver does not reconstruct multi-frame messages or check inter-frame command checksums; standalone free-data fragments are shown as fragments. It does not attach frequency/SNR to presentation or establish that a plausible decode is actually an on-air station; DSP framing/quality and source authentication are separate concerns.

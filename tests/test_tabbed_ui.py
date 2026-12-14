@@ -23,8 +23,26 @@ class TabbedUiTest(unittest.TestCase):
     def test_receive_reserves_space_for_output_at_large_font(self):
         s = SOURCE.read_text()
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
-        self.assertIn('height(110.dp)', receive)
+        self.assertIn('waterfallExpanded', receive)
+        self.assertIn('Expand waterfall', receive)
+        self.assertIn('Collapse waterfall', receive)
+        self.assertIn('height(if (waterfallExpanded) 148.dp else 0.dp)', receive)
         self.assertNotIn('height(210.dp)', receive)
+        self.assertIn('Modifier.weight(1f)', receive)
+        self.assertIn('BandStrip(band, dial)', receive)
+        self.assertNotIn('Hide frequency reference', receive)
+        self.assertNotIn('gold: dial', s)
+        self.assertNotIn('clock not measured', receive)
+        self.assertNotIn('Reports are message content', receive)
+        self.assertIn('localClock(item.utc, item.utcDate)', s)
+        self.assertNotIn('${item.utc} UTC', s)
+
+    def test_sdr_directory_check_starts_before_choose(self):
+        s = SOURCE.read_text()
+        startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
+        self.assertIn('refreshReceivers()', startup)
+        choose = s.split('Text("Choose")')[0].split('Button(')[-1]
+        self.assertNotIn('refreshReceivers()', choose)
 
     def test_band_and_mode_changes_apply_table_primary_dial(self):
         s = SOURCE.read_text()
@@ -46,7 +64,7 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_old_receiver_pcm_and_retune_settling_are_guarded(self):
         s = SOURCE.read_text()
-        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) }', s)
+        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', s)
         self.assertIn('collectAfterMs = System.currentTimeMillis() + 1_000', s)
         self.assertIn('System.currentTimeMillis() >= collectAfterMs', s)
 
@@ -58,11 +76,11 @@ class TabbedUiTest(unittest.TestCase):
         js8 = s.split('private fun decodeJs8Slot')[1].split('private fun askMic')[0]
         self.assertIn('Js8Bridge.decodeWav', js8)
         self.assertIn('js8Speed = slot.speed', js8)
-        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen)', s)
+        self.assertIn('for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
         self.assertNotIn('JS8 speed', s)
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
-        self.assertIn('mode == "JS8"', receive)
+        self.assertIn('mode != "JS8"', receive)
         self.assertNotIn('JS8 decoder unavailable', s)
 
     def test_live_sdr_resampling_preserves_phase_across_packets(self):
@@ -87,17 +105,32 @@ class TabbedUiTest(unittest.TestCase):
     def test_sdr_pcm_teardown_excludes_inflight_callbacks(self):
         source = SOURCE.read_text()
         self.assertIn('private val sdrLock = Any()', source)
-        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) }', source)
+        self.assertIn('synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }', source)
         self.assertIn('synchronized(sdrLock) {', source.split('onTerminal = { reason ->')[1].split(').also')[0])
-        self.assertIn('decodeJs8Slot(slot, slot.pcm.copyOf(slot.samples), connectionGen)', source)
+        self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', source)
         self.assertIn('decodeSlot(ft8Slot.copyOf(15 * 12_000), connectionGen)', source)
 
     def test_all_decode_status_posts_are_generation_guarded(self):
         s = SOURCE.read_text()
         self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "Bridge busy. Slot skipped."', s)
-        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} busy. Slot skipped."', s)
+        self.assertNotIn('JS8 ${slot.speed} busy. Slot skipped.', s)
+        self.assertIn('slot.queue.offer(job)', s)
+        self.assertIn('status = "JS8 ${slot.speed}: $summary"', s)
         self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "FT8 bridge failed:', s)
-        self.assertIn('if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} failed:', s)
+        self.assertIn('if (job.connectionGen == sdrGen && job.tuning == tuneGeneration)', s)
+        self.assertIn('status = "JS8 ${slot.speed} failed: ${error.message}"', s)
+
+    def test_js8_live_collection_includes_boundary_packet(self):
+        s = SOURCE.read_text()
+        js8 = s.split('private fun feedJs8(')[1].split('private fun pushSdrWaterfall')[0]
+        self.assertIn('val receivedAtMs = System.currentTimeMillis()', s)
+        self.assertIn('onSdrPcm(rate, samples, gen, receivedAtMs)', s)
+        self.assertIn('slot.window.push(twelve)', js8)
+        self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', js8)
+        self.assertNotIn('if (!slot.collecting)', js8)
+
+        self.assertIn('val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"', s)
+        self.assertNotIn('"Search active FT8 decodes"', s)
 
     def test_log_is_confirmed_without_manufactured_date(self):
         s = SOURCE.read_text()

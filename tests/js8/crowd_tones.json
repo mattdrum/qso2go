@@ -1,0 +1,218 @@
+[
+  {
+    "speed": "Normal",
+    "call": "K4AA",
+    "grid": "EM70",
+    "frequency_hz": 350,
+    "tones": "4256130321271273114543354242203040574256130023703647372157231565100063644256130",
+    "expected": "K4AA: CQ CQ CQ EM70"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AB",
+    "grid": "EM71",
+    "frequency_hz": 440,
+    "tones": "4256130551107250626774644326532167664256130023703651663200031565110041264256130",
+    "expected": "K4AB: CQ CQ CQ EM71"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AC",
+    "grid": "EM72",
+    "frequency_hz": 530,
+    "tones": "4256130621644043253717267541356121234256130023703654154220631565120060524256130",
+    "expected": "K4AC: CQ CQ CQ EM72"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AD",
+    "grid": "EM73",
+    "frequency_hz": 620,
+    "tones": "4256130104760612115414440601204521014256130023703656445241431565130002404256130",
+    "expected": "K4AD: CQ CQ CQ EM73"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AE",
+    "grid": "EM74",
+    "frequency_hz": 710,
+    "tones": "4256130277061443775775257236373271364256130023703660736262231565140077224256130",
+    "expected": "K4AE: CQ CQ CQ EM74"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AF",
+    "grid": "EM75",
+    "frequency_hz": 800,
+    "tones": "4256130312047771064117226466141414014256130023703663227303031565150000744256130",
+    "expected": "K4AF: CQ CQ CQ EM75"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AG",
+    "grid": "EM76",
+    "frequency_hz": 890,
+    "tones": "4256130117400203767421227413365360634256130023703665520323631565160036624256130",
+    "expected": "K4AG: CQ CQ CQ EM76"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AH",
+    "grid": "EM77",
+    "frequency_hz": 980,
+    "tones": "4256130602267160546460331541456227264256130023703670011344431565170076124256130",
+    "expected": "K4AH: CQ CQ CQ EM77"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AI",
+    "grid": "EM78",
+    "frequency_hz": 1070,
+    "tones": "4256130142621316473175717647157526124256130023703672302365231565200035604256130",
+    "expected": "K4AI: CQ CQ CQ EM78"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AJ",
+    "grid": "EM79",
+    "frequency_hz": 1160,
+    "tones": "4256130105003143433035221754254007574256130023703674573406031565210013324256130",
+    "expected": "K4AJ: CQ CQ CQ EM79"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AK",
+    "grid": "EM70",
+    "frequency_hz": 1250,
+    "tones": "4256130477362512330220630734723776444256130023703677064426631565100015064256130",
+    "expected": "K4AK: CQ CQ CQ EM70"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AL",
+    "grid": "EM71",
+    "frequency_hz": 1340,
+    "tones": "4256130604432234435616712707761362134256130023703701355447431565110005104256130",
+    "expected": "K4AL: CQ CQ CQ EM71"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AM",
+    "grid": "EM72",
+    "frequency_hz": 1430,
+    "tones": "4256130450221441021626164641364527144256130023703703646470231565120041264256130",
+    "expected": "K4AM: CQ CQ CQ EM72"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AN",
+    "grid": "EM73",
+    "frequency_hz": 1520,
+    "tones": "4256130675443133423754644333727164714256130023703706137511031565130002644256130",
+    "expected": "K4AN: CQ CQ CQ EM73"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AO",
+    "grid": "EM74",
+    "frequency_hz": 1610,
+    "tones": "4256130362756304457332550767742570234256130023703710430531631565140006724256130",
+    "expected": "K4AO: CQ CQ CQ EM74"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AP",
+    "grid": "EM75",
+    "frequency_hz": 1700,
+    "tones": "4256130255066645136374352551650270044256130023703712721552431565150035144256130",
+    "expected": "K4AP: CQ CQ CQ EM75"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AQ",
+    "grid": "EM76",
+    "frequency_hz": 1790,
+    "tones": "4256130036747430723776266233114477414256130023703715212573231565160026744256130",
+    "expected": "K4AQ: CQ CQ CQ EM76"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AR",
+    "grid": "EM77",
+    "frequency_hz": 1880,
+    "tones": "4256130105375612665172046627503106214256130023703717503614031565170045304256130",
+    "expected": "K4AR: CQ CQ CQ EM77"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AS",
+    "grid": "EM78",
+    "frequency_hz": 1970,
+    "tones": "4256130377473407625711063731406545324256130023703721774634631565200015344256130",
+    "expected": "K4AS: CQ CQ CQ EM78"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AT",
+    "grid": "EM79",
+    "frequency_hz": 2060,
+    "tones": "4256130514203556350756503671755764564256130023703724265655431565210026664256130",
+    "expected": "K4AT: CQ CQ CQ EM79"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AU",
+    "grid": "EM70",
+    "frequency_hz": 2150,
+    "tones": "4256130316751176575472253761067444644256130023703726556676231565100014344256130",
+    "expected": "K4AU: CQ CQ CQ EM70"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AV",
+    "grid": "EM71",
+    "frequency_hz": 2240,
+    "tones": "4256130155710151334732303322627606654256130023703731047717031565110015644256130",
+    "expected": "K4AV: CQ CQ CQ EM71"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AW",
+    "grid": "EM72",
+    "frequency_hz": 2330,
+    "tones": "4256130052000073541644130506770435004256130023703733340737631565120056524256130",
+    "expected": "K4AW: CQ CQ CQ EM72"
+  },
+  {
+    "speed": "Normal",
+    "call": "K4AX",
+    "grid": "EM73",
+    "frequency_hz": 2420,
+    "tones": "4256130165745422065776751340340554424256130023703735631760431565130005464256130",
+    "expected": "K4AX: CQ CQ CQ EM73"
+  },
+  {
+    "speed": "Fast",
+    "call": "KN4CRD",
+    "grid": "EM73",
+    "frequency_hz": 500,
+    "tones": "0623541146161250352572646062371705341502364024276635076705671565130067002506413",
+    "expected": "KN4CRD: CQ CQ CQ EM73"
+  },
+  {
+    "speed": "Turbo",
+    "call": "KN4CRD",
+    "grid": "EM73",
+    "frequency_hz": 1600,
+    "tones": "0623541146161250352572646062371705341502364024276635076705671565130067002506413",
+    "expected": "KN4CRD: CQ CQ CQ EM73"
+  },
+  {
+    "speed": "Ultra",
+    "call": "KN4CRD",
+    "grid": "EM73",
+    "frequency_hz": 2400,
+    "tones": "0623541146161250352572646062371705341502364024276635076705671565130067002506413",
+    "expected": "KN4CRD: CQ CQ CQ EM73"
+  }
+]

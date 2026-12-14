@@ -11,6 +11,7 @@ data class HeardDecode(
     val mode: String? = null,
     val dialMhz: String? = null,
     val js8Speed: String? = null,
+    val utcDate: String? = null,
 )
 
 private val gridPattern = Regex("""^[A-R]{2}\d{2}(?:[A-X]{2})?$""")
@@ -53,5 +54,36 @@ fun mergeHeardDecodes(
     existing: List<HeardDecode>,
     incoming: List<HeardDecode>,
     limit: Int = 100,
-): List<HeardDecode> =
-    (incoming.asReversed() + existing).distinctBy { it.text to it.js8Speed }.take(limit)
+): List<HeardDecode> {
+    val combined = incoming.asReversed() + existing
+    val result = mutableListOf<HeardDecode>()
+    for (row in combined) {
+        val duplicateIndex = result.indexOfFirst { prior ->
+            prior.text == row.text && prior.js8Speed == row.js8Speed &&
+                prior.band == row.band && prior.mode == row.mode && prior.dialMhz == row.dialMhz &&
+                (row.mode != "JS8" || (row.utcDate != null && prior.utcDate == row.utcDate &&
+                    utcSecondsApart(prior.utc, row.utc) < when (row.js8Speed) {
+                        "Slow" -> 60
+                        "Normal" -> 30
+                        "Fast" -> 20
+                        "Turbo" -> 12
+                        "Ultra" -> 8
+                        else -> 0
+                    }))
+        }
+        if (duplicateIndex < 0) {
+            result += row
+        } else if (row.mode == "JS8" && row.utcDate != null &&
+            utcSecondsApart(row.utc, result[duplicateIndex].utc) > 0 &&
+            row.utc < result[duplicateIndex].utc) {
+            result[duplicateIndex] = result[duplicateIndex].copy(utc = row.utc)
+        }
+    }
+    return result.sortedWith(compareByDescending<HeardDecode> { it.utcDate ?: "" }.thenByDescending { it.utc }).take(limit)
+}
+
+private fun utcSecondsApart(a: String, b: String): Int {
+    val first = runCatching { java.time.LocalTime.parse(a) }.getOrNull() ?: return Int.MAX_VALUE
+    val second = runCatching { java.time.LocalTime.parse(b) }.getOrNull() ?: return Int.MAX_VALUE
+    return kotlin.math.abs(first.toSecondOfDay() - second.toSecondOfDay())
+}

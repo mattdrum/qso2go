@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
-    private var showStrip by mutableStateOf(true)
+    private var waterfallExpanded by mutableStateOf(true)
     private var showTunePicker by mutableStateOf(false)
     private var activeTab by mutableStateOf("Main")
     private var inputSource by mutableStateOf("Public SDR")
@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
             parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
         }
         if (intent.getBooleanExtra("sdr", false)) startSdr()
+        refreshReceivers()
     }
 
     override fun onStop() {
@@ -239,7 +240,7 @@ class MainActivity : ComponentActivity() {
                     if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: "Automatic receiver · nearest with GPS", fontSize = 12.sp)
                 }
                 Button(onClick = { showSourcePicker = true }) { Text("Source") }
-                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true; refreshReceivers() }) { Text("Choose") }
+                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }) { Text("Choose") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f)) { Text("Band: $band", fontSize = 12.sp) }
@@ -252,11 +253,6 @@ class MainActivity : ComponentActivity() {
                 retuneIfListening()
             }, label = { Text("Dial MHz · manual entry") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text(dialBanner, fontSize = 12.sp)
-            Text(when (mode) {
-                "FT8" -> "FT8 bridge on public SDR only. Not WSJT-X. Mic: waterfall only."
-                "JS8" -> "JS8 receive tries Normal, Fast, Turbo, Slow, and Ultra together. Speed is not selected on receive. Mic: waterfall only."
-                else -> "$mode decoder unavailable · frequency reference and waterfall only."
-            }, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
                 Button(onClick = { stopAll() }, enabled = state != EarState.Idle) { Text("Stop") }
@@ -289,7 +285,7 @@ class MainActivity : ComponentActivity() {
                         inputSource = source; showSourcePicker = false
                     }, modifier = Modifier.fillMaxWidth(), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(source) }
                 }
-                Text("Mic is capture-only. USB routing is not implemented in this build.", fontSize = 12.sp)
+                Text("Mic is capture-only.", fontSize = 12.sp)
             }
         }, confirmButton = { TextButton(onClick = { showSourcePicker = false }) { Text("Close") } })
     }
@@ -298,51 +294,57 @@ class MainActivity : ComponentActivity() {
     private fun ReceiveTab() {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            Text(if (state == EarState.Listening) sourceLabel else "No active input · start on Main. Last waterfall retained.", fontSize = 11.sp)
-            Column {
-                Box(Modifier.fillMaxWidth().height(110.dp).background(Color.Black)) {
+            if (state == EarState.Listening) Text(sourceLabel, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { waterfallExpanded = !waterfallExpanded }) {
+                    Text(if (waterfallExpanded) "Collapse waterfall" else "Expand waterfall")
+                }
+            }
+            if (waterfallExpanded) {
+                Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp).background(Color.Black)) {
                     Canvas(Modifier.fillMaxSize()) {
                         waterfallTick
                         drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
                     }
                     FrequencyTicks()
                 }
-                if (showStrip) BandStrip(band, dial)
+            } else {
+                Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp))
             }
-            TextButton(onClick = { showStrip = !showStrip }) { Text(if (showStrip) "Hide frequency reference" else "Show frequency reference") }
+            BandStrip(band, dial)
             if (mode != "FT8" && mode != "JS8") {
                 Text("$mode decoder unavailable", color = MaterialTheme.colorScheme.primary)
-                Text("This mode is a calling-frequency reference only. No text, image or audio decoder is connected. FT8 is not run under this mode.", fontSize = 13.sp)
-            } else {
-                Text(if (mode == "JS8") "JS8 all speeds · not JS8Call parity · clock not measured" else "SDR FT8 bridge · clock not measured", fontSize = 10.sp)
-                Text("Reports are message content, not receiver SNR.", fontSize = 10.sp)
-                Box(Modifier.weight(1f)) { DecodeList(decodesForContext(heard, band, mode, dial), false) }
             }
+            Box(Modifier.weight(1f)) { DecodeList(decodesForContext(heard, band, mode, dial), false) }
         }
     }
 
     @Composable
     private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
         val query = if (history) historyQuery else receiveQuery
-        val rows = entries.filter { item -> query.isBlank() || listOfNotNull(item.utc, item.band, item.mode, item.dialMhz, item.callsign, item.grid, item.report, item.text).any { it.contains(query, true) } }
+        val rows = entries.filter { item ->
+            val shown = localClock(item.utc, item.utcDate)
+            query.isBlank() || listOfNotNull(shown, item.utc, item.band, item.mode, item.dialMhz, item.js8Speed, item.callsign, item.grid, item.report, item.text).any { it.contains(query, true) }
+        }
+        val queryLabel = if (history) "Search history · call, grid, band, mode, dial" else "Search active $mode decodes"
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (history) Text("History · $band · $mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(if (history) "Search history · call, grid, band, mode, dial" else "Search active FT8 decodes") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = query, onValueChange = { if (history) historyQuery = it else receiveQuery = it }, label = { Text(queryLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text("${rows.size} matches · ${entries.size} stored${if (history) " · $band / $mode, all dials" else " on this dial"}", fontSize = 11.sp)
             if (rows.isEmpty()) Text(if (query.isBlank()) "No decodes yet." else "No matching decodes.", fontSize = 13.sp)
             LazyColumn(Modifier.weight(1f), state = if (history) historyScroll else receiveScroll, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(rows) { item ->
                     Column(Modifier.fillMaxWidth().background(if (selectedHeard == item) Color(0xFF25303A) else MaterialTheme.colorScheme.surface).clickable { selectedHeard = item }.padding(12.dp)) {
-                        Text("${item.utc} UTC · ${item.callsign ?: "unknown call"} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        Text("${localClock(item.utc, item.utcDate)} · ${displayHeardCall(item.callsign, item.mode)} · ${item.grid ?: "no grid"}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         Text("${item.band ?: "unknown band"} · ${item.mode ?: "unknown mode"}${item.js8Speed?.let { " $it" } ?: ""} · ${item.dialMhz ?: "unknown dial"} MHz", fontSize = 11.sp)
-                        Text(item.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                        if (item.report != null) Text("Message report: ${item.report} (not receiver SNR)", fontSize = 11.sp)
+                        Text(displayHeardText(item.text, item.mode), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        if (item.report != null) Text(if (item.mode == "JS8") "Message contains ${item.report} · not receiver SNR" else "Report ${item.report}", fontSize = 11.sp)
                     }
                 }
             }
             selectedHeard?.let { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selected ${item.callsign ?: "decode"} · not proof of a QSO", Modifier.weight(1f), fontSize = 11.sp)
+                    Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f), fontSize = 11.sp)
                     Button(onClick = { confirmLog = true }, enabled = item.callsign != null && item.band != null && item.mode != null && item.dialMhz != null) { Text("Log QSO…") }
                 }
             }
@@ -351,16 +353,22 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun LogTab() {
-        val records = savedAdif.split("<EOR>").filter { it.isNotBlank() }
+        val records = splitAdifRecords(savedAdif)
         val rows = records.filter { it.contains(logQuery, true) }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Local QSO log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-            Text("Saved ADIF, separate from heard history. Legacy records may contain unverified defaults. No export, import or editing yet.", fontSize = 12.sp)
             OutlinedTextField(value = logQuery, onValueChange = { logQuery = it }, label = { Text("Search saved ADIF · call, date, band, mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text("${rows.size} matches · ${records.size} saved records", fontSize = 11.sp)
+            if (records.any { !hasAdifManualUtcMarker(it) })
+                Text("Legacy entries may contain decode-derived UTC time/grid. Verify before using them.", fontSize = 11.sp)
             if (rows.isEmpty()) Text(if (logQuery.isBlank()) "No confirmed QSOs logged." else "No matching records.")
             LazyColumn(Modifier.weight(1f), state = logScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rows) { record -> Text(record + "<EOR>", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                items(rows) { record ->
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp)) {
+                        Text(if (hasAdifManualUtcMarker(record)) "Operator UTC date/time · confirmed contact" else "Legacy · time/grid may be decode-derived", fontSize = 11.sp)
+                        Text(record + "<EOR>", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    }
+                }
             }
         }
     }
@@ -368,16 +376,25 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ConfirmLogWindow() {
         var date by remember { mutableStateOf("") }
+        var time by remember { mutableStateOf("") }
+        var confirmedGrid by remember { mutableStateOf("") }
         val item = selectedHeard ?: return
         val validDate = runCatching { java.time.LocalDate.parse(date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isSuccess && date.length == 8
+        val validTime = Regex("\\d{2}:\\d{2}:\\d{2}").matches(time) && runCatching { java.time.LocalTime.parse(time) }.isSuccess
+        val normalizedGrid = confirmedGrid.trim().uppercase()
+        val validGrid = normalizedGrid.isEmpty() || Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2})?").matches(normalizedGrid)
         AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text("Confirm completed QSO") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Only log if you completed this contact. A decode is not a QSO.")
-                Text("${item.callsign} · ${item.band} · ${item.mode} · ${item.dialMhz} MHz · ${item.utc} UTC")
-                Text("History has no date. Enter the actual UTC contact date. Reports are omitted: the decoded report is not your received report.", fontSize = 12.sp)
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Actual UTC date YYYYMMDD") }, singleLine = true)
+            Column(Modifier.verticalScroll(remember { ScrollState(0) }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (item.mode == "JS8") "JS8 frame and callsign are unverified. Only log if you independently completed this contact." else "Only log if you completed this contact. A decode is not a QSO.")
+                Text("${displayHeardCall(item.callsign, item.mode)} · ${item.band} · ${item.mode} · ${item.dialMhz} MHz")
+                Text("Captured near ${localClock(item.utc, item.utcDate)} local; this is not the confirmed contact time.", fontSize = 12.sp)
+                if (item.mode == "JS8") Text(displayHeardText(item.text, item.mode), fontSize = 12.sp)
+                Text("Enter the actual completed contact date and time in UTC.", fontSize = 12.sp)
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Contact date UTC · YYYYMMDD") }, singleLine = true)
+                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Contact time UTC · HH:mm:ss") }, singleLine = true)
+                OutlinedTextField(value = confirmedGrid, onValueChange = { confirmedGrid = it.uppercase() }, label = { Text("Confirmed contact grid · optional") }, singleLine = true)
             }
-        }, confirmButton = { Button(onClick = { logSelectedDecode(date); confirmLog = false }, enabled = validDate) { Text("Confirm and save") } }, dismissButton = { TextButton(onClick = { confirmLog = false }) { Text("Cancel") } })
+        }, confirmButton = { Button(onClick = { logSelectedDecode(date, time, normalizedGrid); confirmLog = false }, enabled = validDate && validTime && validGrid) { Text("Confirm and save") } }, dismissButton = { TextButton(onClick = { confirmLog = false }) { Text("Cancel") } })
     }
 
     @Composable
@@ -385,7 +402,6 @@ class MainActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { showTunePicker = false }, title = { Text("Choose $tuneSection") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$band · $mode · band/mode changes set the main listed dial. Dials allows alternatives.", fontSize = 12.sp)
                 OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search $tuneSection") }, singleLine = true)
                 LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
                     when (tuneSection) {
@@ -418,9 +434,11 @@ class MainActivity : ComponentActivity() {
             title = { Text("Public SDR receivers · ${available.size} available") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (receiversLoading) CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
-                        Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 11.sp)
+                    if (receiversLoading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
+                            Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 11.sp)
+                        }
                     }
                     OutlinedTextField(
                         value = query,
@@ -446,7 +464,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             },
-            confirmButton = { Button(onClick = { showReceivers = false }) { Text("Close") } },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { refreshReceivers() }) { Text("Refresh") }
+                    Button(onClick = { showReceivers = false }) { Text("Close") }
+                }
+            },
         )
     }
 
@@ -542,11 +565,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Text(
-            "0–3000 Hz USB · gold: dial · blue: signal",
-            color = Color(0xFF9AA6AE),
-            fontSize = 12.sp,
-        )
     }
 
     private fun decodeFixture() {
@@ -568,22 +586,13 @@ class MainActivity : ComponentActivity() {
     private fun decodeJs8Fixture() {
         Thread {
             try {
-                val results = listOf(
-                    "js8-normal-cq-kn4crd.wav" to "Normal",
-                    "js8-normal-hello-world.wav" to "Normal",
-                    "js8-fast-cq-kn4crd.wav" to "Fast",
-                    "js8-turbo-cq-kn4crd.wav" to "Turbo",
-                    "js8-slow-cq-kn4crd.wav" to "Slow",
-                    "js8-ultra-cq-kn4crd.wav" to "Ultra",
-                ).map { (name, speed) ->
-                    val file = java.io.File(cacheDir, name)
-                    assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
-                    val text = Js8Bridge.decodeAll(file.absolutePath)
-                    check(text.lineSequence().any { it == "$speed\t${expectedJs8(name)}" }) { "$name -> $text" }
-                    name to text
-                }
-                Log.i("QRG", "JS8 all-speeds fixture PASS: ${results.joinToString(" | ") { "${it.first}=${it.second}" }}")
-                runOnUiThread { status = "JS8 all-speeds fixture PASS" }
+                val name = "js8call-directed-allcall-73.wav"
+                val file = java.io.File(cacheDir, name)
+                assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+                val text = Js8Bridge.decodeWav(file.absolutePath, 0)
+                check(text.lineSequence().any { it == "KN4CRD: @ALLCALL 73" }) { "$name -> $text" }
+                Log.i("QRG", "JS8Call synthetic fixture PASS (diagnostic, not RF): $name -> ${displayJs8DecodeResult(text)}")
+                runOnUiThread { status = "JS8Call synthetic fixture PASS · not received traffic" }
             } catch (error: Exception) {
                 Log.e("QRG", "JS8 fixture failed", error)
                 runOnUiThread { status = "JS8 fixture failed: ${error.message}" }
@@ -591,16 +600,13 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun expectedJs8(name: String): String =
-        if (name.endsWith("hello-world.wav")) "HELLO WORLD" else "KN4CRD: CQ CQ CQ EM73"
-
     private fun retuneIfListening() {
         synchronized(sdrLock) {
             tuneGeneration++
             collectAfterMs = System.currentTimeMillis() + 1_000
             collecting = false
             slotFill = 0
-            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+            js8Collectors.forEach { it.window.reset() }
             val hz = parseFrequency(dial) ?: return
             if (bandNear(hz) == null) return
             kiwi?.tune(dialKhz(hz))
@@ -645,7 +651,7 @@ class MainActivity : ComponentActivity() {
                 kiwi?.stop()
                 kiwi = null
                 collecting = false
-                js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+                js8Collectors.forEach { it.window.reset() }
             }
             stopListenNow()
             stopPlayback()
@@ -668,7 +674,7 @@ class MainActivity : ComponentActivity() {
         val gen = synchronized(sdrLock) { ++sdrGen }
         state = EarState.Listening
         status = "Checking which receivers answer."
-        sourceLabel = "SDR · bridge, not WSJT-X"
+        sourceLabel = "SDR"
         Thread {
             val lookup = if (listings.isEmpty()) KiwiClient.loadLive() else KiwiLookup(listings, 0, listings.size, listings.size)
             val live = lookup.listings
@@ -691,7 +697,7 @@ class MainActivity : ComponentActivity() {
 
     private fun connectSdr(listing: KiwiListing) {
         val hz = parseFrequency(dial) ?: return
-        sourceLabel = "SDR ${listing.place} · bridge, not WSJT-X"
+        sourceLabel = "SDR ${listing.place}"
         status = "Connecting ${listing.name}"
         QrgListeningService.start(this, "SDR", dial)
         sdrWrite = 0
@@ -699,10 +705,13 @@ class MainActivity : ComponentActivity() {
         sdrHop = 0
         sdrInputRate = 0
         collecting = false
-        js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+        js8Collectors.forEach { it.window.reset() }
         val gen = sdrGen
         kiwi = KiwiClient(
-            onPcm = { rate, samples -> synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen) } },
+            onPcm = { rate, samples ->
+                val receivedAtMs = System.currentTimeMillis()
+                synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }
+            },
             onText = { line -> Log.i("QRG", line); mainHandler.post { if (gen == sdrGen) status = line } },
             onTerminal = { reason ->
                 Log.i("QRG", reason)
@@ -713,7 +722,7 @@ class MainActivity : ComponentActivity() {
                         kiwi?.stop()
                         kiwi = null
                         collecting = false
-                        js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+                        js8Collectors.forEach { it.window.reset() }
                     }
                     QrgListeningService.stop(this)
                     state = EarState.Idle
@@ -723,20 +732,20 @@ class MainActivity : ComponentActivity() {
         ).also { it.start(listing, dialKhz(hz)) }
     }
 
-    private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int) {
+    private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int, receivedAtMs: Long) {
         if (rate <= 0) return
         if (rate != sdrInputRate) {
             sdrInputRate = rate
             decodeResampler = StreamingPcmResampler(rate, 12_000)
             waterfallResampler = StreamingPcmResampler(rate, SAMPLE_RATE)
             collecting = false
-            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+            js8Collectors.forEach { it.window.reset() }
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)))
         val twelve = decodeResampler.push(pcm)
         if (!supportsWidebandReceive(mode)) { collecting = false; return }
         if (mode == "JS8") {
-            for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen)
+            for (collector in js8Collectors) feedJs8(collector, twelve, connectionGen, receivedAtMs)
             return
         }
         val into = System.currentTimeMillis() % 15_000L
@@ -763,27 +772,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun feedJs8(slot: Js8Collector, twelve: ShortArray, connectionGen: Int) {
-        val into = System.currentTimeMillis() % js8PeriodMs(slot.speed)
-        if (!slot.collecting) {
-            if (into < 500 && System.currentTimeMillis() >= collectAfterMs) {
-                slot.collecting = true
-                slot.fill = 0
-                slot.generation = tuneGeneration
-                slot.band = band
-                slot.dial = dial
-                slot.utc = utcNow()
-            }
+    private fun feedJs8(slot: Js8Collector, twelve: ShortArray, connectionGen: Int, receivedAtMs: Long) {
+        if (receivedAtMs < collectAfterMs) {
+            slot.window.reset()
             return
         }
-        val n = minOf(slot.samples - slot.fill, twelve.size)
-        if (n > 0) {
-            twelve.copyInto(slot.pcm, slot.fill, 0, n)
-            slot.fill += n
-        }
-        if (slot.fill >= slot.samples) {
-            slot.collecting = false
-            decodeJs8Slot(slot, slot.pcm.copyOf(slot.samples), connectionGen)
+        for (captured in slot.window.push(twelve)) {
+            val capturedAtMs = receivedAtMs - js8PeriodMs(slot.speed)
+            decodeJs8Slot(slot, captured.pcm, connectionGen,
+                tuneGeneration, band, dial, utcAt(capturedAtMs), utcDateAt(capturedAtMs))
         }
     }
 
@@ -850,38 +847,57 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun decodeJs8Slot(slot: Js8Collector, pcm: ShortArray, connectionGen: Int) {
-        if (slot.generation != tuneGeneration) return
-        val gen = connectionGen
-        val tuning = tuneGeneration
-        if (slot.busy) {
-            mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} busy. Slot skipped." }
+    private fun decodeJs8Slot(slot: Js8Collector, pcm: ShortArray, connectionGen: Int,
+                              capturedTuning: Int, capturedBand: String, capturedDial: String,
+                              capturedUtc: String, capturedDate: String) {
+        if (capturedTuning != tuneGeneration) return
+        val job = Js8Job(pcm, connectionGen, capturedTuning, capturedBand, capturedDial, capturedUtc, capturedDate)
+        val start = slot.queue.offer(job) ?: return
+        runJs8Job(slot, start)
+    }
+
+    private fun runJs8Job(slot: Js8Collector, job: Js8Job) {
+        if (job.tuning != tuneGeneration) {
+            val next = slot.queue.finished()
+            if (next != null) runJs8Job(slot, next)
             return
         }
-        slot.busy = true
-        val capturedBand = slot.band
-        val capturedDial = slot.dial
-        val capturedUtc = slot.utc
         Thread {
             try {
                 val file = java.io.File(cacheDir, "sdr-js8-${slot.speed.lowercase()}.wav")
-                writePcmWav(file.absolutePath, pcm, 12_000)
+                writePcmWav(file.absolutePath, job.pcm, 12_000)
                 val text = Js8Bridge.decodeWav(file.absolutePath, js8SpeedCode(slot.speed))
-                Log.i("QRG", "JS8 ${slot.speed} bridge: $text")
+                Log.i("QRG", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")
                 val incoming = text.lineSequence().mapNotNull {
-                    parseHeardDecode(it, capturedUtc, capturedBand, "JS8", capturedDial)?.copy(js8Speed = slot.speed)
+                    parseHeardDecode(it, job.utc, job.band, "JS8", job.dial)
+                        ?.copy(js8Speed = slot.speed, utcDate = job.date)
                 }.toList()
+                val summary = when (incoming.size) {
+                    0 -> "no decode"
+                    1 -> displayHeardText(incoming[0].text, "JS8")
+                    else -> "${incoming.size} frames"
+                }
                 mainHandler.post {
-                    if (gen != sdrGen || tuning != tuneGeneration) return@post
-                    status = "JS8 ${slot.speed} decode, not a receive selection. $text"
+                    if (job.connectionGen != sdrGen || job.tuning != tuneGeneration) return@post
                     if (incoming.isNotEmpty()) {
                         heard = mergeHeardDecodes(heard, incoming, limit = HEARD_HISTORY_LIMIT)
                         saveHeardHistory(heard)
+                        val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
+                        status = "JS8 ${slot.speed}: $summary · $shown on this dial"
+                    } else if (!status.contains(" on this dial")) {
+                        status = "JS8 ${slot.speed}: $summary"
                     }
                 }
             } catch (error: Exception) {
-                mainHandler.post { if (gen == sdrGen && tuning == tuneGeneration) status = "JS8 ${slot.speed} failed: ${error.message}" }
-            } finally { slot.busy = false }
+                mainHandler.post {
+                    if (job.connectionGen == sdrGen && job.tuning == tuneGeneration) {
+                        status = "JS8 ${slot.speed} failed: ${error.message}"
+                    }
+                }
+            } finally {
+                val next = slot.queue.finished()
+                if (next != null) runJs8Job(slot, next)
+            }
         }.start()
     }
 
@@ -1068,13 +1084,13 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    private fun logSelectedDecode(dateUtc: String) {
+    private fun logSelectedDecode(dateUtc: String, timeUtc: String, confirmedGrid: String) {
         val selected = selectedHeard ?: return
         val capturedBand = selected.band ?: return
         val capturedDial = selected.dialMhz ?: return
         val capturedMode = selected.mode ?: return
-        if (dateUtc.length != 8 || runCatching { java.time.LocalDate.parse(dateUtc, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isFailure) return
-        val qso = qsoFromHeard(selected, capturedBand, capturedDial, dateUtc, capturedMode) ?: return
+        val qso = qsoFromHeard(selected, capturedBand, capturedDial, dateUtc, capturedMode,
+            timeUtc = timeUtc, gridConfirmed = confirmedGrid) ?: return
         val prefs = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE)
         val current = prefs.getString(ADIF_KEY, "").orEmpty()
         prefs.edit().putString(ADIF_KEY, current + qso.toAdif()).apply()
@@ -1090,7 +1106,7 @@ class MainActivity : ComponentActivity() {
             kiwi?.stop()
             kiwi = null
             collecting = false
-            js8Collectors.forEach { it.collecting = false; it.fill = 0 }
+            js8Collectors.forEach { it.window.reset() }
         }
         stopListenNow()
         stopPlayback()
@@ -1131,21 +1147,28 @@ class MainActivity : ComponentActivity() {
 }
 
 private class Js8Collector(val speed: String) {
-    val samples = js8SlotSamples(speed)
-    val pcm = ShortArray(samples)
-    var fill = 0
-    var collecting = false
-    @Volatile var busy = false
-    var generation = 0
-    var band = ""
-    var dial = ""
-    var utc = ""
+    val window = SlotPcmWindow(js8PeriodMs(speed))
+    val queue = Js8WorkQueue<Js8Job>()
 }
 
+private data class Js8Job(
+    val pcm: ShortArray,
+    val connectionGen: Int,
+    val tuning: Int,
+    val band: String,
+    val dial: String,
+    val utc: String,
+    val date: String,
+)
+
 private fun Double.format(): String = "%.4f".format(this)
-private fun utcNow(): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+private fun utcNow(): String = utcAt(System.currentTimeMillis())
+private fun utcAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
     .withZone(java.time.ZoneOffset.UTC)
-    .format(java.time.Instant.now())
+    .format(java.time.Instant.ofEpochMilli(epochMs))
+internal fun utcDateAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
+    .withZone(java.time.ZoneOffset.UTC)
+    .format(java.time.Instant.ofEpochMilli(epochMs))
 
 private fun waterfallColor(v: Float): Color {
     val x = v.coerceIn(0f, 1f)
