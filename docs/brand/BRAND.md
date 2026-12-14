@@ -127,3 +127,7 @@ system font.
 | `splash-preview.svg` | Source of `docs/screenshots/splash.png`. |
 | `concepts/` | The three explored concepts. |
 | `tools/make_brand.py` | Regenerates every asset above and the Android drawables. |
+
+## 9. Rule
+
+Branding art never lists specific modes; mode lists live in the README and in-app help.

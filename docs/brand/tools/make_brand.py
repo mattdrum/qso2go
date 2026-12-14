@@ -288,6 +288,9 @@ def waterfall_bg(W, H, x0, seed=7, alpha=1.0):
             s += f'<rect x="{tx:.0f}" y="{y:.0f}" width="{w*3}" height="3.4" rx="1.7" fill="{AMBER}" opacity="{a:.2f}"/>'
     return s
 
+# Branding art never lists specific modes (more modes keep coming); mode lists live in the README and in-app help.
+TAGLINE = "All-modes ham radio, on the go"
+
 def banners():
     # README hero 1280x320
     W, H = 1280, 320
@@ -295,7 +298,7 @@ def banners():
     ws = 0.0
     sub = REG.path("All-modes ham radio toolbox for Android", 34, 0, 0)[0]
     subw = REG.width("All-modes ham radio toolbox for Android", 34)
-    modes = MED.path("FT8   ·   JS8   ·   CW   ·   PSK31", 26, 0, 0, 0.06)[0]
+    modes = MED.path(TAGLINE, 26, 0, 0, 0.06)[0]
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}"><rect width="{W}" height="{H}" fill="{BG}"/>'
            f'<defs><linearGradient id="f" x1="0" x2="1"><stop offset="0" stop-color="{BG}" stop-opacity="1"/><stop offset="0.5" stop-color="{BG}" stop-opacity="0.75"/><stop offset="1" stop-color="{BG}" stop-opacity="0"/></linearGradient></defs>'
            f'{waterfall_bg(W, H, 700)}<rect x="0" y="0" width="900" height="{H}" fill="url(#f)"/>'
@@ -309,7 +312,7 @@ def banners():
     inner, ww, wh = wordmark("A", 230, 0)
     sc = 640 / ww
     sub = REG.path("All-modes ham radio toolbox for Android", 44, 0, 0)[0]; subw = REG.width("All-modes ham radio toolbox for Android", 44)
-    modes = MED.path("FT8   ·   JS8   ·   CW   ·   PSK31   ·   free & open source", 30, 0, 0, 0.05)[0]; modesw = MED.width("FT8   ·   JS8   ·   CW   ·   PSK31   ·   free & open source", 30, 0.05)
+    modes = MED.path(TAGLINE + "   ·   free & open source", 30, 0, 0, 0.05)[0]; modesw = MED.width(TAGLINE + "   ·   free & open source", 30, 0.05)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}"><rect width="{W}" height="{H}" fill="{BG}"/>'
            f'{waterfall_bg(W, H, 0, seed=11, alpha=0.55)}'
            f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}" opacity="0.55"/>'

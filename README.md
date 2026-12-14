@@ -6,7 +6,7 @@
 
 QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It is **listen-only by default**.
 
-> **Status:** 0.9.2 is an early debug test build. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
+> **Status:** 0.9.3 is an early debug test build. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
 
 ## Features
 
@@ -76,7 +76,7 @@ QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It i
 3. On the phone, allow installs from the browser or file manager you used to download it (*Install unknown apps*), then open the APK and tap **Install**.
 4. Requires **Android 8.0 (API 26) or newer**, on an **arm64** phone.
 
-With adb: `adb install -r qso2go-0.9.2-debug.apk`.
+With adb: `adb install -r qso2go-0.9.3-debug.apk`.
 
 Each release lists the APK's SHA-256 so you can check your download.
 
