@@ -1,0 +1,73 @@
+{
+ "generator": "tests/cwpsk/make_fixtures.py",
+ "reference": "fldigi 4.2.06 (Debian), AFC on, squelch off, CW tracking 5..40 WPM (CWSPEED 22, CWRANGE 18), audio fed in real time via PulseAudio",
+ "fixtures": {
+  "cw_20wpm_0dB": {
+   "mode": "CW",
+   "carrier_hz": 700,
+   "text": "CQ CQ DE K4MBD K4MBD K. W1AW DE K4MBD UR 579 QTH TN 73 TU",
+   "sample_rate": 8000,
+   "wpm": 20,
+   "snr_db": 0,
+   "seed": 11,
+   "fldigi_4_2_06": "K DE K4MBD K4MBD K. W1AW DE K4MBD UR 579 QTH TN 73 TU ",
+   "fldigi_cer_vs_text": 0.0877
+  },
+  "cw_35wpm_3dB_hand": {
+   "mode": "CW",
+   "carrier_hz": 650,
+   "text": "CQ CQ DE K4MBD K4MBD K. W1AW DE K4MBD UR 579 QTH TN 73 TU",
+   "sample_rate": 8000,
+   "wpm": 35,
+   "snr_db": 3,
+   "seed": 12,
+   "jitter": 0.1,
+   "drift_hz": 5,
+   "fade": 0.3,
+   "fldigi_4_2_06": "BD K4MBD K. W1AW DE K4MBD UR 579 QTH TN 73 TU ",
+   "fldigi_cer_vs_text": 0.2105
+  },
+  "cw_8wpm_3dB": {
+   "mode": "CW",
+   "carrier_hz": 800,
+   "text": "CQ K4MBD TN",
+   "sample_rate": 8000,
+   "wpm": 8,
+   "snr_db": 3,
+   "seed": 13,
+   "fldigi_4_2_06": "XT TTTT TM 4 M B D TN ",
+   "fldigi_cer_vs_text": 1.1818
+  },
+  "bpsk31_-8dB": {
+   "mode": "BPSK31",
+   "carrier_hz": 1000,
+   "text": "cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73!",
+   "sample_rate": 8000,
+   "snr_db": -8,
+   "seed": 14,
+   "drift_hz": 2,
+   "fldigi_4_2_06": "cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73!",
+   "fldigi_cer_vs_text": 0.0
+  },
+  "qpsk31_-3dB": {
+   "mode": "QPSK31",
+   "carrier_hz": 1500,
+   "text": "cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73!",
+   "sample_rate": 8000,
+   "snr_db": -3,
+   "seed": 15,
+   "fldigi_4_2_06": "cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73",
+   "fldigi_cer_vs_text": 0.0133
+  },
+  "bpsk63_0dB": {
+   "mode": "BPSK63",
+   "carrier_hz": 1200,
+   "text": "cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73! cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73!",
+   "sample_rate": 8000,
+   "snr_db": 0,
+   "seed": 16,
+   "fldigi_4_2_06": " cq de K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73! cq\nde K4MBD K4MBD pse k. W1AW de K4MBD: ur RST 599 in EM86, QRG 14.070? 73!",
+   "fldigi_cer_vs_text": 0.0
+  }
+ }
+}
