@@ -2,7 +2,7 @@
 
 # QSO2Go
 
-**An all-modes ham radio toolbox for Android.** Decode FT8, JS8, CW and PSK31 from your phone, watch the waterfall, keep a QSO log, and see who you've heard on a Maidenhead grid map.
+**An all-modes ham radio toolbox for Android.** Decode FT8, FT4, JS8, CW and PSK31 from your phone, watch the waterfall, keep a QSO log, and see who you've heard on a Maidenhead grid map.
 
 QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It is **listen-only by default**.
 
@@ -10,7 +10,7 @@ QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It i
 
 ## Features
 
-- **Digital mode receive:** FT8, JS8 (all five speeds: Normal, Fast, Turbo, Slow, Ultra), CW, and PSK31 (BPSK31, QPSK31 and BPSK63). Other modes listed in the picker say *decoder unavailable* rather than pretending to decode.
+- **Digital mode receive:** FT8, FT4, JS8 (Slow, Normal, Fast, Turbo and Ultra decoded simultaneously by default), CW, and PSK31 (BPSK31, QPSK31 and BPSK63). Other modes listed in the picker say *decoder unavailable* rather than pretending to decode.
 - **Listen-only by default.** Transmit is planned as an opt-in feature and is **not in this build**. Nothing the app decodes can key a radio.
 - **Waterfall** of the live input with a frequency scale. In CW and PSK31, tap the waterfall to tune the decoder carrier, and use AFC, squelch and ±10 Hz nudges.
 - **History** of heard decodes:
@@ -84,8 +84,8 @@ Each release lists the APK's SHA-256 so you can check your download.
 
 | Input | Status |
 |---|---|
-| Public web SDRs (KiwiSDR) | **Supported.** Pick a receiver, band, mode and dial. FT8, JS8, CW and PSK31 decode from it. |
-| Phone microphone | **Supported.** Decodes CW and PSK31, and shows the waterfall for FT8 and JS8. |
+| Public web SDRs (KiwiSDR) | **Supported.** Pick a receiver, band, mode and dial. FT8, FT4, JS8, CW and PSK31 decode from it. |
+| Phone microphone | **Supported.** Decodes FT8, FT4, CW and PSK31, and shows the waterfall for JS8. |
 | USB audio from a rig | Listed but **unavailable** in this build. |
 | Rig CAT (USB or Bluetooth) | Planned. |
 | USB SDRs (RTL-SDR, Airspy, SDRplay, HackRF, RX888) | Planned. |
@@ -128,7 +128,7 @@ QSO2Go is licensed under the GNU General Public License, version 3 or later. See
 | Component | Used for | License |
 |---|---|---|
 | [fldigi](https://github.com/w1hkj/fldigi) | CW and PSK receive | GPL-3.0 |
-| [ft8_lib](https://github.com/kgoba/ft8_lib) | Earlier FT8 bridge and test audio | MIT |
+| [ft8_lib](https://github.com/kgoba/ft8_lib) | FT4 decoder, earlier FT8 bridge and test audio | MIT |
 | [ft8mon](https://github.com/rtmrtmrtmrtm/ft8mon) by Robert Morris, AB1HL | FT8 decoder | MIT |
 | [JS8Call](https://github.com/jcodec/js8call) / JS8Call-improved | JS8 decoder | GPL-3.0 |
 | [FFTW](https://www.fftw.org/) | JS8 FFT | GPL-2.0 or later |

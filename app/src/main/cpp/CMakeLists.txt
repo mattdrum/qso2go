@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(FT8 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8mon)
+set(FT4 ${CMAKE_SOURCE_DIR}/../../../../third_party/ft8_lib)
 set(POCKETFFT ${CMAKE_SOURCE_DIR}/../../../../third_party/pocketfft)
 set(JS8 ${CMAKE_SOURCE_DIR}/../../../../third_party/js8call-improved)
 
@@ -32,7 +33,25 @@ set(FT8_SOURCES
 )
 set_source_files_properties(${FT8_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
 
+set(FT4_SOURCES
+    ft4_bridge.c
+    ${FT4}/common/monitor.c
+    ${FT4}/fft/kiss_fft.c
+    ${FT4}/fft/kiss_fftr.c
+    ${FT4}/ft8/constants.c
+    ${FT4}/ft8/crc.c
+    ${FT4}/ft8/decode.c
+    ${FT4}/ft8/ldpc.c
+    ${FT4}/ft8/message.c
+    ${FT4}/ft8/text.c
+)
+set_source_files_properties(${FT4_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "-O3"
+    COMPILE_DEFINITIONS "ldpc_decode=qso2go_ft4_ldpc_decode"
+)
+
 add_library(qso2goft8 SHARED
+    ${FT4_SOURCES}
     ${FT8_SOURCES}
     ${TEXTMODE_SOURCES}
     bridge_jni.c
@@ -44,6 +63,7 @@ add_library(qso2goft8 SHARED
 
 target_include_directories(qso2goft8 PRIVATE
     ${FT8}
+    ${FT4}
     ${POCKETFFT}
     ${FLDIGI}
     ${CMAKE_SOURCE_DIR}

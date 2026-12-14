@@ -7,6 +7,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSettingsTest {
+    @Test fun defaultsEnableAllJs8Speeds() {
+        assertEquals(setOf("Slow", "Normal", "Fast", "Turbo", "Ultra"), AppSettings().js8Speeds)
+    }
+
+    @Test fun storedJs8SpeedsKeepSupportedSelectionsAndRecoverEmptySets() {
+        assertEquals(setOf("Slow", "Turbo"), normalizeJs8Speeds(setOf("Slow", "Turbo", "unknown")))
+        assertEquals(allJs8Speeds, normalizeJs8Speeds(null))
+        assertEquals(allJs8Speeds, normalizeJs8Speeds(emptySet()))
+        assertEquals(allJs8Speeds, normalizeJs8Speeds(setOf("unknown")))
+    }
+
+    @Test fun js8SpeedTogglesKeepAtLeastOneSelection() {
+        val normal = setOf("Normal")
+        assertEquals(normal, toggleJs8Speed(normal, "Normal"))
+        val withFast = toggleJs8Speed(normal, "Fast")
+        assertEquals(setOf("Normal", "Fast"), withFast)
+        assertEquals(normal, toggleJs8Speed(withFast, "Fast"))
+    }
+
     @Test fun callsignNormalizesAndCapsLength() {
         assertEquals("K4MBD/P", normalizeCallsign("  k4-mbd/p! "))
         assertEquals("0123456789AB", normalizeCallsign("0123456789abcde"))

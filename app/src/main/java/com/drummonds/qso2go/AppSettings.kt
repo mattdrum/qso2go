@@ -4,6 +4,18 @@ package com.drummonds.qso2go
 import android.content.Context
 import java.util.Locale
 
+internal val allJs8Speeds = setOf("Slow", "Normal", "Fast", "Turbo", "Ultra")
+
+internal fun normalizeJs8Speeds(speeds: Set<String>?): Set<String> =
+    speeds?.intersect(allJs8Speeds)?.takeIf { it.isNotEmpty() } ?: allJs8Speeds
+
+internal fun toggleJs8Speed(speeds: Set<String>, speed: String): Set<String> = when {
+    speed !in allJs8Speeds -> speeds
+    speed !in speeds -> speeds + speed
+    speeds.size > 1 -> speeds - speed
+    else -> speeds
+}
+
 data class AppSettings(
     val callsign: String = "",
     val grid: String = "",
@@ -26,6 +38,7 @@ data class AppSettings(
     val rxOffsetHz: Int = 1500,
     val alertToMeSound: Boolean = false,
     val alertToMeVibrate: Boolean = false,
+    val js8Speeds: Set<String> = allJs8Speeds,
 )
 
 object SettingsStore {
@@ -52,6 +65,7 @@ object SettingsStore {
             firstRunDone = prefs.getBoolean("firstRunDone", defaults.firstRunDone),
             compactHistory = prefs.getBoolean("compactHistory", defaults.compactHistory),
             groupByCallsign = prefs.getBoolean("groupByCallsign", defaults.groupByCallsign),
+            js8Speeds = normalizeJs8Speeds(prefs.getStringSet("js8Speeds", null)),
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
             js8HideAutoReplies = prefs.getBoolean("js8HideAutoReplies", defaults.js8HideAutoReplies),
             js8HideFragments = prefs.getBoolean("js8HideFragments", defaults.js8HideFragments),
@@ -78,6 +92,7 @@ object SettingsStore {
             .putBoolean("firstRunDone", settings.firstRunDone)
             .putBoolean("compactHistory", settings.compactHistory)
             .putBoolean("groupByCallsign", settings.groupByCallsign)
+            .putStringSet("js8Speeds", normalizeJs8Speeds(settings.js8Speeds))
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)
             .putBoolean("js8HideAutoReplies", settings.js8HideAutoReplies)
             .putBoolean("js8HideFragments", settings.js8HideFragments)

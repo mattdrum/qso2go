@@ -2,6 +2,7 @@
 package com.drummonds.qso2go.map
 
 import com.drummonds.qso2go.HeardDecode
+import com.drummonds.qso2go.adifDisplayMode
 import com.drummonds.qso2go.splitAdifRecords
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -85,7 +86,7 @@ fun logQsosFromAdif(stored: String): List<LogQso> = splitAdifRecords(stored).map
     val call = fields["CALL"]?.let(::normalizedCall)?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
     val lotw = fields["LOTW_QSL_RCVD"].isConfirmed()
     LogQso(
-        call, grid4(fields["GRIDSQUARE"]), fields["BAND"]?.trim(), fields["MODE"]?.trim(),
+        call, grid4(fields["GRIDSQUARE"]), fields["BAND"]?.trim(), adifDisplayMode(fields),
         fields["QSO_DATE"]?.trim(), fields["TIME_ON"]?.trim(), fields["QSL_RCVD"].isConfirmed() || lotw, lotw,
     )
 }

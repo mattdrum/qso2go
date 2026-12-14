@@ -42,6 +42,8 @@
     <string name="settings_keep_screen_on">Keep screen on while receiving</string>
     <string name="settings_compact_history">Compact history</string>
     <string name="settings_group_history">Group history by callsign</string>
+    <string name="settings_js8">JS8</string>
+    <string name="settings_js8_speeds_help">JS8 decodes every selected speed at once. Turn off speeds you don\'t use to save battery.</string>
     <string name="settings_js8_filters">JS8 filters</string>
     <string name="settings_hide_heartbeats">Hide heartbeats</string>
     <string name="settings_hide_auto_replies">Hide ACK/SNR auto-replies</string>
@@ -57,10 +59,10 @@
     <string name="settings_limit_option">%1$d</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
-    <string name="settings_licence">GPL-3.0-or-later. Bundles ft8mon, pocketfft, FFTW and JS8Call-derived code; see the source repository for notices.</string>
+    <string name="settings_licence">GPL-3.0-or-later. Bundles ft8mon, ft8_lib, pocketfft, FFTW and JS8Call-derived code; see the source repository for notices.</string>
     <string name="welcome_title">Welcome to QSO2Go</string>
     <string name="welcome_receive_only">Listen only. QSO2Go is receive-only.</string>
-    <string name="welcome_inputs">Public SDR decodes FT8, JS8, CW and PSK31. Mic decodes CW and PSK31 and shows a waterfall only for FT8 and JS8.</string>
+    <string name="welcome_inputs">Public SDR decodes FT8, FT4, JS8, CW and PSK31. By default, JS8 decodes Slow, Normal, Fast, Turbo and Ultra simultaneously. Mic decodes FT8, FT4, CW and PSK31.</string>
     <string name="welcome_callsign">Set your callsign to highlight messages addressed to you.</string>
     <string name="welcome_location">Use my location for grid</string>
     <string name="welcome_done">Done</string>
@@ -172,6 +174,7 @@
     <string name="confirm_use_device_utc">Use device UTC now</string>
     <string name="confirm_warning">Only log if you completed this contact. A decode is not a QSO.</string>
     <string name="diag_fixture_notice">Fixture output is diagnostic only; never saved as heard traffic.</string>
+    <string name="diag_ft4_wav">Decode FT4 WAV</string>
     <string name="diag_ft8_fixture">FT8 fixture</string>
     <string name="diag_ft8_fixture_result">Fixture bridge, not WSJT-X: %1$s</string>
     <string name="diag_hide">Hide diagnostics</string>
@@ -238,8 +241,8 @@
     <string name="status_checking_receivers">Checking which receivers answer.</string>
     <string name="status_connecting">Connecting %1$s</string>
     <string name="status_ft8_dt">" · DT %1$s s"</string>
-    <string name="status_ft8_failed">FT8 bridge failed: %1$s</string>
-    <string name="status_ft8_result">FT8 bridge, not WSJT-X. %1$s%2$s</string>
+    <string name="status_ft_failed">%1$s decoder failed (%2$s)</string>
+    <string name="status_ft_result">%1$s decoder · %2$s%3$s</string>
     <string name="status_idle">Idle. Mic and speaker do not run together.</string>
     <string name="status_js8_failed">JS8 %1$s failed: %2$s</string>
     <string name="status_js8_frames">%1$d frames</string>

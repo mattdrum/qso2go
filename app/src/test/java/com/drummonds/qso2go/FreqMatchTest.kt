@@ -61,6 +61,15 @@ class FreqMatchTest {
     }
 
     @Test
+    fun ft4On40mUsesTheHalfKilohertzDial() {
+        val dial = tuneFor("FT4", "40m")!!
+        assertEquals(7_047_500L, dial.dialHz)
+        assertEquals("7.0475", mhzText(dial.dialHz))
+        assertEquals(dial.dialHz, parseFrequency("7.0475"))
+        assertEquals(7047.5, dialKhz(dial.dialHz), 0.0)
+    }
+
+    @Test
     fun sharedDialReturnsBothModes() {
         val hit = matchFrequency("10.140")
         assertTrue(hit.banner.contains("FT4"))

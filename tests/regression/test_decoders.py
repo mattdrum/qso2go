@@ -338,5 +338,89 @@ class CWPSKRegression(unittest.TestCase):
                 self.assertAlmostEqual(tracked, expected, delta=expected * tolerance)
 
 
+
+SPEED_CODES = {"Normal": 0, "Fast": 1, "Turbo": 2, "Slow": 4, "Ultra": 8}
+SPEED_PERIODS = {"Normal": 15, "Fast": 10, "Turbo": 6, "Slow": 30, "Ultra": 4}
+
+
+class FT4Regression(unittest.TestCase):
+    """Real off-air FT4 slots; reference = WSJT-X jt9 --ft4 -d 3 on the 7.5 s UTC slot."""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "tests" / "ft8"))
+        try:
+            from build_host import build
+        finally:
+            sys.path.pop(0)
+        cls.library, _ = build()
+
+    def test_on_air_matches_jt9(self):
+        decode = load_decoder(self.library, "qso2go_decode_ft4_wav")
+        total = recovered_total = 0
+        for name, case in TRUTH["ft4"].items():
+            with self.subTest(wav=name):
+                out = ctypes.create_string_buffer(OUT_LEN)
+                count = decode(os.fsencode(FIXTURES / name), out, len(out))
+                body = out.value.decode()
+                self.assertNotIn("wav error", body.lower())
+                decoded = {normalize_ft8(line.split("\t")[0]) for line in body.splitlines()} - {"", "no decode"}
+                expected = {normalize_ft8(line) for line in case["jt9"]}
+                recovered = decoded & expected
+                total += len(expected)
+                recovered_total += len(recovered)
+                print(f"{name}: {count} decoded, {len(recovered)}/{len(expected)} jt9 matched, "
+                      f"{len(decoded - expected)} extra", flush=True)
+                self.assertGreaterEqual(len(recovered), case["min_recovered"], body)
+        self.assertGreater(total, 0)
+
+    def test_native_contract(self):
+        decode = load_decoder(self.library, "qso2go_decode_ft4_wav")
+        out = ctypes.create_string_buffer(OUT_LEN)
+        self.assertEqual(decode(os.fsencode(FIXTURES / "ground_truth.json"), out, len(out)), -1)
+        self.assertIn("wav error", out.value.decode())
+
+
+class JS8SubmodeRegression(JS8Regression):
+    """Every JS8 submode, from upstream-encoder synthetic fixtures (desktop JS8Call 2.2.0 decodes all)."""
+    def decode(self, path, speed):
+        decode = load_decoder(self.library, "qso2go_decode_js8_wav_speed", with_speed=True)
+        out = ctypes.create_string_buffer(OUT_LEN)
+        count = decode(os.fsencode(path), SPEED_CODES[speed], out, len(out))
+        body = out.value.decode()
+        self.assertNotIn("wav error", body.lower())
+        return count, set(body.splitlines()) - {"no decode"}
+
+    def test_each_submode(self):
+        cases = TRUTH["js8_synth"]
+        self.assertEqual({case["speed"] for case in cases.values()}, set(SPEED_CODES))
+        for name, case in cases.items():
+            with self.subTest(wav=name):
+                _, decoded = self.decode(FIXTURES / name, case["speed"])
+                expected = set(case["messages"])
+                print(f"{name}: {len(decoded & expected)}/{len(expected)} at {case['snr_db_2500hz']} dB", flush=True)
+                self.assertEqual(decoded & expected, expected, decoded)
+                self.assertFalse(decoded - expected, decoded)
+
+    def test_simultaneous_all_speeds(self):
+        # Same audio, every speed on its own slot boundaries, two-period windows like SlotPcmWindow.
+        case = TRUTH["js8_mix"]
+        with wave.open(str(FIXTURES / case["file"])) as wav:
+            pcm = wav.readframes(wav.getnframes())
+        with tempfile.TemporaryDirectory() as tmp:
+            for speed, minimum in case["min_unique"].items():
+                stride = SPEED_PERIODS[speed] * 12000
+                found = set()
+                for end in range(2 * stride, len(pcm) // 2 + 1, stride):
+                    path = Path(tmp) / f"{speed}.wav"
+                    with wave.open(str(path), "wb") as out:
+                        out.setparams((1, 2, 12000, 0, "NONE", "not compressed"))
+                        out.writeframes(pcm[2 * (end - 2 * stride):2 * end])
+                    found |= self.decode(path, speed)[1]
+                expected = set(case["messages"][speed])
+                print(f"mix {speed}: {len(found & expected)}/{len(expected)} unique, "
+                      f"{len(found - expected)} false", flush=True)
+                self.assertGreaterEqual(len(found & expected), minimum, found)
+                self.assertFalse(found - expected, found)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

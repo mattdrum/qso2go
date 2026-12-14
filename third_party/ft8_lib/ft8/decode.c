@@ -192,6 +192,9 @@ int ftx_find_candidates(const ftx_waterfall_t* wf, int num_candidates, ftx_candi
     int (*sync_fun)(const ftx_waterfall_t*, const ftx_candidate_t*) = (wf->protocol == FTX_PROTOCOL_FT4) ? ft4_sync_score : ft8_sync_score;
     int num_tones = (wf->protocol == FTX_PROTOCOL_FT4) ? 4 : 8;
 
+    // Search all FT4 starts that leave room for the data symbols (last at FT4_NN - 6).
+    int min_time = wf->protocol == FTX_PROTOCOL_FT4 ? -5 : -10;
+    int max_time = wf->protocol == FTX_PROTOCOL_FT4 ? wf->num_blocks - (FT4_NN - 6) : 20;
     int heap_size = 0;
     ftx_candidate_t candidate;
 
@@ -202,7 +205,7 @@ int ftx_find_candidates(const ftx_waterfall_t* wf, int num_candidates, ftx_candi
     {
         for (candidate.freq_sub = 0; candidate.freq_sub < wf->freq_osr; ++candidate.freq_sub)
         {
-            for (candidate.time_offset = -10; candidate.time_offset < 20; ++candidate.time_offset)
+            for (candidate.time_offset = min_time; candidate.time_offset < max_time; ++candidate.time_offset)
             {
                 for (candidate.freq_offset = 0; (candidate.freq_offset + num_tones - 1) < wf->num_bins; ++candidate.freq_offset)
                 {

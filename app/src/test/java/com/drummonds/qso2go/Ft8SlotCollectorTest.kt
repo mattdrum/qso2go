@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Ft8SlotCollectorTest {
-    private class Stream(private val startMs: Long) {
-        val collector = Ft8SlotCollector()
+    private class Stream(private val startMs: Long, val collector: Ft8SlotCollector = Ft8SlotCollector()) {
         var samples = 0
         val captures = mutableListOf<Ft8SlotCollector.Capture>()
 
@@ -45,6 +44,26 @@ class Ft8SlotCollectorTest {
         val offset = 180_000 - 4
         assertArrayEquals(first.pcm.copyOfRange(offset, first.pcm.size),
             second.pcm.copyOfRange(0, first.pcm.size - offset))
+    }
+
+    @Test fun ft4CapturesHalfSecondBoundariesWithOneSecondLeadAndTail() {
+        val stream = Stream(5_500, Ft8SlotCollector(periodMs = 7_500, windowSamples = 114_000))
+        repeat(419) { stream.packet(size = 300) }
+        assertTrue(stream.captures.isEmpty())
+        stream.packet(size = 300)
+        val capture = stream.captures.single()
+        assertEquals(7_500L, capture.utcStartMs)
+        assertEquals(114_000, capture.pcm.size)
+        assertEquals(12_001.toShort(), capture.pcm.first())
+        assertEquals(126_000.toShort(), capture.pcm.last())
+    }
+
+    @Test fun ft4ConsecutiveWindowsOverlapByTwoSeconds() {
+        val stream = Stream(5_500, Ft8SlotCollector(periodMs = 7_500, windowSamples = 114_000))
+        repeat(720) { stream.packet(size = 300) }
+        val (first, second) = stream.captures
+        assertEquals(listOf(7_500L, 15_000L), stream.captures.map { it.utcStartMs })
+        assertArrayEquals(first.pcm.copyOfRange(90_000, 114_000), second.pcm.copyOfRange(0, 24_000))
     }
 
     @Test fun packetStraddlingBoundaryContributesSamplesOnBothSides() {

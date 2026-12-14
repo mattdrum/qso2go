@@ -1,287 +1,426 @@
 {
- "_about": "Real on-air audio recorded 2026-12-14 ~03:03-03:40 UTC from a public KiwiSDR (Westerville OH) USB, 12 kHz mono. Ham FT8/JS8 only. FT8 ground truth = WSJT-X 2.7.0 jt9 -8 -d 3 messages; JS8 = JS8Call-improved decoder output on this tree plus desktop JS8Call 2.2.0 frame counts.",
- "ft8": {
-  "ft8_40m_030945.wav": {
-   "window_s": 15,
-   "jt9": [
-    "5H1LM W1HZ DM33",
-    "5H1LM W4LB EM45",
-    "<...> K0GIG EN03",
-    "<...> K0TJL DM79",
-    "A41KB HC2GRC FI07",
-    "CM7ADV AB4BA DM79",
-    "CQ KK7PVM CN85",
-    "CQ KM7AQE DN40",
-    "CQ W5RL EM12",
-    "DP1POL KC0BRA DN30",
-    "DP1POL N8JMS EM89",
-    "FO5QB KE5GVA EM20",
-    "FO5QB KR4EIY RRR",
-    "FO5QB KS9J EM79",
-    "FO5QB NG4DX EM74",
-    "FO5QB W5CPB EM40",
-    "FO5QB W5RBD EL16",
-    "HA1BF N4GPR EL96",
-    "HP1EUA WW4REL R-04",
-    "J88IH K5IMG -08",
-    "J88IH KR4KYB EL99",
-    "K0PWO KF8GJO -15",
-    "K7LH AI4UC RR73",
-    "N4NF N5PEL R-09",
-    "N5PEL K4JJL EL96",
-    "N5RJR KM6HB DM13",
-    "NJ9U K0PWO DM79",
-    "W7OMB KF0WVO RRR",
-    "WA4UVH N4QEP RR73",
-    "WC7V K5RJM EM12",
-    "XE2V KB5SAV EM40",
-    "XE2V KB7AX DM33",
-    "XE2V XE2SSB -13",
-    "XQ3SK KD4RAX EL98"
-   ]
+  "_about": "Real on-air audio recorded 2026-12-14 ~03:03-03:40 UTC from a public KiwiSDR (Westerville OH) USB, 12 kHz mono. Ham FT8/JS8 only. FT8 ground truth = WSJT-X 2.7.0 jt9 -8 -d 3 messages; JS8 = JS8Call-improved decoder output on this tree plus desktop JS8Call 2.2.0 frame counts.",
+  "ft8": {
+    "ft8_40m_030945.wav": {
+      "window_s": 15,
+      "jt9": [
+        "5H1LM W1HZ DM33",
+        "5H1LM W4LB EM45",
+        "<...> K0GIG EN03",
+        "<...> K0TJL DM79",
+        "A41KB HC2GRC FI07",
+        "CM7ADV AB4BA DM79",
+        "CQ KK7PVM CN85",
+        "CQ KM7AQE DN40",
+        "CQ W5RL EM12",
+        "DP1POL KC0BRA DN30",
+        "DP1POL N8JMS EM89",
+        "FO5QB KE5GVA EM20",
+        "FO5QB KR4EIY RRR",
+        "FO5QB KS9J EM79",
+        "FO5QB NG4DX EM74",
+        "FO5QB W5CPB EM40",
+        "FO5QB W5RBD EL16",
+        "HA1BF N4GPR EL96",
+        "HP1EUA WW4REL R-04",
+        "J88IH K5IMG -08",
+        "J88IH KR4KYB EL99",
+        "K0PWO KF8GJO -15",
+        "K7LH AI4UC RR73",
+        "N4NF N5PEL R-09",
+        "N5PEL K4JJL EL96",
+        "N5RJR KM6HB DM13",
+        "NJ9U K0PWO DM79",
+        "W7OMB KF0WVO RRR",
+        "WA4UVH N4QEP RR73",
+        "WC7V K5RJM EM12",
+        "XE2V KB5SAV EM40",
+        "XE2V KB7AX DM33",
+        "XE2V XE2SSB -13",
+        "XQ3SK KD4RAX EL98"
+      ]
+    },
+    "ft8_40m_030845.wav": {
+      "window_s": 15,
+      "jt9": [
+        "5H1LM N0FX DN70",
+        "5H1LM W1HZ DM33",
+        "5H1LM W4LB EM45",
+        "<...> K0GIG EN03",
+        "A41KB HC2GRC FI07",
+        "AB0LR KG5PNN EM23",
+        "AC9HP KM7AQE -14",
+        "CQ AI4UC FM19",
+        "CQ W5RL EM12",
+        "CQ XE1YO DL90",
+        "CQ XE2SSB DL97",
+        "DP1POL AA1ZZ R-20",
+        "DP1POL KE5DM EM20",
+        "DP1POL N8JMS EM89",
+        "FO5QB KE5GVA EM20",
+        "FO5QB KR4EIY EL98",
+        "FO5QB W5CPB EM40",
+        "HP1EUA WW4REL R-04",
+        "K0PWO KF8GJO -15",
+        "K6CSG KK7PVM R+13",
+        "KF9UG W5COE RR73",
+        "KG7EL W4VIC -20",
+        "KN4ODS KF6VPA 73",
+        "N4NF N5PEL R-14",
+        "N5PEL K4JJL EL96",
+        "R2EC KA7QJN DM37",
+        "W7OMB KF0WVO RRR",
+        "WA0DYJ AK6ID -11",
+        "WC7V K5RJM EM12",
+        "XE2V KB5SAV EM40",
+        "XQ3SK KD4RAX EL98",
+        "ZS5KT KC0BRA DN30"
+      ]
+    },
+    "ft8_40m_030500.wav": {
+      "window_s": 15,
+      "jt9": [
+        "AA4QM AK6ID RR73",
+        "AD9DU AB7FM -07",
+        "CQ KC5UZI EM13",
+        "CQ N0KWA EM50",
+        "CQ VE7VU DN29",
+        "CQ XE2V DL95",
+        "CQ YV6BXN FK60",
+        "HK4EIC N4NF R-14",
+        "K6YYL CM7ADV FL10",
+        "KF4AAF YV5GPA R-07",
+        "KZ4ZD W7ZR DM26",
+        "N1IWP NJ6K DM12",
+        "NV1U K6CSG -20",
+        "VE7WXX KJ5RQG EL29",
+        "WA4UVH AA6MU -11"
+      ]
+    },
+    "ft8_40m_030900.wav": {
+      "window_s": 15,
+      "jt9": [
+        "AI4UC K7LH EL96",
+        "AJ6VY AB0LR -09",
+        "BG0DLA YV5GPA FK60",
+        "CQ KC5UZI EM13",
+        "CQ KF7JRD DN50",
+        "CQ XE2V DL95",
+        "K0TJL VE7VU -15",
+        "K4JJL N0KWA +24",
+        "K8LG AB7FM -09",
+        "K8LG YV6BXN -16",
+        "KK7PVM K6CSG RR73",
+        "KN4RNO KB2SLO R-07",
+        "W4UV K0MVH 73",
+        "W9DRH AA6MU RR73"
+      ]
+    },
+    "ft8_80m_032145.wav": {
+      "window_s": 15,
+      "jt9": [
+        "AF5RP XJ1M -06",
+        "CQ K0JV DN84",
+        "CQ KB5YNF EM45",
+        "CQ KD4YDD EM84",
+        "CQ KE2UK FN30",
+        "CQ KR4FLM EM66",
+        "CQ KX4YQ FM17",
+        "CQ UX5UO KO50",
+        "CQ W3SW FN22",
+        "K0HCV KB9WZH EM69",
+        "KB0PHX K8CW R+10",
+        "KD0GMY K0LLE EM96",
+        "KD0XD N1IWP 73",
+        "KD3CGE W3YNI 73",
+        "KD4FOT KW8CW EM75",
+        "KE4RCD I1FQH R-19",
+        "KE4RCD KN1OBI 73",
+        "KI5MFF W5RBD -21",
+        "KJ5DZV KJ5MVN EL29",
+        "KK7WAG VE6BMX +07",
+        "LY2CX W8GNM R-16",
+        "LY2CX WR5WD FM07",
+        "N4XRY KC1TQY FN31",
+        "NF1Z WB0DHB -01",
+        "RM9WN F5RRS JN36",
+        "VP2MAA K5FG R+03",
+        "VP2MAA WB8GW R+04",
+        "W2TP KD0QPC 73",
+        "W4VPK KD2TOM R-19",
+        "W5VOX KI5TKV EM04",
+        "W7YA VA3MBT +15",
+        "YO9IAB VE2DFY FN35",
+        "YY5EHT HB9CXZ RR73"
+      ]
+    },
+    "ft8_80m_032300.wav": {
+      "window_s": 15,
+      "jt9": [
+        "5B4AMX WB5HJV EM20",
+        "CQ KD0XD EN12",
+        "CQ KD5NSK EM34",
+        "CQ KE4RCD EM76",
+        "CQ KJ6LRN DM13",
+        "CQ N4XRY EM73",
+        "CQ PI26SANTA",
+        "CQ VE2OPC FN45",
+        "CQ W0RLD EM79",
+        "CQ W4MAA EM84",
+        "CQ W4VPK FM02",
+        "HB9CXZ KD2TC FM29",
+        "K8CW W7YA DM34",
+        "KB9RCA VA2HMD -15",
+        "KB9WZH K0HCV 73",
+        "KB9WZH UX5UO KO50",
+        "KC4ABE ND9M -10",
+        "KJ5MVN KJ5DZV +07",
+        "KR4FLM AA4LM EM77",
+        "KR4FLM WA5MD EM12",
+        "N1IWP KD4FOT RRR",
+        "OK1BLU NJ3T RR73",
+        "UA3UIL F5HNQ IN98",
+        "VE3IRR VP2MAA +06",
+        "VE6BMX KK7WAG R+05",
+        "W3YNI K8AGB EN90",
+        "XJ1M AF5RP R-21"
+      ]
+    },
+    "ft8_40m_030945_18s_delay0.0.wav": {
+      "window_s": 18,
+      "added_delay_s": 0.0,
+      "jt9": [
+        "5H1LM W1HZ DM33",
+        "5H1LM W4LB EM45",
+        "<...> K0GIG EN03",
+        "<...> K0TJL DM79",
+        "A41KB HC2GRC FI07",
+        "CM7ADV AB4BA DM79",
+        "CQ KK7PVM CN85",
+        "CQ KM7AQE DN40",
+        "CQ W5RL EM12",
+        "DP1POL KC0BRA DN30",
+        "DP1POL N8JMS EM89",
+        "FO5QB KE5GVA EM20",
+        "FO5QB KR4EIY RRR",
+        "FO5QB KS9J EM79",
+        "FO5QB NG4DX EM74",
+        "FO5QB W5CPB EM40",
+        "FO5QB W5RBD EL16",
+        "HA1BF N4GPR EL96",
+        "HP1EUA WW4REL R-04",
+        "J88IH K5IMG -08",
+        "J88IH KR4KYB EL99",
+        "K0PWO KF8GJO -15",
+        "K7LH AI4UC RR73",
+        "N4NF N5PEL R-09",
+        "N5PEL K4JJL EL96",
+        "N5RJR KM6HB DM13",
+        "NJ9U K0PWO DM79",
+        "W7OMB KF0WVO RRR",
+        "WA4UVH N4QEP RR73",
+        "WC7V K5RJM EM12",
+        "XE2V KB5SAV EM40",
+        "XE2V KB7AX DM33",
+        "XE2V XE2SSB -13",
+        "XQ3SK KD4RAX EL98"
+      ]
+    },
+    "ft8_40m_030945_18s_delay3.0.wav": {
+      "window_s": 18,
+      "added_delay_s": 3.0,
+      "jt9": [
+        "5H1LM W1HZ DM33",
+        "5H1LM W4LB EM45",
+        "<...> K0GIG EN03",
+        "<...> K0TJL DM79",
+        "A41KB HC2GRC FI07",
+        "CM7ADV AB4BA DM79",
+        "CQ KK7PVM CN85",
+        "CQ KM7AQE DN40",
+        "CQ W5RL EM12",
+        "DP1POL KC0BRA DN30",
+        "DP1POL N8JMS EM89",
+        "FO5QB KE5GVA EM20",
+        "FO5QB KR4EIY RRR",
+        "FO5QB KS9J EM79",
+        "FO5QB NG4DX EM74",
+        "FO5QB W5CPB EM40",
+        "FO5QB W5RBD EL16",
+        "HA1BF N4GPR EL96",
+        "HP1EUA WW4REL R-04",
+        "J88IH K5IMG -08",
+        "J88IH KR4KYB EL99",
+        "K0PWO KF8GJO -15",
+        "K7LH AI4UC RR73",
+        "N4NF N5PEL R-09",
+        "N5PEL K4JJL EL96",
+        "N5RJR KM6HB DM13",
+        "NJ9U K0PWO DM79",
+        "W7OMB KF0WVO RRR",
+        "WA4UVH N4QEP RR73",
+        "WC7V K5RJM EM12",
+        "XE2V KB5SAV EM40",
+        "XE2V KB7AX DM33",
+        "XE2V XE2SSB -13",
+        "XQ3SK KD4RAX EL98"
+      ]
+    }
   },
-  "ft8_40m_030845.wav": {
-   "window_s": 15,
-   "jt9": [
-    "5H1LM N0FX DN70",
-    "5H1LM W1HZ DM33",
-    "5H1LM W4LB EM45",
-    "<...> K0GIG EN03",
-    "A41KB HC2GRC FI07",
-    "AB0LR KG5PNN EM23",
-    "AC9HP KM7AQE -14",
-    "CQ AI4UC FM19",
-    "CQ W5RL EM12",
-    "CQ XE1YO DL90",
-    "CQ XE2SSB DL97",
-    "DP1POL AA1ZZ R-20",
-    "DP1POL KE5DM EM20",
-    "DP1POL N8JMS EM89",
-    "FO5QB KE5GVA EM20",
-    "FO5QB KR4EIY EL98",
-    "FO5QB W5CPB EM40",
-    "HP1EUA WW4REL R-04",
-    "K0PWO KF8GJO -15",
-    "K6CSG KK7PVM R+13",
-    "KF9UG W5COE RR73",
-    "KG7EL W4VIC -20",
-    "KN4ODS KF6VPA 73",
-    "N4NF N5PEL R-14",
-    "N5PEL K4JJL EL96",
-    "R2EC KA7QJN DM37",
-    "W7OMB KF0WVO RRR",
-    "WA0DYJ AK6ID -11",
-    "WC7V K5RJM EM12",
-    "XE2V KB5SAV EM40",
-    "XQ3SK KD4RAX EL98",
-    "ZS5KT KC0BRA DN30"
-   ]
+  "js8": {
+    "js8_normal_40m_031215.wav": {
+      "speed": "Normal",
+      "messages": [
+        "K7YXZ: KN6OEH HEARTBEAT SNR -20",
+        "KM5ZE: KN6OEH HEARTBEAT SNR -07",
+        "NT5DF: KN6OEH HEARTBEAT SNR -11"
+      ]
+    },
+    "js8_normal_40m_031100.wav": {
+      "speed": "Normal",
+      "messages": [
+        "K7YXZ: KD9MZP HEARTBEAT SNR -22",
+        "WB7TSQ: KD9MZP HEARTBEAT SNR -10"
+      ]
+    }
   },
-  "ft8_40m_030500.wav": {
-   "window_s": 15,
-   "jt9": [
-    "AA4QM AK6ID RR73",
-    "AD9DU AB7FM -07",
-    "CQ KC5UZI EM13",
-    "CQ N0KWA EM50",
-    "CQ VE7VU DN29",
-    "CQ XE2V DL95",
-    "CQ YV6BXN FK60",
-    "HK4EIC N4NF R-14",
-    "K6YYL CM7ADV FL10",
-    "KF4AAF YV5GPA R-07",
-    "KZ4ZD W7ZR DM26",
-    "N1IWP NJ6K DM12",
-    "NV1U K6CSG -20",
-    "VE7WXX KJ5RQG EL29",
-    "WA4UVH AA6MU -11"
-   ]
+  "ft4": {
+    "ft4_20m_1654150.wav": {
+      "jt9": [
+        "AA9RR W0LQB EM12",
+        "AD0CP KC1UVP FN42",
+        "AD0CP WE2N 73",
+        "CQ DX 3Z9W JO90",
+        "CQ K4RUM FN30",
+        "CQ NA M0RSJ IO70",
+        "CQ W1PLH FN31",
+        "EA1FCF KC1TQY FN31",
+        "EA1FCF WB0IWG EN06",
+        "F6EQZ K8TUK -04",
+        "K8TUK F4FDR -06",
+        "M7MEE F4HUN JO00",
+        "N0OTS AD8IO RR73",
+        "VE2OPC DG0BS JO60",
+        "W9AKS W6LEO RR73"
+      ],
+      "window_s": 9.5,
+      "min_recovered": 8,
+      "slot_utc": "2026-12-14 165415"
+    },
+    "ft4_20m_1656520.wav": {
+      "jt9": [
+        "DG0BS VE2OPC RR73",
+        "DK8IF AD0YN EM39",
+        "EA8DHH KC1TQY R-03",
+        "K4RUM W1BTB EL19",
+        "KD4EXS F6EQZ JN19",
+        "KN4ODS N0OTS R+20",
+        "M0RSJ AD8IO R+10",
+        "W1PLH KC1UVP FN42"
+      ],
+      "window_s": 9.5,
+      "min_recovered": 6,
+      "slot_utc": "2026-12-14 165652"
+    },
+    "ft4_20m_1654370.wav": {
+      "jt9": [
+        "AD0CP VE2OPC -07",
+        "CQ AB0EZ CN87",
+        "NF3R N0OTS EM27",
+        "W0LQB AA9RR RR73"
+      ],
+      "window_s": 9.5,
+      "min_recovered": 2,
+      "slot_utc": "2026-12-14 165437"
+    }
   },
-  "ft8_40m_030900.wav": {
-   "window_s": 15,
-   "jt9": [
-    "AI4UC K7LH EL96",
-    "AJ6VY AB0LR -09",
-    "BG0DLA YV5GPA FK60",
-    "CQ KC5UZI EM13",
-    "CQ KF7JRD DN50",
-    "CQ XE2V DL95",
-    "K0TJL VE7VU -15",
-    "K4JJL N0KWA +24",
-    "K8LG AB7FM -09",
-    "K8LG YV6BXN -16",
-    "KK7PVM K6CSG RR73",
-    "KN4RNO KB2SLO R-07",
-    "W4UV K0MVH 73",
-    "W9DRH AA6MU RR73"
-   ]
+  "js8_synth": {
+    "js8_synth_normal.wav": {
+      "speed": "Normal",
+      "snr_db_2500hz": -16,
+      "messages": [
+        "W1AW: @ALLCALL CQ CQ CQ FN31",
+        "G4ABC: @ALLCALL CQ CQ CQ IO91"
+      ],
+      "js8call_2_2_0_frames": 2
+    },
+    "js8_synth_fast.wav": {
+      "speed": "Fast",
+      "snr_db_2500hz": -12,
+      "messages": [
+        "N0CALL: @ALLCALL CQ CQ CQ EN34",
+        "JA1XYZ: @ALLCALL CQ CQ CQ PM95"
+      ],
+      "js8call_2_2_0_frames": 2
+    },
+    "js8_synth_turbo.wav": {
+      "speed": "Turbo",
+      "snr_db_2500hz": -8,
+      "messages": [
+        "KN4CRD: @ALLCALL CQ CQ CQ EM73",
+        "K9ABC: @ALLCALL CQ CQ CQ EN52"
+      ],
+      "js8call_2_2_0_frames": 2
+    },
+    "js8_synth_slow.wav": {
+      "speed": "Slow",
+      "snr_db_2500hz": -20,
+      "messages": [
+        "G4ABC: @ALLCALL CQ CQ CQ IO91",
+        "W1AW: @ALLCALL CQ CQ CQ FN31"
+      ],
+      "js8call_2_2_0_frames": 2
+    },
+    "js8_synth_ultra.wav": {
+      "speed": "Ultra",
+      "snr_db_2500hz": -6,
+      "messages": [
+        "W1AW: @ALLCALL CQ CQ CQ FN31",
+        "G4ABC: @ALLCALL CQ CQ CQ IO91"
+      ],
+      "js8call_2_2_0_frames": 2
+    }
   },
-  "ft8_80m_032145.wav": {
-   "window_s": 15,
-   "jt9": [
-    "AF5RP XJ1M -06",
-    "CQ K0JV DN84",
-    "CQ KB5YNF EM45",
-    "CQ KD4YDD EM84",
-    "CQ KE2UK FN30",
-    "CQ KR4FLM EM66",
-    "CQ KX4YQ FM17",
-    "CQ UX5UO KO50",
-    "CQ W3SW FN22",
-    "K0HCV KB9WZH EM69",
-    "KB0PHX K8CW R+10",
-    "KD0GMY K0LLE EM96",
-    "KD0XD N1IWP 73",
-    "KD3CGE W3YNI 73",
-    "KD4FOT KW8CW EM75",
-    "KE4RCD I1FQH R-19",
-    "KE4RCD KN1OBI 73",
-    "KI5MFF W5RBD -21",
-    "KJ5DZV KJ5MVN EL29",
-    "KK7WAG VE6BMX +07",
-    "LY2CX W8GNM R-16",
-    "LY2CX WR5WD FM07",
-    "N4XRY KC1TQY FN31",
-    "NF1Z WB0DHB -01",
-    "RM9WN F5RRS JN36",
-    "VP2MAA K5FG R+03",
-    "VP2MAA WB8GW R+04",
-    "W2TP KD0QPC 73",
-    "W4VPK KD2TOM R-19",
-    "W5VOX KI5TKV EM04",
-    "W7YA VA3MBT +15",
-    "YO9IAB VE2DFY FN35",
-    "YY5EHT HB9CXZ RR73"
-   ]
+  "js8_mix": {
+    "file": "js8_synth_mix_allspeeds.wav",
+    "snr_db_2500hz": -12,
+    "messages": {
+      "Normal": [
+        "K4MBD: @ALLCALL CQ CQ CQ EM86",
+        "W1AW: @ALLCALL CQ CQ CQ FN31"
+      ],
+      "Fast": [
+        "KN4CRD: @ALLCALL CQ CQ CQ EM73",
+        "N0CALL: @ALLCALL CQ CQ CQ EN34",
+        "W1AW: @ALLCALL CQ CQ CQ FN31"
+      ],
+      "Turbo": [
+        "G4ABC: @ALLCALL CQ CQ CQ IO91",
+        "JA1XYZ: @ALLCALL CQ CQ CQ PM95",
+        "KN4CRD: @ALLCALL CQ CQ CQ EM73",
+        "N0CALL: @ALLCALL CQ CQ CQ EN34",
+        "VE3XYZ: @ALLCALL CQ CQ CQ FN03"
+      ],
+      "Slow": [
+        "VE3XYZ: @ALLCALL CQ CQ CQ FN03"
+      ],
+      "Ultra": [
+        "G4ABC: @ALLCALL CQ CQ CQ IO91",
+        "JA1XYZ: @ALLCALL CQ CQ CQ PM95",
+        "K4MBD: @ALLCALL CQ CQ CQ EM86",
+        "KN4CRD: @ALLCALL CQ CQ CQ EM73",
+        "N0CALL: @ALLCALL CQ CQ CQ EN34",
+        "VE3XYZ: @ALLCALL CQ CQ CQ FN03",
+        "W1AW: @ALLCALL CQ CQ CQ FN31"
+      ]
+    },
+    "min_unique": {
+      "Normal": 2,
+      "Fast": 3,
+      "Turbo": 4,
+      "Ultra": 2
+    },
+    "note": "30 s stream; Slow needs a 60 s two-period window so it is gated by js8_synth_slow.wav instead."
   },
-  "ft8_80m_032300.wav": {
-   "window_s": 15,
-   "jt9": [
-    "5B4AMX WB5HJV EM20",
-    "CQ KD0XD EN12",
-    "CQ KD5NSK EM34",
-    "CQ KE4RCD EM76",
-    "CQ KJ6LRN DM13",
-    "CQ N4XRY EM73",
-    "CQ PI26SANTA",
-    "CQ VE2OPC FN45",
-    "CQ W0RLD EM79",
-    "CQ W4MAA EM84",
-    "CQ W4VPK FM02",
-    "HB9CXZ KD2TC FM29",
-    "K8CW W7YA DM34",
-    "KB9RCA VA2HMD -15",
-    "KB9WZH K0HCV 73",
-    "KB9WZH UX5UO KO50",
-    "KC4ABE ND9M -10",
-    "KJ5MVN KJ5DZV +07",
-    "KR4FLM AA4LM EM77",
-    "KR4FLM WA5MD EM12",
-    "N1IWP KD4FOT RRR",
-    "OK1BLU NJ3T RR73",
-    "UA3UIL F5HNQ IN98",
-    "VE3IRR VP2MAA +06",
-    "VE6BMX KK7WAG R+05",
-    "W3YNI K8AGB EN90",
-    "XJ1M AF5RP R-21"
-   ]
-  },
-  "ft8_40m_030945_18s_delay0.0.wav": {
-   "window_s": 18,
-   "added_delay_s": 0.0,
-   "jt9": [
-    "5H1LM W1HZ DM33",
-    "5H1LM W4LB EM45",
-    "<...> K0GIG EN03",
-    "<...> K0TJL DM79",
-    "A41KB HC2GRC FI07",
-    "CM7ADV AB4BA DM79",
-    "CQ KK7PVM CN85",
-    "CQ KM7AQE DN40",
-    "CQ W5RL EM12",
-    "DP1POL KC0BRA DN30",
-    "DP1POL N8JMS EM89",
-    "FO5QB KE5GVA EM20",
-    "FO5QB KR4EIY RRR",
-    "FO5QB KS9J EM79",
-    "FO5QB NG4DX EM74",
-    "FO5QB W5CPB EM40",
-    "FO5QB W5RBD EL16",
-    "HA1BF N4GPR EL96",
-    "HP1EUA WW4REL R-04",
-    "J88IH K5IMG -08",
-    "J88IH KR4KYB EL99",
-    "K0PWO KF8GJO -15",
-    "K7LH AI4UC RR73",
-    "N4NF N5PEL R-09",
-    "N5PEL K4JJL EL96",
-    "N5RJR KM6HB DM13",
-    "NJ9U K0PWO DM79",
-    "W7OMB KF0WVO RRR",
-    "WA4UVH N4QEP RR73",
-    "WC7V K5RJM EM12",
-    "XE2V KB5SAV EM40",
-    "XE2V KB7AX DM33",
-    "XE2V XE2SSB -13",
-    "XQ3SK KD4RAX EL98"
-   ]
-  },
-  "ft8_40m_030945_18s_delay3.0.wav": {
-   "window_s": 18,
-   "added_delay_s": 3.0,
-   "jt9": [
-    "5H1LM W1HZ DM33",
-    "5H1LM W4LB EM45",
-    "<...> K0GIG EN03",
-    "<...> K0TJL DM79",
-    "A41KB HC2GRC FI07",
-    "CM7ADV AB4BA DM79",
-    "CQ KK7PVM CN85",
-    "CQ KM7AQE DN40",
-    "CQ W5RL EM12",
-    "DP1POL KC0BRA DN30",
-    "DP1POL N8JMS EM89",
-    "FO5QB KE5GVA EM20",
-    "FO5QB KR4EIY RRR",
-    "FO5QB KS9J EM79",
-    "FO5QB NG4DX EM74",
-    "FO5QB W5CPB EM40",
-    "FO5QB W5RBD EL16",
-    "HA1BF N4GPR EL96",
-    "HP1EUA WW4REL R-04",
-    "J88IH K5IMG -08",
-    "J88IH KR4KYB EL99",
-    "K0PWO KF8GJO -15",
-    "K7LH AI4UC RR73",
-    "N4NF N5PEL R-09",
-    "N5PEL K4JJL EL96",
-    "N5RJR KM6HB DM13",
-    "NJ9U K0PWO DM79",
-    "W7OMB KF0WVO RRR",
-    "WA4UVH N4QEP RR73",
-    "WC7V K5RJM EM12",
-    "XE2V KB5SAV EM40",
-    "XE2V KB7AX DM33",
-    "XE2V XE2SSB -13",
-    "XQ3SK KD4RAX EL98"
-   ]
-  }
- },
- "js8": {
-  "js8_normal_40m_031215.wav": {
-   "speed": "Normal",
-   "messages": [
-    "K7YXZ: KN6OEH HEARTBEAT SNR -20",
-    "KM5ZE: KN6OEH HEARTBEAT SNR -07",
-    "NT5DF: KN6OEH HEARTBEAT SNR -11"
-   ]
-  },
-  "js8_normal_40m_031100.wav": {
-   "speed": "Normal",
-   "messages": [
-    "K7YXZ: KD9MZP HEARTBEAT SNR -22",
-    "WB7TSQ: KD9MZP HEARTBEAT SNR -10"
-   ]
-  }
- }
+  "_about_modes": "FT4: real on-air 14.080 MHz USB from the public KiwiSDR in Westerville OH, 2026-12-14 ~16:53-16:57 UTC, 12 kHz mono; window = 1 s lead + 7.5 s slot + 1 s; reference WSJT-X jt9 --ft4 -d 3 on the 7.5 s slot. JS8 js8_synth_*: synthetic, tones from the verbatim upstream JS8 encoder (tests/js8/upstream_encoder.cpp) plus Gaussian noise; desktop JS8Call 2.2.0 js8 -8 -b <submode> -d 3 decodes every message. Not off-air."
 }
