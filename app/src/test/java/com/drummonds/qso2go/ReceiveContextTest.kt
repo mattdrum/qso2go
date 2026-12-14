@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiveContextTest {
+    @Test fun micDecodesSupportedModes() {
+        for (mode in listOf("FT8", "FT4", "JS8", "CW", "PSK31")) {
+            assertTrue(mode, micDecodes(mode))
+        }
+        for (mode in listOf("WSPR", "RTTY", null)) {
+            assertFalse(mode, micDecodes(mode))
+        }
+    }
+
     @Test fun delayedDecodeUsesTheContextSavedAtSlotStart() {
         val captured = ReceiveContext("20m", "JS8", "14.078", "12:00:00")
         val retuned = ReceiveContext("40m", "FT8", "7.074", "12:00:15")

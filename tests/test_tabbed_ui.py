@@ -170,5 +170,21 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('name="log_search">Search saved ADIF', STRINGS)
         self.assertIn('Search history', SOURCE)
 
+    def test_mic_loop_feeds_every_wideband_mode_including_js8(self):
+        # Root cause of "JS8 on the mic never decodes": the mic loop only fed FT8/FT4.
+        s = ACTIVITY
+        mic = s.split('private fun startListen()')[1].split('private fun openMic')[0]
+        self.assertNotIn('isFtMode(mode)', mic)
+        self.assertIn('feedWideband(', mic)
+        live = s.split('private fun onSdrPcm')[1].split('private fun feedWideband')[0]
+        self.assertIn('feedWideband(', live)
+        wide = s.split('private fun feedWideband')[1].split('private fun feedFtSlot')[0]
+        self.assertIn('feedJs8(', wide)
+        self.assertIn('settings.js8Speeds', wide)
+        stop = s.split('private fun stopListenNow')[1].split('private fun stopPlayback')[0]
+        self.assertIn('js8Collectors.forEach { it.window.reset() }', stop)
+        self.assertNotIn('Mic input is waterfall-only', STRINGS)
+        self.assertIn('fun micDecodes', (PACKAGE / 'ReceiveContext.kt').read_text())
+
 if __name__ == '__main__':
     unittest.main()

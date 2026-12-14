@@ -62,7 +62,7 @@
     <string name="settings_licence">GPL-3.0-or-later. Bundles ft8mon, ft8_lib, pocketfft, FFTW and JS8Call-derived code; see the source repository for notices.</string>
     <string name="welcome_title">Welcome to QSO2Go</string>
     <string name="welcome_receive_only">Listen only. QSO2Go is receive-only.</string>
-    <string name="welcome_inputs">Public SDR decodes FT8, FT4, JS8, CW and PSK31. By default, JS8 decodes Slow, Normal, Fast, Turbo and Ultra simultaneously. Mic decodes FT8, FT4, CW and PSK31.</string>
+    <string name="welcome_inputs">Public SDR decodes FT8, FT4, JS8, CW and PSK31. By default, JS8 decodes Slow, Normal, Fast, Turbo and Ultra simultaneously. Mic decodes FT8, FT4, JS8, CW and PSK31.</string>
     <string name="welcome_callsign">Set your callsign to highlight messages addressed to you.</string>
     <string name="welcome_location">Use my location for grid</string>
     <string name="welcome_done">Done</string>
@@ -204,7 +204,7 @@
     <string name="main_start_receive">Start receive</string>
     <string name="main_station_setup">Station setup</string>
     <string name="receive_decoder_unavailable">%1$s decoder unavailable</string>
-    <string name="receive_mic_waterfall_only">Mic input is waterfall-only for now. Decoding needs the Public SDR source.</string>
+    <string name="receive_mic_waterfall_only">Mic input can\'t decode this mode yet. Pick FT8, FT4, JS8, CW or PSK31.</string>
     <string name="receive_not_receiving">Not receiving</string>
     <string name="receive_search">Search active %1$s decodes</string>
     <string name="receive_title">%1$s receive</string>

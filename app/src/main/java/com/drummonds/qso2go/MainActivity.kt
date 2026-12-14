@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
     private var state by mutableStateOf(EarState.Idle)
     private var status by mutableStateOf("")
     private var lastJs8CountStatus: String? = null
+    private var js8StatsSummary by mutableStateOf(Js8Stats.summary())
     private var sourceLabel by mutableStateOf("")
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
@@ -517,7 +518,8 @@ class MainActivity : ComponentActivity() {
         val receiveStatus: @Composable () -> Unit = {
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp,
                 maxLines = if (landscape) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (inputSource == "Mic" && !textMode && !isFtMode(mode)) {
+            if (mode == "JS8") Text(js8StatsSummary, fontSize = 12.sp)
+            if (inputSource == "Mic" && !textMode && !supportsWidebandReceive(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
@@ -1119,6 +1121,8 @@ class MainActivity : ComponentActivity() {
         sdrInputRate = 0
         resetFtCollectors()
         js8Collectors.forEach { it.window.reset() }
+        Js8Stats.reset()
+        js8StatsSummary = Js8Stats.summary()
         val gen = sdrGen
         var receivedAudio = false
         restartTextReceiver(12_000)
@@ -1209,10 +1213,15 @@ class MainActivity : ComponentActivity() {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
             return
         }
+        feedWideband(twelve, connectionGen, receivedAtMs)
+    }
+
+    private fun feedWideband(twelve: ShortArray, connectionGen: Int, receivedAtMs: Long) {
         if (!supportsWidebandReceive(mode)) { resetFtCollectors(); return }
         if (mode == "JS8") {
             for (collector in js8Collectors) {
                 if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)
+                else collector.window.reset()
             }
             return
         }
@@ -1320,6 +1329,10 @@ class MainActivity : ComponentActivity() {
                               capturedUtc: String, capturedDate: String) {
         if (capturedTuning != tuneGeneration) return
         val job = Js8Job(pcm, connectionGen, capturedTuning, capturedBand, capturedDial, capturedUtc, capturedDate)
+        Js8Stats.offered(slot.speed)
+        mainHandler.post {
+            if (connectionGen == sdrGen) js8StatsSummary = Js8Stats.summary()
+        }
         val start = slot.queue.offer(job) ?: return
         runJs8Job(slot, start)
     }
@@ -1331,6 +1344,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         Thread {
+            synchronized(sdrLock) {
+                if (job.connectionGen == sdrGen) Js8Stats.started(slot.speed)
+            }
             try {
                 val file = java.io.File(cacheDir, "sdr-js8-${slot.speed.lowercase()}.wav")
                 writePcmWav(file.absolutePath, job.pcm, 12_000)
@@ -1340,6 +1356,9 @@ class MainActivity : ComponentActivity() {
                     parseHeardDecode(it, job.utc, job.band, "JS8", job.dial)
                         ?.copy(js8Speed = slot.speed, utcDate = job.date)
                 }.toList()
+                synchronized(sdrLock) {
+                    if (job.connectionGen == sdrGen) Js8Stats.finished(slot.speed, incoming.size, job.utc)
+                }
                 val summary = when (incoming.size) {
                     0 -> getString(R.string.status_no_decode)
                     1 -> displayHeardText(incoming[0].text, "JS8")
@@ -1357,12 +1376,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
+                synchronized(sdrLock) {
+                    if (job.connectionGen == sdrGen) Js8Stats.failed(slot.speed, error.message ?: error.javaClass.simpleName)
+                }
+                Log.e("QSO2Go", "JS8 failed (${slot.speed})", error)
                 mainHandler.post {
                     if (job.connectionGen == sdrGen && job.tuning == tuneGeneration && slot.speed in settings.js8Speeds) {
                         status = getString(R.string.status_js8_failed, slot.speed, error.message)
                     }
                 }
             } finally {
+                Log.i("QSO2Go", Js8Stats.summary().lineSequence().joinToString(" | "))
+                mainHandler.post {
+                    if (job.connectionGen == sdrGen) js8StatsSummary = Js8Stats.summary()
+                }
                 val next = slot.queue.finished()
                 if (next != null) runJs8Job(slot, next)
             }
@@ -1457,6 +1484,9 @@ class MainActivity : ComponentActivity() {
         restartTextReceiver(SAMPLE_RATE)
         val gen = synchronized(sdrLock) {
             resetFtCollectors()
+            js8Collectors.forEach { it.window.reset() }
+            Js8Stats.reset()
+            js8StatsSummary = Js8Stats.summary()
             ++sdrGen
         }
         listenThread = Thread {
@@ -1481,9 +1511,8 @@ class MainActivity : ComponentActivity() {
                 val receivedAtMs = System.currentTimeMillis()
                 receiver?.feed(buf, n)
                 synchronized(sdrLock) {
-                    if (gen == sdrGen && isFtMode(mode)) {
-                        feedFtSlot(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
-                    }
+                    if (gen == sdrGen && supportsWidebandReceive(mode))
+                        feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
                 }
                 var max = 0
                 for (i in 0 until n) {
@@ -1673,6 +1702,7 @@ class MainActivity : ComponentActivity() {
             synchronized(sdrLock) {
                 sdrGen++
                 resetFtCollectors()
+                js8Collectors.forEach { it.window.reset() }
             }
         }
         listenThread?.join(500)

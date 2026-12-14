@@ -85,7 +85,7 @@ Each release lists the APK's SHA-256 so you can check your download.
 | Input | Status |
 |---|---|
 | Public web SDRs (KiwiSDR) | **Supported.** Pick a receiver, band, mode and dial. FT8, FT4, JS8, CW and PSK31 decode from it. |
-| Phone microphone | **Supported.** Decodes FT8, FT4, CW and PSK31, and shows the waterfall for JS8. |
+| Phone microphone | **Supported.** Decodes FT8, FT4, JS8 (all speeds), CW and PSK31. |
 | USB audio from a rig | Listed but **unavailable** in this build. |
 | Rig CAT (USB or Bluetooth) | Planned. |
 | USB SDRs (RTL-SDR, Airspy, SDRplay, HackRF, RX888) | Planned. |

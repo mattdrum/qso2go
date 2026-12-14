@@ -20,6 +20,9 @@ fun supportsWidebandReceive(mode: String): Boolean = isFtMode(mode) || mode == "
 
 fun supportsTextReceive(mode: String): Boolean = mode == "CW" || mode == "PSK31"
 
+fun micDecodes(mode: String?): Boolean =
+    mode != null && (isFtMode(mode) || mode == "JS8" || supportsTextReceive(mode))
+
 fun js8SpeedCode(name: String): Int = when (name) {
     "Fast" -> 1
     "Turbo" -> 2
