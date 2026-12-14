@@ -107,7 +107,7 @@ Measured 2026-12-14 on this branch. Harness lives outside the repo (fldigi runs 
 
 ### Reading these tables
 
-- ARRL clips: 15–40 WPM decode at 0–0.7% CER against the printed text (fldigi 0.3–1.8%). The 5 and 10 WPM files are the exception for both decoders (13–24%): the practice files start with a long announcement and speed changes, and both decoders' WPM trackers lock onto the wrong speed (the tracked WPM column shows ~14.5). Not fixed.
+- ARRL clips: 15–40 WPM decode at 0–0.7% CER against the printed text (fldigi 0.3–1.8%). The 5 and 10 WPM files are the exception for both decoders (13–24%): both decoders' WPM trackers lock onto the wrong speed (tracked WPM column shows ~14.5; cause not investigated). Not fixed.
 - Synthetic CW, +10 and 0 dB: 0–3% for every speed from 5 to 40 WPM, tuned, 80 Hz mistuned and auto carrier. fldigi fails outright on some of these (empty output at 20 and 40 WPM +10 dB with its default settings, wrong speed at 5 WPM).
 - Synthetic CW at -5 dB and the hand-sent (jitter, drift, QSB) files are where it is weakest: 40 WPM -5 dB is 58.8% (fldigi 50.8%), 25 WPM hand-sent 29.6% (fldigi 24.8%). Those are not good enough to rely on; they are listed as open.
 - On-air CW samples without known text (sigidwiki clips with several overlapping stations) disagree with fldigi by 36–67% — neither decoder is right on them; these rows show disagreement only. Cw_morse.wav is a case where QSO2Go reads "HA8A HA8A TEST …" and fldigi does not.
