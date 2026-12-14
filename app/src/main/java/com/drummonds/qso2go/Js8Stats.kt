@@ -45,6 +45,22 @@ internal object Js8Stats {
     }
 
     @Synchronized
+    fun compactSummary(enabled: Set<String>): String {
+        if (bySpeed.values.none { it.windows > 0 }) return "JS8 · no windows yet"
+
+        val total = bySpeed.values.sumOf { it.frames }
+        val frameLabel = if (total == 1) "frame" else "frames"
+        val speeds = listOf("Normal", "Fast", "Turbo", "Ultra", "Slow")
+            .filter { it in enabled }
+            .joinToString(" ") { speed ->
+                val frames = bySpeed[speed]?.frames ?: 0
+                if (frames > 0) "${speed.first()}$frames" else speed.first().toString()
+            }
+        val summary = "JS8 · $total $frameLabel"
+        return if (speeds.isEmpty()) summary else "$summary · $speeds"
+    }
+
+    @Synchronized
     fun summary(): String {
         if (bySpeed.isEmpty()) return "JS8: no audio windows yet"
         return bySpeed.entries.joinToString("\n") { (speed, counts) ->

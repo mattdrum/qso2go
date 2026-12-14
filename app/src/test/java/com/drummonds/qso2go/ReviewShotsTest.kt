@@ -77,7 +77,7 @@ private fun seedReview(useFt8: Boolean, nightMode: Boolean) {
 class ReviewShotsJs8Test : ReviewShotBase(ft8 = false) {
     @Test fun shots() {
         rule.mainClock.autoAdvance = false
-        click("History"); shot("history-js8")
+        rule.openTab("History"); settle(); shot("history-js8")
         expandJs8Group(); shot("history-js8-expanded")
         click("To me"); shot("history-js8-tome")
     }
@@ -89,8 +89,8 @@ class ReviewShotsJs8Test : ReviewShotBase(ft8 = false) {
 class ReviewShotsFt8Test : ReviewShotBase(ft8 = true) {
     @Test fun shots() {
         rule.mainClock.autoAdvance = false
-        click("Receive"); shot("receive-ft8")
-        click("History"); shot("history-ft8")
+        rule.openTab("Receive"); settle(); shot("receive-ft8")
+        rule.openTab("History"); settle(); shot("history-ft8")
         click("Group by call")
         click("CQ DX JA1XYZ PM95", substring = true); shot("history-ft8-selected-detail")
     }
@@ -102,7 +102,7 @@ class ReviewShotsFt8Test : ReviewShotBase(ft8 = true) {
 class ReviewShotsNightTest : ReviewShotBase(ft8 = false, night = true) {
     @Test fun shots() {
         rule.mainClock.autoAdvance = false
-        click("History"); expandJs8Group(); shot("history-js8-night")
+        rule.openTab("History"); settle(); expandJs8Group(); shot("history-js8-night")
     }
 }
 
@@ -112,7 +112,7 @@ class ReviewShotsNightTest : ReviewShotBase(ft8 = false, night = true) {
 class ReviewShotsLandscapeTest : ReviewShotBase(ft8 = false) {
     @Test fun shots() {
         rule.mainClock.autoAdvance = false
-        click("Receive"); shot("receive-js8-landscape")
-        click("History"); shot("history-js8-landscape")
+        rule.openTab("Receive"); settle(); shot("receive-js8-landscape")
+        rule.openTab("History"); settle(); shot("history-js8-landscape")
     }
 }

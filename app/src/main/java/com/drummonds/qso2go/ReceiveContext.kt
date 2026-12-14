@@ -14,6 +14,13 @@ data class ReceiveContext(
     }.toList()
 }
 
+/** Returns the waterfall height in dp, or 0 to fill the available height. */
+fun waterfallHeightDp(expanded: Boolean, landscape: Boolean): Int = when {
+    !expanded -> 56
+    landscape -> 0
+    else -> 160
+}
+
 internal fun isFtMode(mode: String?): Boolean = mode == "FT8" || mode == "FT4"
 
 fun supportsWidebandReceive(mode: String): Boolean = isFtMode(mode) || mode == "JS8"

@@ -76,7 +76,7 @@ internal fun DecodeCompactContent(
     modifier: Modifier = Modifier,
     showDetails: Boolean = false,
 ) {
-    val time = item.utc.replace(":", "").ifBlank { stringResource(R.string.decode_missing) }
+    val time = decodeClock(item.utc, item.utcDate, LocalUseLocalTime.current).ifBlank { stringResource(R.string.decode_missing) }
     val call = item.callsign ?: displayHeardCall(null, item.mode)
     val snr = item.snrDb?.let { String.format(Locale.ROOT, "%+03d", it) }
     val mode = if (item.mode == "JS8") {

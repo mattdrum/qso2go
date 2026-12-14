@@ -13,6 +13,31 @@ class Js8StatsTest {
         Js8Stats.reset()
     }
 
+    @Test fun compactSummaryShowsNoWindowsUntilOneIsOffered() {
+        assertEquals("JS8 · no windows yet", Js8Stats.compactSummary(allJs8Speeds))
+        Js8Stats.started("Normal")
+        assertEquals("JS8 · no windows yet", Js8Stats.compactSummary(allJs8Speeds))
+        Js8Stats.offered("Normal")
+        assertEquals("JS8 · 0 frames · N F T U S", Js8Stats.compactSummary(allJs8Speeds))
+    }
+
+    @Test fun compactSummaryTotalsAllFramesAndShowsEnabledSpeedsInOrder() {
+        Js8Stats.offered("Fast")
+        Js8Stats.finished("Fast", 4, "12:00:00")
+        Js8Stats.offered("Normal")
+        Js8Stats.finished("Normal", 8, "12:00:15")
+
+        assertEquals("JS8 · 12 frames · N8 F4 T U S", Js8Stats.compactSummary(allJs8Speeds))
+        assertEquals("JS8 · 12 frames · F4 S", Js8Stats.compactSummary(setOf("Slow", "Fast")))
+        assertEquals("JS8 · 12 frames", Js8Stats.compactSummary(emptySet()))
+    }
+
+    @Test fun compactSummaryUsesSingularForOneFrame() {
+        Js8Stats.offered("Turbo")
+        Js8Stats.finished("Turbo", 1, "12:00:00")
+        assertEquals("JS8 · 1 frame · T1", Js8Stats.compactSummary(setOf("Turbo")))
+    }
+
     @Test fun summaryCountsWindowsAndDecodedFramesPerSpeed() {
         repeat(3) {
             Js8Stats.offered("Normal")

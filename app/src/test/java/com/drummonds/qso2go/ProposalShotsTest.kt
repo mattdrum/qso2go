@@ -4,7 +4,6 @@ package com.drummonds.qso2go
 import android.content.Context
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -48,7 +47,7 @@ abstract class ShotBase {
     init { System.setProperty("roborazzi.test.record", "true") }
     abstract val rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, MainActivity>
     fun shot(name: String) { rule.mainClock.advanceTimeBy(500); rule.onRoot().captureRoboImage("build/outputs/ui-shots/$name.png") }
-    fun tab(name: String) { rule.onNodeWithText(name).performClick(); rule.mainClock.advanceTimeBy(500) }
+    fun tab(name: String) { rule.openTab(name); rule.mainClock.advanceTimeBy(500) }
     fun setState(name: String, value: Any?) {
         val field = MainActivity::class.java.getDeclaredField(name + "\$delegate")
         field.isAccessible = true
@@ -70,7 +69,7 @@ class ProposalShotsFt8Test : ShotBase() {
         tab("Receive"); shot("p02-receive-columns")
         tab("History"); shot("p03-history-ft8-grouped")
         tab("Log"); shot("p05-log-formatted")
-        setState("showSettings", true); shot("p06-settings")
+        tab("Settings"); shot("p06-settings")
     }
 }
 

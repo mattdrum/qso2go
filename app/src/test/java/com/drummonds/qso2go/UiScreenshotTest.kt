@@ -3,9 +3,7 @@ package com.drummonds.qso2go
 
 import android.content.Context
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -42,10 +40,10 @@ class UiScreenshotTest {
 
     @Test fun tabs() {
         shot("01-main")
-        rule.onNodeWithText("Receive").performClick(); rule.waitForIdle(); shot("02-receive")
-        rule.onNodeWithText("History").performClick(); rule.waitForIdle(); shot("03-history")
-        rule.onNodeWithText("Log").performClick(); rule.waitForIdle(); shot("04-log")
-        rule.onNodeWithText("Map").performClick(); rule.waitForIdle(); shot("05-map")
+        rule.openTab("Receive"); rule.waitForIdle(); shot("02-receive")
+        rule.openTab("History"); rule.waitForIdle(); shot("03-history")
+        rule.openTab("Log"); rule.waitForIdle(); shot("04-log")
+        rule.openTab("Map"); rule.waitForIdle(); shot("05-map")
     }
 
     private fun setState(name: String, value: Any?) {
@@ -68,7 +66,7 @@ class UiScreenshotTest {
         rule.activityRule.scenario.recreate()
         rule.mainClock.advanceTimeBy(600)
         shot("20-main-font150")
-        rule.onNodeWithText("Receive").performClick(); rule.mainClock.advanceTimeBy(400); shot("21-receive-font150")
+        rule.openTab("Receive"); rule.mainClock.advanceTimeBy(400); shot("21-receive-font150")
         setState("showReceivers", true); screen("22-receivers-font150")
     }
 
@@ -78,14 +76,14 @@ class UiScreenshotTest {
         setState("sourceLabel", "SDR Missoula, MT")
         setState("status", "FT8 bridge, not WSJT-X. 3 decodes")
         shot("10-main-listening")
-        rule.onNodeWithText("Receive").performClick(); rule.mainClock.advanceTimeBy(400); shot("11-receive-listening")
-        rule.onNodeWithText("Main").performClick(); rule.mainClock.advanceTimeBy(400)
+        rule.openTab("Receive"); rule.mainClock.advanceTimeBy(400); shot("11-receive-listening")
+        rule.openTab("Main"); rule.mainClock.advanceTimeBy(400)
         setState("showSourcePicker", true); screen("12-source-picker"); setState("showSourcePicker", false)
         setState("tuneSection", "Band"); setState("showTunePicker", true); screen("13-band-picker"); setState("showTunePicker", false)
         setState("showReceivers", true); screen("14-receiver-picker"); setState("showReceivers", false)
         setState("state", EarState.Idle)
         setState("showTools", true); shot("15-diagnostics")
-        rule.onNodeWithText("Receive").performClick(); rule.mainClock.advanceTimeBy(400)
+        rule.openTab("Receive"); rule.mainClock.advanceTimeBy(400)
         setState("selectedHeard", decodeHeardHistory(encodeHeardHistory(listOf(HeardDecode("12:30:30", "K1ABC W9XYZ -12", "W9XYZ", null, "-12", "20m", "FT8", "14.074", null, "20261214")))).first())
         shot("16-receive-selected")
         setState("confirmLog", true); screen("17-confirm-log"); setState("confirmLog", false)

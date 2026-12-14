@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
@@ -37,20 +36,20 @@ class HistoryRowTest {
             .putString("entries", encodeHeardHistory(listOf(decode))).commit()
         SettingsStore.save(context, AppSettings(
             callsign = "K4MBD", defaultBand = "40m", defaultMode = "JS8",
-            firstRunDone = true, compactHistory = true, groupByCallsign = false,
+            firstRunDone = true, compactHistory = true, groupByCallsign = false, useLocalTime = false,
         ))
     }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun compactHistoryWrapsTheFullMessageInPortrait() {
-        rule.onNodeWithText("History").performClick()
+        rule.openTab("History")
         assertFullMessage()
         rule.onNodeWithContentDescription("To you, 011200, KN4CRD, $message").assertIsDisplayed()
     }
 
     @Test fun compactReceiveWrapsTheFullMessageInPortrait() {
-        rule.onNodeWithText("Receive").performClick()
+        rule.openTab("Receive")
         assertFullMessage()
     }
 

@@ -39,6 +39,8 @@ data class AppSettings(
     val alertToMeSound: Boolean = false,
     val alertToMeVibrate: Boolean = false,
     val js8Speeds: Set<String> = allJs8Speeds,
+    val useLocalTime: Boolean = true,
+    val waterfallCompact: Boolean = false,
 )
 
 object SettingsStore {
@@ -64,6 +66,8 @@ object SettingsStore {
             historyLimit = prefs.getInt("historyLimit", defaults.historyLimit),
             firstRunDone = prefs.getBoolean("firstRunDone", defaults.firstRunDone),
             compactHistory = prefs.getBoolean("compactHistory", defaults.compactHistory),
+            useLocalTime = prefs.getBoolean("useLocalTime", defaults.useLocalTime),
+            waterfallCompact = prefs.getBoolean("waterfallCompact", defaults.waterfallCompact),
             groupByCallsign = prefs.getBoolean("groupByCallsign", defaults.groupByCallsign),
             js8Speeds = normalizeJs8Speeds(prefs.getStringSet("js8Speeds", null)),
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
@@ -91,6 +95,8 @@ object SettingsStore {
             .putInt("historyLimit", settings.historyLimit)
             .putBoolean("firstRunDone", settings.firstRunDone)
             .putBoolean("compactHistory", settings.compactHistory)
+            .putBoolean("useLocalTime", settings.useLocalTime)
+            .putBoolean("waterfallCompact", settings.waterfallCompact)
             .putBoolean("groupByCallsign", settings.groupByCallsign)
             .putStringSet("js8Speeds", normalizeJs8Speeds(settings.js8Speeds))
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)

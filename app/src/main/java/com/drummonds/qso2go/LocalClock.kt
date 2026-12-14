@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 fun localClock(utc: String, utcDate: String?, zone: ZoneId = ZoneId.systemDefault()): String {
     val shown = localArrival(utc, utcDate, zone) ?: return utc
@@ -31,3 +33,15 @@ internal fun utcAt(epochMs: Long): String = java.time.format.DateTimeFormatter.o
 internal fun utcDateAt(epochMs: Long): String = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
     .withZone(java.time.ZoneOffset.UTC)
     .format(java.time.Instant.ofEpochMilli(epochMs))
+
+private val localStatusClockFormat = DateTimeFormatter.ofPattern("HH:mm:ss zzz", Locale.US)
+private val utcStatusClockFormat = DateTimeFormatter.ofPattern("HH:mm:ss 'UTC'", Locale.US)
+    .withZone(ZoneOffset.UTC)
+
+internal fun clockLabel(epochMs: Long, local: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
+    val formatter = if (local) localStatusClockFormat.withZone(zone) else utcStatusClockFormat
+    return formatter.format(Instant.ofEpochMilli(epochMs))
+}
+
+internal fun decodeClock(utc: String, utcDate: String?, local: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
+    (if (local) receiveClock(utc, utcDate, zone) else null) ?: utc.replace(":", "")
