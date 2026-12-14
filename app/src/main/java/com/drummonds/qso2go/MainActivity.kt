@@ -553,6 +553,18 @@ class MainActivity : ComponentActivity() {
         var time by remember { mutableStateOf("") }
         var confirmedGrid by remember { mutableStateOf("") }
         val item = selectedHeard ?: return
+        var deviceUtcMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            val handler = Handler(Looper.getMainLooper())
+            val tick = object : Runnable {
+                override fun run() {
+                    deviceUtcMillis = System.currentTimeMillis()
+                    handler.postDelayed(this, 1_000L)
+                }
+            }
+            handler.postDelayed(tick, 1_000L)
+            onDispose { handler.removeCallbacks(tick) }
+        }
         val validDate = runCatching { java.time.LocalDate.parse(date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isSuccess && date.length == 8
         val validTime = Regex("\\d{2}:\\d{2}:\\d{2}").matches(time) && runCatching { java.time.LocalTime.parse(time) }.isSuccess
         val normalizedGrid = confirmedGrid.trim().uppercase()
@@ -564,6 +576,20 @@ class MainActivity : ComponentActivity() {
                 Text(stringResource(R.string.confirm_capture_time, localClock(item.utc, item.utcDate)), fontSize = 12.sp)
                 if (item.mode == "JS8") Text(displayHeardText(item.text, item.mode), fontSize = 12.sp)
                 Text(stringResource(R.string.confirm_enter_utc), fontSize = 12.sp)
+                Text(
+                    stringResource(R.string.confirm_device_utc_now, utcDateAt(deviceUtcMillis), utcAt(deviceUtcMillis)),
+                    fontSize = 12.sp,
+                )
+                TextButton(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        date = utcDateAt(now)
+                        time = utcAt(now)
+                    },
+                    modifier = Modifier.heightIn(min = MinTouch),
+                ) {
+                    Text(stringResource(R.string.confirm_use_device_utc))
+                }
                 OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(stringResource(R.string.confirm_date)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(stringResource(R.string.confirm_time)) }, singleLine = true)

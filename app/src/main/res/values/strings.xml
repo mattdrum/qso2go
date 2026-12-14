@@ -154,6 +154,7 @@
     <string name="confirm_capture_time">Captured near %1$s local; this is not the confirmed contact time.</string>
     <string name="confirm_contact">%1$s · %2$s · %3$s · %4$s MHz</string>
     <string name="confirm_date">Contact date UTC · YYYYMMDD</string>
+    <string name="confirm_device_utc_now">Device UTC now: %1$s %2$s</string>
     <string name="confirm_enter_utc">Enter the actual completed contact date and time in UTC.</string>
     <string name="confirm_grid">Confirmed contact grid · optional</string>
     <string name="confirm_js8_warning">JS8 frame and callsign are unverified. Only log if you independently completed this contact.</string>
@@ -161,6 +162,7 @@
     <string name="confirm_save">Confirm and save</string>
     <string name="confirm_time">Contact time UTC · HH:mm:ss</string>
     <string name="confirm_title">Confirm completed QSO</string>
+    <string name="confirm_use_device_utc">Use device UTC now</string>
     <string name="confirm_warning">Only log if you completed this contact. A decode is not a QSO.</string>
     <string name="diag_fixture_notice">Fixture output is diagnostic only; never saved as heard traffic.</string>
     <string name="diag_ft8_fixture">FT8 fixture</string>
