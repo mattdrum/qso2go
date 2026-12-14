@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_logo_vector">
+    <target
+        android:name="row0"
+        android:animation="@animator/splash_row_0" />
+    <target
+        android:name="row1"
+        android:animation="@animator/splash_row_1" />
+    <target
+        android:name="row2"
+        android:animation="@animator/splash_row_2" />
+    <target
+        android:name="row3"
+        android:animation="@animator/splash_row_3" />
+    <target
+        android:name="row4"
+        android:animation="@animator/splash_row_4" />
+    <target
+        android:name="row5"
+        android:animation="@animator/splash_row_5" />
+    <target
+        android:name="row6"
+        android:animation="@animator/splash_row_6" />
+    <target
+        android:name="row7"
+        android:animation="@animator/splash_row_7" />
+    <target
+        android:name="row8"
+        android:animation="@animator/splash_row_8" />
+    <target
+        android:name="row9"
+        android:animation="@animator/splash_row_9" />
+</animated-vector>

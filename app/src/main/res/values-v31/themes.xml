@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: same launch splash plus the QSO2Go wordmark as the branding image (platform attribute; core-splashscreen 1.0.1 has no compat attr for it). -->
+    <style name="Theme.Qso2go.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0E1114</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenAnimationDuration">600</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding</item>
+        <item name="postSplashScreenTheme">@style/Theme.Qso2go</item>
+    </style>
+</resources>
