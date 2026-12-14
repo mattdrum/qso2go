@@ -35,7 +35,7 @@ class UiSemanticsTest {
 
     @Test fun receiveTabShowsWaterfallDescriptionAndStartWhenIdle() {
         rule.onNodeWithText("Receive").performClick()
-        rule.onNodeWithContentDescription("Waterfall, 0 to 3000 hertz, Not listening").assertExists()
+        rule.onNodeWithContentDescription("Waterfall 0 to 3000 hertz", substring = true).assertExists()
         rule.onNodeWithText("Not receiving").assertExists()
     }
 }

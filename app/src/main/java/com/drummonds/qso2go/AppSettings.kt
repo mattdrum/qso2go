@@ -23,6 +23,7 @@ data class AppSettings(
     val js8HideHeartbeats: Boolean = true,
     val js8HideAutoReplies: Boolean = true,
     val js8HideFragments: Boolean = true,
+    val rxOffsetHz: Int = 1500,
 )
 
 object SettingsStore {
@@ -50,6 +51,7 @@ object SettingsStore {
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
             js8HideAutoReplies = prefs.getBoolean("js8HideAutoReplies", defaults.js8HideAutoReplies),
             js8HideFragments = prefs.getBoolean("js8HideFragments", defaults.js8HideFragments),
+            rxOffsetHz = prefs.getInt("rxOffsetHz", defaults.rxOffsetHz).coerceIn(100, 2900),
         )
     }
 
@@ -73,6 +75,7 @@ object SettingsStore {
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)
             .putBoolean("js8HideAutoReplies", settings.js8HideAutoReplies)
             .putBoolean("js8HideFragments", settings.js8HideFragments)
+            .putInt("rxOffsetHz", settings.rxOffsetHz)
             .apply()
     }
 }

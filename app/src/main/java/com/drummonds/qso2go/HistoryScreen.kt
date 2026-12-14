@@ -3,7 +3,6 @@ package com.drummonds.qso2go
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,13 +70,22 @@ fun HistoryScreen(
                 modifier = Modifier.padding(top = 12.dp).semantics { heading() })
         },
         controls = { showAll ->
+            val chipColors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
                 FilterChip(selected = settings.compactHistory,
                     onClick = { onSettings(settings.copy(compactHistory = !settings.compactHistory)) },
-                    label = { Text(stringResource(R.string.history_compact)) })
+                    label = { Text(stringResource(R.string.history_compact)) },
+                    leadingIcon = if (settings.compactHistory) ({ HistorySelectedCheck() }) else null,
+                    colors = chipColors)
                 FilterChip(selected = settings.groupByCallsign,
                     onClick = { onSettings(settings.copy(groupByCallsign = !settings.groupByCallsign)) },
-                    label = { Text(stringResource(R.string.history_group_by_call)) })
+                    label = { Text(stringResource(R.string.history_group_by_call)) },
+                    leadingIcon = if (settings.groupByCallsign) ({ HistorySelectedCheck() }) else null,
+                    colors = chipColors)
                 if (mode == "JS8" && !showAll && (settings.js8HideHeartbeats || settings.js8HideAutoReplies || settings.js8HideFragments)) {
                     Text(stringResource(R.string.history_clean_view), Modifier.padding(vertical = 16.dp), fontSize = 12.sp)
                 }
@@ -83,6 +93,11 @@ fun HistoryScreen(
         },
         footer = footer,
     )
+}
+
+@Composable
+private fun HistorySelectedCheck() {
+    Text(stringResource(R.string.history_selected_check), Modifier.clearAndSetSemantics {})
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -141,11 +156,11 @@ internal fun DecodeResults(
             }
         }
         if (compact) {
-            Text(stringResource(R.string.decode_rx_legend), Modifier.basicMarquee(), fontSize = 11.sp, maxLines = 1)
+            Text(stringResource(R.string.decode_rx_legend), fontSize = 11.sp)
             if (mode == "JS8") Text(stringResource(R.string.decode_js8_legend), fontSize = 11.sp)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val tableWidth = maxOf(maxWidth, with(LocalDensity.current) { 12.sp.toDp() } * 24)
+            val tableWidth = maxOf(maxWidth, 280.dp, with(LocalDensity.current) { 12.sp.toDp() } * 24)
             val listModifier = if (compact && tableWidth > maxWidth) {
                 Modifier.horizontalScroll(rememberScrollState()).width(tableWidth).fillMaxHeight()
             } else Modifier.fillMaxSize()
@@ -167,7 +182,7 @@ internal fun DecodeResults(
                         }
                         if (expanded) {
                             items(group.thread) { item ->
-                                Box(Modifier.padding(start = 12.dp)) { decodeRow(item) }
+                                Box(Modifier.padding(start = if (compact) 0.dp else 12.dp)) { decodeRow(item) }
                             }
                         }
                     }

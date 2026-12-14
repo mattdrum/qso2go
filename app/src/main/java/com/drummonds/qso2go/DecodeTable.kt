@@ -6,9 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +90,7 @@ fun DecodeHeader() {
 }
 
 @Composable
-internal fun DecodeCompactContent(item: HeardDecode, directed: Boolean = false, worked: Boolean = false) {
+internal fun RowScope.DecodeCompactContent(item: HeardDecode, directed: Boolean = false, worked: Boolean = false) {
     val missing = stringResource(R.string.decode_missing)
     val mode = when (item.mode) {
         "JS8" -> stringResource(R.string.decode_js8_mode, item.js8Speed?.firstOrNull()?.toString().orEmpty())
@@ -109,31 +111,41 @@ internal fun DecodeCompactContent(item: HeardDecode, directed: Boolean = false, 
 }
 
 @Composable
-private fun DecodeColumns(
+private fun RowScope.DecodeColumns(
     time: String, db: String, dt: String, hz: String, mode: String, message: String,
     color: Color, directed: Boolean = false, worked: Boolean = false,
 ) {
     val addressedDescription = if (directed) stringResource(R.string.decode_addressed) else ""
     val weight = if (directed) FontWeight.Bold else FontWeight.Normal
-    val prefix = "${time.padEnd(6)} ${db.padStart(3)} ${dt.padStart(4)} ${hz.padStart(4)} ${mode.padEnd(5)} "
-    Text(prefix, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = weight, maxLines = 1)
-    if (directed) {
-        Text(
-            stringResource(R.string.decode_directed_marker),
-            Modifier.padding(end = 2.dp).semantics { contentDescription = addressedDescription },
-            color = color, fontSize = 12.sp, maxLines = 1,
-        )
+    DecodeCell(time, Modifier.width(56.dp), color, weight)
+    DecodeCell(db, Modifier.width(36.dp), color, weight)
+    DecodeCell(dt, Modifier.width(40.dp), color, weight)
+    DecodeCell(hz, Modifier.width(44.dp), color, weight)
+    DecodeCell(mode, Modifier.width(44.dp), color, weight)
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        if (directed) {
+            Text(
+                stringResource(R.string.decode_directed_marker),
+                Modifier.padding(end = 2.dp).semantics { contentDescription = addressedDescription },
+                color = color, fontSize = 12.sp, maxLines = 1,
+            )
+        }
+        if (worked) {
+            val workedDescription = stringResource(R.string.decode_worked_call)
+            Text(
+                stringResource(R.string.decode_worked_marker),
+                Modifier.padding(end = 3.dp).semantics { contentDescription = workedDescription },
+                color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1,
+            )
+        }
+        DecodeCell(message, Modifier.weight(1f), color, weight)
     }
-    if (worked) {
-        val workedDescription = stringResource(R.string.decode_worked_call)
-        Text(
-            stringResource(R.string.decode_worked_marker),
-            Modifier.padding(end = 3.dp).semantics { contentDescription = workedDescription },
-            color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1,
-        )
-    }
+}
+
+@Composable
+private fun DecodeCell(value: String, modifier: Modifier, color: Color, weight: FontWeight) {
     Text(
-        message, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = weight,
+        value, modifier, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = weight,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }

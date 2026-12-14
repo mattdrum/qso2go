@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="station_title">QSO2Go</string>
+    <string name="waterfall_description">Waterfall 0 to %1$d hertz, RX offset %2$d hertz, %3$s</string>
+    <string name="waterfall_listening">Listening</string>
+    <string name="waterfall_not_listening">Not listening</string>
+    <string name="waterfall_rx_offset">RX %1$d Hz</string>
+    <string name="waterfall_move_rx_down">Move RX offset down 50 Hz</string>
+    <string name="waterfall_move_rx_up">Move RX offset up 50 Hz</string>
+    <string name="receive_rx_filter">RX</string>
+    <string name="receive_rx_filter_description">Only show decodes within 100 Hz of the RX offset</string>
+    <string name="landscape_tuning">%1$s · %2$s · %3$s MHz</string>
+    <string name="landscape_listening">LISTENING</string>
+    <string name="landscape_playing">PLAYING</string>
+    <string name="landscape_idle">IDLE</string>
+    <string name="landscape_stop_receiving">Stop receiving</string>
+    <string name="history_selected_check">✓</string>
     <string name="station_title_with_callsign">QSO2Go · %1$s</string>
     <string name="utc_clock">%1$s UTC</string>
     <string name="device_clock_utc">Device clock UTC %1$s</string>
@@ -128,4 +142,13 @@
     <string name="decode_restore_filters">Restore filters</string>
     <string name="decode_empty">No decodes yet.</string>
     <string name="decode_no_matches">No matching decodes.</string>
+    <string name="listening_title">QSO2Go listening</string>
+    <string name="listening_channel_description">Keeps an active QSO2Go receive session running off-screen.</string>
+    <string name="listening_receiver">Receiver</string>
+    <string name="listening_stop">Stop</string>
+    <string name="receiver_alert_channel">Receiver alerts</string>
+    <string name="receiver_silent_alert_channel">Silent receiver alerts</string>
+    <string name="receiver_dropped">Receiver dropped</string>
+    <string name="receiver_reconnecting">Reconnecting in %1$d s (attempt %2$d/%3$d)</string>
+    <string name="receiver_drop_reconnecting">SDR dropped: %1$s. %2$s</string>
 </resources>

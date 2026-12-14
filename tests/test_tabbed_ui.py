@@ -26,7 +26,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('waterfallExpanded', receive)
         self.assertIn('Expand waterfall', receive)
         self.assertIn('Collapse waterfall', receive)
-        self.assertIn('height(if (waterfallExpanded) 148.dp else 0.dp)', receive)
+        self.assertIn('height(if (waterfallExpanded) 160.dp else 0.dp)', receive)
         self.assertNotIn('height(210.dp)', receive)
         self.assertIn('Modifier.weight(1f)', receive)
         self.assertIn('BandStrip(band, dial)', receive)
