@@ -19,8 +19,8 @@ android {
         applicationId = "com.drummonds.qrg"
         minSdk = 26
         targetSdk = 34
-        versionCode = 44
-        versionName = "0.6.12"
+        versionCode = 45
+        versionName = "0.7.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -60,4 +60,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+}
+
+tasks.register<Exec>("hostDecoderRegression") {
+    group = "verification"
+    description = "Runs the native host decoder regression suite."
+    workingDir(project.rootDir)
+    commandLine("python3", project.file("../tests/regression/test_decoders.py"))
 }
