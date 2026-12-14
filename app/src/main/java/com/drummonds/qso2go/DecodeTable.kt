@@ -41,10 +41,14 @@ internal fun decodeAddressedToMe(item: HeardDecode, myCall: String): Boolean {
 }
 
 @Composable
-internal fun decodeTint(item: HeardDecode, directed: Boolean): Color = when {
-    directed -> Color(0x55E5484D)
-    item.text.startsWith("CQ ") || " CQ " in item.text -> Color(0x3332D74B)
-    else -> MaterialTheme.colorScheme.surface
+internal fun decodeTint(item: HeardDecode, directed: Boolean): Color {
+    val night = LocalNight.current
+    return when {
+        directed -> if (night) Color(0x66601010) else Color(0x55E5484D)
+        item.text.startsWith("CQ ") || " CQ " in item.text ->
+            if (night) Color(0x33401818) else Color(0x3332D74B)
+        else -> MaterialTheme.colorScheme.surface
+    }
 }
 
 @Composable
@@ -98,7 +102,7 @@ internal fun RowScope.DecodeCompactContent(item: HeardDecode, directed: Boolean 
         else -> item.mode
     }
     DecodeColumns(
-        receiveClock(item.utc, item.utcDate) ?: missing,
+        item.utc.replace(":", "").ifBlank { missing },
         item.snrDb?.takeIf { item.mode == "FT8" }?.let { String.format(Locale.ROOT, "%+d", it) } ?: missing,
         item.dtSec?.takeIf { item.mode == "FT8" }?.let { String.format(Locale.ROOT, "%+.1f", it) } ?: missing,
         item.audioHz?.takeIf { item.mode == "FT8" }?.toString() ?: missing,

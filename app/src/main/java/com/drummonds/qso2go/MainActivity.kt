@@ -703,6 +703,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun BandStrip(bandName: String, dialText: String) {
+        val night = LocalNight.current
         val dialHz = parseFrequency(dialText)
         val spans = if (dialHz == null) emptyList() else waterfallSpans(bandName, dialHz)
         val rows = (spans.maxOfOrNull { it.row } ?: -1) + 1
@@ -719,7 +720,7 @@ class MainActivity : ComponentActivity() {
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
                 textSize = 12.sp.toPx()
-                color = android.graphics.Color.WHITE
+                color = if (night) 0xFFC83A3A.toInt() else android.graphics.Color.WHITE
             }
             if (dialHz != null) {
                 spans.forEach { item ->
@@ -727,7 +728,12 @@ class MainActivity : ComponentActivity() {
                     val right = size.width * waterfallFraction(item.endHz, dialHz)
                     val top = 4f + item.row * 28f
                     drawRect(
-                        color = if (item.signal) Color(0xFF1E4F86) else Color(0xFF8A6410),
+                        color = when {
+                            night && item.signal -> Color(0xFF3A0A0A)
+                            night -> Color(0xFF5A1A1A)
+                            item.signal -> Color(0xFF1E4F86)
+                            else -> Color(0xFF8A6410)
+                        },
                         topLeft = androidx.compose.ui.geometry.Offset(left, top),
                         size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(3f), 22f),
                     )

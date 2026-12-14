@@ -83,6 +83,7 @@ fun WaterfallView(
     val down = stringResource(R.string.waterfall_move_rx_down)
     val up = stringResource(R.string.waterfall_move_rx_up)
     val scaleColor = if (night) Color(0xFFFFAAAA) else Color(0xFFC5D0D6)
+    val scaleLabelColor = if (night) Color(0xFFC83A3A) else scaleColor
     val cursorColor = if (night) Color(0xFFFF8080) else Color(0xFF70E0FF)
     val highlightColor = if (night) Color(0xFFFFB7B7) else Color(0xFFFFD166)
     val sortedMarkers = remember(markers) {
@@ -145,7 +146,7 @@ fun WaterfallView(
             val major = hz % 500 == 0
             val tickLength = (if (major) 5 else 3).dp.toPx()
             drawLine(scaleColor, Offset(x, scaleTop), Offset(x, scaleTop + tickLength))
-            if (major) label(hz.toString(), x, size.height - 2.dp.toPx(), scaleColor)
+            if (major) label(hz.toString(), x, size.height - 2.dp.toPx(), scaleLabelColor)
         }
 
         val rxX = xAt(rxOffsetHz)
