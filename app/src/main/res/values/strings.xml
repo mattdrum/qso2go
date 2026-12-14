@@ -46,6 +46,9 @@
     <string name="settings_hide_heartbeats">Hide heartbeats</string>
     <string name="settings_hide_auto_replies">Hide ACK/SNR auto-replies</string>
     <string name="settings_hide_fragments">Hide fragments and bare CQs</string>
+    <string name="settings_to_me_alerts">Decode alerts</string>
+    <string name="settings_to_me_sound">Alert on messages to me (sound)</string>
+    <string name="settings_to_me_vibrate">Alert on messages to me (vibration)</string>
     <string name="settings_session">Session</string>
     <string name="settings_auto_reconnect">Auto-reconnect</string>
     <string name="settings_drop_sound">Drop alert sound</string>
@@ -123,6 +126,10 @@
     <string name="decode_js8_mode">JS8%1$s*</string>
     <string name="decode_missing">—</string>
     <string name="decode_addressed">addressed to you</string>
+    <string name="decode_to_me">To me</string>
+    <string name="decode_to_you">To you</string>
+    <string name="decode_to_me_hint">Set your callsign in Settings to use To me</string>
+    <string name="decode_detail_dial">Dial %1$s MHz</string>
     <string name="decode_directed_marker">▶</string>
     <string name="decode_worked_marker">W</string>
     <string name="decode_worked_call">Previously worked</string>

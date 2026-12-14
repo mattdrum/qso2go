@@ -24,8 +24,8 @@ android {
         applicationId = "com.drummonds.qso2go"
         minSdk = 26
         targetSdk = 34
-        versionCode = 48
-        versionName = "0.9.0"
+        versionCode = 49
+        versionName = "0.9.1"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -63,6 +63,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
