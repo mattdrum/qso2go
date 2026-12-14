@@ -41,7 +41,7 @@ class TabbedUiTest(unittest.TestCase):
         s = SOURCE.read_text()
         startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
         self.assertIn('refreshReceivers()', startup)
-        choose = s.split('Text("Choose")')[0].split('Button(')[-1]
+        choose = s.split('Text("Receiver")')[0].split('Button(')[-1]
         self.assertNotIn('refreshReceivers()', choose)
 
     def test_band_and_mode_changes_apply_table_primary_dial(self):

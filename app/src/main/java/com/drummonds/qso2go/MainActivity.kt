@@ -9,10 +9,12 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.NavigationBar
@@ -65,6 +68,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
@@ -87,6 +92,9 @@ private const val HEARD_HISTORY_LIMIT = 500
 private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
 private val MinTouch = 48.dp
+private var askedNotificationPermission = false
+private const val LOCATION_PERMISSION_DENIED =
+    "Location permission denied. Type the grid, or allow Location in Android Settings > Apps > QSO2Go."
 
 enum class EarState { Idle, Listening, Playing }
 
@@ -155,13 +163,27 @@ class MainActivity : ComponentActivity() {
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startListen() else status = "Mic permission denied."
+        if (granted) startListen()
+        else status = "Mic permission denied. Allow Microphone in Android Settings > Apps > QSO2Go > Permissions, then press Start receive."
     }
 
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) requestOneFix() else gridNote = "Location permission denied. Type the grid."
+        if (granted) requestOneFix() else gridNote = LOCATION_PERMISSION_DENIED
+    }
+
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotificationPermission &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotificationPermission = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -189,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
+        BackHandler(enabled = state != EarState.Idle) { moveTaskToBack(true) }
         MaterialTheme(colorScheme = darkColorScheme(
             background = Color(0xFF0E1114), surface = Color(0xFF1A1F24),
             primary = Color(0xFFE0A100), onBackground = Color(0xFFE8EEF2),
@@ -259,7 +282,7 @@ class MainActivity : ComponentActivity() {
                     if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: "Automatic receiver · nearest with GPS", fontSize = 12.sp)
                 }
                 Button(onClick = { showSourcePicker = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Choose input source" }) { Text("Source") }
-                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Choose public SDR receiver" }) { Text("Choose") }
+                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Choose public SDR receiver" }) { Text("Receiver") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = "Choose band, currently $band" }) { Text("Band: $band", fontSize = 12.sp) }
@@ -270,14 +293,16 @@ class MainActivity : ComponentActivity() {
                 dial = it; dialBanner = matchFrequency(it).banner
                 parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
                 retuneIfListening()
-            }, label = { Text("Dial MHz · manual entry") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            }, label = { Text("Dial MHz · manual entry") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             Text(dialBanner, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text("Start receive") }
                 Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = "Stop receiving" }, enabled = state != EarState.Idle) { Text("Stop") }
             }
             Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
-            OutlinedTextField(value = grid, onValueChange = { grid = it.uppercase().take(6) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = grid, onValueChange = { grid = it.uppercase().take(6) }, label = { Text("My grid") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { askGrid() }, modifier = Modifier.heightIn(min = MinTouch)) { Text("Use GPS once") }
                 Text(gridNote, Modifier.padding(start = 8.dp), fontSize = 12.sp)
@@ -313,6 +338,11 @@ class MainActivity : ComponentActivity() {
     private fun ReceiveTab() {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$mode receive", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
+            Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
+            if (inputSource == "Mic") {
+                Text("Mic input is waterfall-only for now. Decoding needs the Public SDR source.",
+                    color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+            }
             if (state == EarState.Listening) Text(sourceLabel, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { waterfallExpanded = !waterfallExpanded }, modifier = Modifier.heightIn(min = MinTouch)) {
@@ -330,6 +360,15 @@ class MainActivity : ComponentActivity() {
                         drawImage(waterfall.bitmap.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
                     }
                     FrequencyTicks()
+                    if (state == EarState.Idle) {
+                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Not receiving")
+                            Button(
+                                onClick = { if (inputSource == "Mic") askMic() else startSdr() },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("Start receive") }
+                        }
+                    }
                 }
             } else {
                 Box(Modifier.fillMaxWidth().height(if (waterfallExpanded) 148.dp else 0.dp))
@@ -425,7 +464,8 @@ class MainActivity : ComponentActivity() {
                 Text("Captured near ${localClock(item.utc, item.utcDate)} local; this is not the confirmed contact time.", fontSize = 12.sp)
                 if (item.mode == "JS8") Text(displayHeardText(item.text, item.mode), fontSize = 12.sp)
                 Text("Enter the actual completed contact date and time in UTC.", fontSize = 12.sp)
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Contact date UTC · YYYYMMDD") }, singleLine = true)
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Contact date UTC · YYYYMMDD") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Contact time UTC · HH:mm:ss") }, singleLine = true)
                 OutlinedTextField(value = confirmedGrid, onValueChange = { confirmedGrid = it.uppercase() }, label = { Text("Confirmed contact grid · optional") }, singleLine = true)
             }
@@ -708,6 +748,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startSdr() {
         if (state != EarState.Idle) return
+        askNotificationPermission()
         val hz = parseFrequency(dial)
         if (hz == null) {
             status = "Set a dial first."
@@ -983,11 +1024,12 @@ class MainActivity : ComponentActivity() {
                 gridNote = "Last fix ${last.latitude.format()} ${last.longitude.format()} → $computed. Waiting for a fresh one."
             }
         } catch (security: SecurityException) {
-            gridNote = "Location permission denied. Type the grid."
+            gridNote = LOCATION_PERMISSION_DENIED
         }
     }
 
     private fun startListen() {
+        askNotificationPermission()
         stopPlayback()
         val opened = openMic()
         if (opened == null) {

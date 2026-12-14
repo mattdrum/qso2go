@@ -39,7 +39,7 @@ class Qso2goListeningService : Service() {
         )
         val detail = listOf(source, dial).filter { it.isNotBlank() }.joinToString(" · ")
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_stat_listening)
             .setContentTitle("QSO2Go listening")
             .setContentText(detail)
             .setContentIntent(open)
