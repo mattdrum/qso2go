@@ -10,6 +10,7 @@ set(JS8 ${CMAKE_SOURCE_DIR}/../../../../third_party/js8call-improved)
 
 set(FT8_SOURCES
     ft8mon_bridge.cc
+    ft8_message_filter.cc
     ${FT8}/ft8.cc
     ${FT8}/fft.cc
     ${FT8}/libldpc.c

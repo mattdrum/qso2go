@@ -29,15 +29,16 @@ def build() -> tuple[Path, Path]:
     cli = output / "ft8_cli"
     includes = ["-I", VENDOR / "ft8mon", "-I", VENDOR / "pocketfft"]
     sources = ft8_sources()
+    # Match CMake optimization on the decoder sources for timed host runs.
     c_objects = []
     for source in sources:
         if source.suffix == ".c":
             obj = output / (source.stem + ".o")
-            subprocess.run(["gcc", "-O2", "-fPIC", *includes, "-c", source, "-o", obj],
+            subprocess.run(["gcc", "-O3", "-fPIC", *includes, "-c", source, "-o", obj],
                            check=True)
             c_objects.append(obj)
     subprocess.run(
-        ["g++", "-std=c++20", "-O2", "-fPIC", "-shared", "-pthread", *includes,
+        ["g++", "-std=c++20", "-O3", "-fPIC", "-shared", "-pthread", *includes,
          *(source for source in sources if source.suffix != ".c"), *c_objects,
          "-Wl,--no-undefined", "-o", library],
         check=True,
