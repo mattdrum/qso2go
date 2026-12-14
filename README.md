@@ -6,7 +6,7 @@
 
 QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It is **listen-only by default**.
 
-> **Status:** 0.9.1 is an early debug test build. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
+> **Status:** 0.9.2 is an early debug test build. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
 
 ## Features
 
@@ -76,7 +76,7 @@ QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It i
 3. On the phone, allow installs from the browser or file manager you used to download it (*Install unknown apps*), then open the APK and tap **Install**.
 4. Requires **Android 8.0 (API 26) or newer**, on an **arm64** phone.
 
-With adb: `adb install -r qso2go-0.9.1-debug.apk`.
+With adb: `adb install -r qso2go-0.9.2-debug.apk`.
 
 Each release lists the APK's SHA-256 so you can check your download.
 
@@ -117,6 +117,10 @@ python3 tests/regression/test_decoders.py            # host decoder regression o
 
 The regression suite needs GCC, g++ (C++20) and the FFTW single-precision headers (`libfftw3-dev`). See [tests/regression/README.md](tests/regression/README.md).
 
+## Brand
+
+The logo, splash and banner are original artwork. Design notes, concepts, palette and the generator script are in [docs/brand/BRAND.md](docs/brand/BRAND.md).
+
 ## Credits and licenses
 
 QSO2Go is licensed under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
@@ -131,6 +135,7 @@ QSO2Go is licensed under the GNU General Public License, version 3 or later. See
 | [pocketfft](https://github.com/mreineck/pocketfft) | FFT | BSD-3-Clause |
 | [Natural Earth](https://www.naturalearthdata.com/) | Map basemap | Public domain |
 | [cty.dat](https://www.country-files.com/) by Jim Reisert, AD1C | DXCC prefix data | MIT |
+| [Barlow Semi Condensed](https://fonts.google.com/specimen/Barlow+Semi+Condensed) | Wordmark outlines in the logo and banner (no font is bundled) | SIL OFL 1.1 |
 | [GridTracker2](https://gitlab.com/gridtracker.org/gridtracker2) | Map status colour palette (no code) | BSD-3-Clause |
 
 Boost and Eigen headers vendored with JS8Call-improved keep their own licenses. See `third_party/` and [app/src/main/assets/map/NOTICE.txt](app/src/main/assets/map/NOTICE.txt).
