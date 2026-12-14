@@ -2930,17 +2930,19 @@ template <typename Mode> class DecodeMode {
 
         savg.fill(0.0f);
 
+        // Score only the spectra whose full FFT windows fit in dd.
+        // The remaining columns of s have not been written.
+        constexpr int spectrumCount = std::min(
+            Mode::NHSYM, 1 + (Mode::NMAX - Mode::NFFT1) / Mode::NSTEP);
+
 #ifdef JS8_CPU_BENCHMARK
         {
             BenchmarkScope benchmarkScope{benchmarkSpectrumCalls,
                                           benchmarkSpectrumNanos};
 #endif
-        for (int j = 0; j < Mode::NHSYM; ++j) {
+        for (int j = 0; j < spectrumCount; ++j) {
             int const ia = j * Mode::NSTEP;
             int const ib = ia + Mode::NFFT1;
-
-            if (ib > Mode::NMAX)
-                break;
 
             std::transform(dd.begin() + ia, dd.begin() + ib, nuttal.begin(),
                            reinterpret_cast<float *>(sd.data()),
@@ -3010,7 +3012,7 @@ template <typename Mode> class DecodeMode {
                         int const offset =
                             j + Mode::JSTRT + NSSY * n + p * 36 * NSSY;
 
-                        if (offset >= 0 && offset < Mode::NHSYM) {
+                        if (offset >= 0 && offset < spectrumCount) {
                             // Accumulate Costas pattern contributions.
 
                             t[0][p] += s[i + NFOS * Costas[p][n]][offset];
@@ -3066,7 +3068,7 @@ template <typename Mode> class DecodeMode {
                     int const base = Mode::JSTRT + NSSY * n + p * 36 * NSSY;
                     int const first = std::max(-Mode::JZ, -base);
                     int const last =
-                        std::min(Mode::JZ, Mode::NHSYM - 1 - base);
+                        std::min(Mode::JZ, spectrumCount - 1 - base);
                     for (int j = first; j <= last; ++j)
                         byTiming[j + Mode::JZ][0][p] +=
                             s[i + NFOS * Costas[p][n]][j + base];
@@ -3100,7 +3102,7 @@ template <typename Mode> class DecodeMode {
                     for (int n = 0; n < 7; ++n) {
                         int const offset =
                             j + Mode::JSTRT + NSSY * n + p * 36 * NSSY;
-                        if (offset >= 0 && offset < Mode::NHSYM) {
+                        if (offset >= 0 && offset < spectrumCount) {
                             original[0][p] +=
                                 s[i + NFOS * Costas[p][n]][offset];
                             for (int freq = 0; freq < 7; ++freq)
