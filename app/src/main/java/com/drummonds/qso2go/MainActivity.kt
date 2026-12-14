@@ -247,9 +247,9 @@ class MainActivity : ComponentActivity() {
                 },
                 bottomBar = {
                     NavigationBar {
-                        listOf("Main", "Receive", "History", "Log").forEach { name ->
+                        listOf("Main", "Receive", "History", "Log", "Map").forEach { name ->
                             NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
-                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; else -> "✓" }, Modifier.clearAndSetSemantics {}) },
+                                icon = { Text(when (name) { "Main" -> "⌂"; "Receive" -> "≈"; "History" -> "≡"; "Map" -> "◎"; else -> "✓" }, Modifier.clearAndSetSemantics {}) },
                                 label = { Text(name) })
                         }
                     }
@@ -261,6 +261,7 @@ class MainActivity : ComponentActivity() {
                         "Receive" -> ReceiveTab()
                         "History" -> DecodeList(historyForContext(heard, band, mode), true)
                         "Log" -> LogTab()
+                        "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = CALLSIGN)
                     }
                 }
             }

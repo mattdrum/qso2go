@@ -33,6 +33,21 @@ class GridMapModelTest {
     private fun build(filter: MapFilter = MapFilter(), rows: List<HeardDecode> = heard) =
         buildGridMap(rows, adif, "EM86", "k4mbd", filter, now, cty)
 
+    @Test fun sampleHasHeardGridsMissingFromTheFilteredLog() {
+        with(GridMapSamples) {
+            for (filter in listOf(MapFilter(), MapFilter(band = "20m", mode = "FT8"))) {
+                val state = buildGridMap(heard, adif, myGrid, myCall, filter, now, cty)
+                val logged = logQsosFromAdif(adif).filter {
+                    (filter.band == null || it.band == filter.band) &&
+                        (filter.mode == null || it.mode == filter.mode)
+                }.mapNotNull { it.grid }.toSet()
+                val heardGrids = state.stations.mapNotNull { it.grid?.take(4) }.toSet()
+                assertTrue(state.stats.neededGrids >= 6)
+                assertEquals((heardGrids - logged).size, state.stats.neededGrids)
+            }
+        }
+    }
+
     @Test fun mergesLiveLogAndDxcc() {
         val state = build()
         val cells = state.cells
