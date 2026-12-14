@@ -44,7 +44,7 @@ Review JSON: kept in the steward scratch cache, outside the repo.
 
 ## Actual S24 observations and unresolved QA
 
-Upgrade installs returned Success. Readback verified **SM-S928U1, Android 16, QSO2Go 0.6.0/code32** at wireless adb `192.168.50.67:45267`. Do not assume that port will remain current.
+Upgrade installs returned Success. Readback verified **SM-S928U1, Android 16, QSO2Go 0.6.0/code32** over wireless adb. Do not assume that port will remain current.
 
 Observed directly with UIAutomator/text and screenshots:
 
