@@ -59,6 +59,57 @@ fun splitAdifRecords(stored: String): List<String> {
     return records
 }
 
+fun parseAdifFields(record: String): LinkedHashMap<String, String> {
+    val fields = linkedMapOf<String, String>()
+    var at = 0
+    while (at < record.length) {
+        while (at < record.length && record[at].isWhitespace()) at++
+        if (at == record.length || record[at] != '<') break
+        val end = record.indexOf('>', at + 1)
+        if (end < 0) break
+        val header = record.substring(at + 1, end).split(':')
+        if (header.size !in 2..3) break
+        val length = header[1].toIntOrNull() ?: break
+        val valueStart = end + 1
+        if (length < 0 || length > record.length - valueStart) break
+        at = valueStart + length
+        fields[header[0].uppercase()] = record.substring(valueStart, at)
+    }
+    return fields
+}
+
+fun buildAdifRecord(fields: Map<String, String>): String = buildString {
+    fields.forEach { (name, value) -> append(adifField(name, value)) }
+    append("<EOR>")
+}
+
+fun adifExportFile(records: List<String>, programVersion: String, nowUtc: String): String = buildString {
+    appendLine("QSO2Go ADIF export")
+    appendLine(adifField("ADIF_VER", "3.1.4"))
+    appendLine(adifField("PROGRAMID", "QSO2Go"))
+    val version = adifField("PROGRAMVERSION", programVersion)
+    if (version.isNotEmpty()) appendLine(version)
+    appendLine(adifField("CREATED_TIMESTAMP", nowUtc))
+    appendLine("<EOH>")
+    records.forEach { record ->
+        splitAdifRecords(record).forEach { appendLine(it.trimStart() + "<EOR>") }
+    }
+}
+
+fun replaceAdifRecord(stored: String, index: Int, newRecord: String): String {
+    val records = splitAdifRecords(stored).toMutableList()
+    if (index !in records.indices) return stored
+    records[index] = splitAdifRecords(newRecord).singleOrNull() ?: return stored
+    return records.joinToString(separator = "") { it + "<EOR>" }
+}
+
+fun deleteAdifRecord(stored: String, index: Int): String {
+    val records = splitAdifRecords(stored).toMutableList()
+    if (index !in records.indices) return stored
+    records.removeAt(index)
+    return records.joinToString(separator = "") { it + "<EOR>" }
+}
+
 fun hasAdifManualUtcMarker(record: String): Boolean {
     var at = 0
     var found = false
