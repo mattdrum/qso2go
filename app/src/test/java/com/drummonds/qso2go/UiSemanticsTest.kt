@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
@@ -33,8 +32,17 @@ class UiSemanticsTest {
         rule.onNodeWithText("Station setup").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
+    @Test fun menuButtonHasSpokenNameAndOpensReceive() {
+        rule.onNodeWithContentDescription("Menu").assertHasClickAction().assertHeightIsAtLeast(48.dp)
+
+        rule.openTab("Receive")
+
+        rule.onNodeWithText("No decodes yet.").assertExists()
+        rule.onNodeWithContentDescription("Waterfall 0 to 3000 hertz", substring = true).assertExists()
+    }
+
     @Test fun receiveTabShowsWaterfallDescriptionAndStartWhenIdle() {
-        rule.onNodeWithText("Receive").performClick()
+        rule.openTab("Receive")
         rule.onNodeWithContentDescription("Waterfall 0 to 3000 hertz", substring = true).assertExists()
         rule.onNodeWithText("Not receiving").assertExists()
     }

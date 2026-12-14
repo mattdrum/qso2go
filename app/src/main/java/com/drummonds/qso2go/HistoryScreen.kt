@@ -208,7 +208,8 @@ private fun DecodeGroupRow(
     group: DecodeGroup, compact: Boolean, expanded: Boolean, myCall: String, workedCalls: Set<String>, onExpand: () -> Unit,
 ) {
     val latest = group.latest
-    val lastHeard = receiveClock(group.lastHeard, latest.utcDate) ?: stringResource(R.string.decode_missing)
+    val lastHeard = decodeClock(group.lastHeard, latest.utcDate, LocalUseLocalTime.current)
+        .ifBlank { stringResource(R.string.decode_missing) }
     Column(
         Modifier.fillMaxWidth().heightIn(min = 40.dp)
             .clickable(role = Role.Button, onClickLabel = stringResource(

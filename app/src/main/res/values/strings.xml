@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="menu_button">Menu</string>
+    <string name="menu_expanded">Expanded</string>
+    <string name="menu_collapsed">Collapsed</string>
+    <string name="waterfall_short_collapse">▾ Waterfall</string>
+    <string name="waterfall_short_expand">▸ Waterfall</string>
+    <string name="js8_summary_expand">JS8 decode statistics, double tap to expand</string>
+    <string name="js8_summary_collapse">JS8 decode statistics, double tap to collapse</string>
     <string name="station_title">QSO2Go</string>
     <string name="waterfall_description">Waterfall 0 to %1$d hertz, RX offset %2$d hertz, %3$s</string>
     <string name="waterfall_listening">Listening</string>
@@ -17,6 +24,8 @@
     <string name="history_selected_check">✓</string>
     <string name="station_title_with_callsign">QSO2Go · %1$s</string>
     <string name="utc_clock">%1$s UTC</string>
+    <string name="clock_local_description">%1$s local time. Double tap to show UTC.</string>
+    <string name="clock_utc_description">%1$s UTC. Double tap to show local time.</string>
     <string name="device_clock_utc">Device clock UTC %1$s</string>
     <string name="night_toggle_night">Night</string>
     <string name="night_toggle_day">Day</string>
@@ -61,8 +70,8 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_licence">GPL-3.0-or-later. Bundles ft8mon, ft8_lib, pocketfft, FFTW and JS8Call-derived code; see the source repository for notices.</string>
     <string name="welcome_title">Welcome to QSO2Go</string>
-    <string name="welcome_receive_only">Listen only. QSO2Go is receive-only.</string>
-    <string name="welcome_inputs">Public SDR decodes FT8, FT4, JS8, CW and PSK31. By default, JS8 decodes Slow, Normal, Fast, Turbo and Ultra simultaneously. Mic decodes FT8, FT4, CW and PSK31.</string>
+    <string name="welcome_receive_only">QSO2Go receives all modes today. Transmit is not built yet.</string>
+    <string name="welcome_inputs">Public SDR decodes FT8, FT4, JS8, CW and PSK31. By default, JS8 decodes Slow, Normal, Fast, Turbo and Ultra simultaneously. Mic decodes FT8, FT4, JS8, CW and PSK31.</string>
     <string name="welcome_callsign">Set your callsign to highlight messages addressed to you.</string>
     <string name="welcome_location">Use my location for grid</string>
     <string name="welcome_done">Done</string>
@@ -204,7 +213,7 @@
     <string name="main_start_receive">Start receive</string>
     <string name="main_station_setup">Station setup</string>
     <string name="receive_decoder_unavailable">%1$s decoder unavailable</string>
-    <string name="receive_mic_waterfall_only">Mic input is waterfall-only for now. Decoding needs the Public SDR source.</string>
+    <string name="receive_mic_waterfall_only">Mic input can\'t decode this mode yet. Pick FT8, FT4, JS8, CW or PSK31.</string>
     <string name="receive_not_receiving">Not receiving</string>
     <string name="receive_search">Search active %1$s decodes</string>
     <string name="receive_title">%1$s receive</string>

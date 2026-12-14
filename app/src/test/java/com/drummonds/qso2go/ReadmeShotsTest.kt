@@ -3,8 +3,6 @@ package com.drummonds.qso2go
 
 import android.content.Context
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
@@ -30,11 +28,11 @@ class ReadmeShotsTest {
     fun captureReadmeShots() {
         rule.mainClock.autoAdvance = false
         capture("r01-main")
-        rule.onNodeWithText("History").performClick()
+        rule.openTab("History")
         capture("r02-history-js8")
-        rule.onNodeWithText("Log").performClick()
+        rule.openTab("Log")
         capture("r03-log")
-        rule.onNodeWithText("Settings").performClick()
+        rule.openTab("Settings")
         capture("r04-settings")
     }
 

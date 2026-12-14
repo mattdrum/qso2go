@@ -2,8 +2,6 @@
 package com.drummonds.qso2go
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
@@ -49,10 +47,10 @@ class CombinedShotsTest {
         // The picker dialog is its own window (not in the screen capture) and its animation clock never idles,
         // so assert the list it shows instead.
         check("CW" in modesOn("20m") && "PSK31" in modesOn("20m")) { "mode picker must offer CW and PSK31" }
-        rule.onNodeWithText("History").performClick(); rule.mainClock.advanceTimeBy(400); screen("c03-history")
-        rule.onNodeWithText("Map").performClick(); rule.mainClock.advanceTimeBy(400); screen("c04-map")
+        rule.openTab("History"); rule.mainClock.advanceTimeBy(400); screen("c03-history")
+        rule.openTab("Map"); rule.mainClock.advanceTimeBy(400); screen("c04-map")
         pickMode("CW")
-        rule.onNodeWithText("Receive").performClick(); rule.mainClock.advanceTimeBy(400); screen("c05-receive-cw")
+        rule.openTab("Receive"); rule.mainClock.advanceTimeBy(400); screen("c05-receive-cw")
         pickMode("PSK31")
         println("MODE_AFTER=" + MainActivity::class.java.getDeclaredField("mode\$delegate").also { it.isAccessible = true }.let { (it.get(rule.activity) as androidx.compose.runtime.MutableState<*>).value })
         rule.waitForIdle(); screen("c06-receive-psk31")

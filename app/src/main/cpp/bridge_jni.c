@@ -11,6 +11,7 @@ int qso2go_ft8_last_dt_count(void);
 int qso2go_decode_js8_wav(const char* path, char* out, int out_len);
 int qso2go_decode_js8_wav_speed(const char* path, int speed, char* out, int out_len);
 int qso2go_decode_js8_wav_all(const char* path, char* out, int out_len);
+extern int qso2go_js8_last_stats(char* out, int out_len);
 
 JNIEXPORT jstring JNICALL
 Java_com_drummonds_qso2go_Js8Bridge_decodeWavAllNative(JNIEnv* env, jobject object, jstring path)
@@ -35,6 +36,15 @@ Java_com_drummonds_qso2go_Js8Bridge_decodeWavNative(JNIEnv* env, jobject object,
     char out[16384];
     qso2go_decode_js8_wav_speed(cpath, speed, out, sizeof(out));
     (*env)->ReleaseStringUTFChars(env, path, cpath);
+    return (*env)->NewStringUTF(env, out);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_drummonds_qso2go_Js8Bridge_lastStatsNative(JNIEnv* env, jobject object)
+{
+    (void)object;
+    char out[256];
+    qso2go_js8_last_stats(out, sizeof(out));
     return (*env)->NewStringUTF(env, out);
 }
 

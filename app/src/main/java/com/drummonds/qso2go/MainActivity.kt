@@ -20,6 +20,8 @@ import android.os.VibratorManager
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +35,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,10 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +61,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,6 +76,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -125,11 +128,12 @@ class MainActivity : ComponentActivity() {
     private var state by mutableStateOf(EarState.Idle)
     private var status by mutableStateOf("")
     private var lastJs8CountStatus: String? = null
+    private var js8StatsSummary by mutableStateOf(Js8Stats.summary())
+
     private var sourceLabel by mutableStateOf("")
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
-    private var waterfallExpanded by mutableStateOf(true)
     private var showTunePicker by mutableStateOf(false)
     private var activeTab by mutableStateOf("Main")
     private var inputSource by mutableStateOf("Public SDR")
@@ -241,6 +245,10 @@ class MainActivity : ComponentActivity() {
         applyPrimaryDial()
         heard = loadHeardHistory()
         savedAdif = getSharedPreferences(ADIF_PREFS, MODE_PRIVATE).getString(ADIF_KEY, "").orEmpty()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         setContent { Screen() }
         if (intent.getBooleanExtra("decode_fixture", false)) decodeFixture()
         if (intent.getBooleanExtra("decode_js8_fixture", false)) decodeJs8Fixture()
@@ -279,109 +287,46 @@ class MainActivity : ComponentActivity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         Qso2goTheme(settings.nightMode) {
-            Scaffold(
-                modifier = if (showSettings) Modifier.clearAndSetSemantics {} else Modifier,
-                topBar = {
-                    if (landscape) {
-                        LandscapeReceiveHeader(settings, band, mode, dial, state,
+            CompositionLocalProvider(LocalUseLocalTime provides settings.useLocalTime) {
+                Scaffold(
+                    modifier = if (showSettings) Modifier.clearAndSetSemantics {} else Modifier,
+                    topBar = {
+                        AppHeader(
+                            settings, activeTab, band, mode, dial, state, sourceLabel, landscape,
+                            onTab = { activeTab = it },
                             onNightToggle = { updateSettings(settings.copy(nightMode = !settings.nightMode)) },
-                            onSettings = { showSettings = true }, onStop = { stopAll() })
-                    } else
-                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (settings.callsign.isBlank()) stringResource(R.string.station_title)
-                                else stringResource(R.string.station_title_with_callsign, settings.callsign),
-                                Modifier.weight(1f).padding(end = 8.dp),
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            UtcClock(Modifier.padding(end = 8.dp))
-                            Text(
-                                state.name.uppercase(),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = when (state) {
-                                    EarState.Listening -> if (LocalNight.current) MaterialTheme.colorScheme.onSurface else Color(0xFF4CD964)
-                                    EarState.Playing -> MaterialTheme.colorScheme.primary
-                                    EarState.Idle -> Color.Unspecified
-                                },
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.landscape_tuning, band, mode, dial), Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                            val nightDescription = stringResource(if (settings.nightMode) R.string.night_mode_on else R.string.night_mode_off)
-                            TextButton(
-                                onClick = { updateSettings(settings.copy(nightMode = !settings.nightMode)) },
-                                modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = nightDescription },
-                            ) {
-                                Text(stringResource(if (settings.nightMode) R.string.night_toggle_day else R.string.night_toggle_night))
-                            }
-                            TextButton(onClick = { showSettings = true }, modifier = Modifier.heightIn(min = MinTouch)) {
-                                Text(stringResource(R.string.settings_title))
+                            onSettings = { showSettings = true },
+                            onToggleTime = { updateSettings(settings.copy(useLocalTime = !settings.useLocalTime)) },
+                            onStop = { stopAll() },
+                        )
+                    },
+                ) { padding ->
+                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = 16.dp)) {
+                        val tabState = rememberSaveableStateHolder()
+                        tabState.SaveableStateProvider(activeTab) {
+                            when (activeTab) {
+                                "Main" -> if (landscape) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { MainTab() }
+                                    }
+                                } else MainTab()
+                                "Receive" -> ReceiveTab()
+                                "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
+                                    historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
+                                    remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
+                                    { selectedHeard = it }, historyScroll, onOpenSettings = { showSettings = true }) { DecodeLogBar() }
+                                "Log" -> LogTab()
+                                "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = settings.callsign)
                             }
                         }
-                        if (state != EarState.Idle) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(sourceLabel, Modifier.weight(1f), fontSize = 12.sp)
-                                val stopDescription = stringResource(R.string.landscape_stop_receiving)
-                                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = stopDescription }) { Text(stringResource(R.string.listening_stop)) }
-                            }
-                        }
-                    }
-                },
-                bottomBar = {
-                    NavigationBar {
-                        listOf("Main", "Receive", "History", "Log", "Map").forEach { name ->
-                            NavigationBarItem(selected = activeTab == name, onClick = { activeTab = name },
-                                icon = {
-                                    Text(stringResource(when (name) {
-                                        "Main" -> R.string.header_main_icon
-                                        "Receive" -> R.string.header_receive_icon
-                                        "History" -> R.string.header_history_icon
-                                        "Map" -> R.string.header_map_icon
-                                        else -> R.string.history_selected_check
-                                    }), Modifier.clearAndSetSemantics {})
-                                },
-                                label = {
-                                    Text(stringResource(when (name) {
-                                        "Main" -> R.string.header_main
-                                        "Receive" -> R.string.header_receive
-                                        "History" -> R.string.header_history
-                                        "Map" -> R.string.header_map
-                                        else -> R.string.header_log
-                                    }))
-                                })
-                        }
-                    }
-                },
-            ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-                    val tabState = rememberSaveableStateHolder()
-                    tabState.SaveableStateProvider(activeTab) {
-                    when (activeTab) {
-                        "Main" -> if (landscape) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { MainTab() }
-                            }
-                        } else MainTab()
-                        "Receive" -> ReceiveTab()
-                        "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
-                            historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
-                            remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
-                            { selectedHeard = it }, historyScroll, onOpenSettings = { showSettings = true }) { DecodeLogBar() }
-                        "Log" -> LogTab()
-                        "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = settings.callsign)
-                    }
                     }
                 }
+                if (showTunePicker) TunePickerWindow()
+                if (showReceivers) ReceiverPickerWindow()
+                if (showSourcePicker) SourcePicker()
+                if (confirmLog) ConfirmLogWindow()
+                if (showSettings) SettingsScreen(settings, ::updateSettings, ::askGrid) { showSettings = false }
             }
-            if (showTunePicker) TunePickerWindow()
-            if (showReceivers) ReceiverPickerWindow()
-            if (showSourcePicker) SourcePicker()
-            if (confirmLog) ConfirmLogWindow()
-            if (showSettings) SettingsScreen(settings, ::updateSettings, ::askGrid) { showSettings = false }
         }
     }
 
@@ -483,45 +428,95 @@ class MainActivity : ComponentActivity() {
                 item.audioHz?.let { it in (rxOffsetHz - 100)..(rxOffsetHz + 100) } == true
             } else entries
         }
+        val expanded = !settings.waterfallCompact
+        var js8StatsExpanded by rememberSaveable { mutableStateOf(false) }
+        val waterfallDescription = stringResource(
+            if (expanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand,
+        )
         val waterfallControls: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { waterfallExpanded = !waterfallExpanded }, modifier = Modifier.heightIn(min = MinTouch)) {
-                    Text(stringResource(if (waterfallExpanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = { updateSettings(settings.copy(waterfallCompact = expanded)) },
+                    modifier = Modifier.height(40.dp).semantics { contentDescription = waterfallDescription },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(
+                        stringResource(if (expanded) R.string.waterfall_short_collapse else R.string.waterfall_short_expand),
+                        maxLines = 1,
+                    )
                 }
                 if (!textMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
+                if (mode == "JS8") {
+                    val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
+                        Js8Stats.compactSummary(settings.js8Speeds)
+                    }
+                    val description = stringResource(
+                        if (js8StatsExpanded) R.string.js8_summary_collapse else R.string.js8_summary_expand,
+                    )
+                    val arrow = if (js8StatsExpanded) " ▴" else " ▾"
+                    Text(
+                        compactSummary + arrow,
+                        Modifier.weight(1f)
+                            .clickable(role = Role.Button) { js8StatsExpanded = !js8StatsExpanded }
+                            .semantics { contentDescription = description }
+                            .padding(vertical = 8.dp),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (mode == "JS8" && js8StatsExpanded) {
+                Text(
+                    js8StatsSummary,
+                    Modifier.heightIn(max = 72.dp).verticalScroll(rememberScrollState()),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                )
             }
         }
         val waterfallPanel: @Composable (Modifier) -> Unit = { modifier ->
-            Box(modifier.fillMaxWidth()) {
-                if (waterfallExpanded) {
-                    WaterfallView(
-                        waterfall.bitmap, waterfallTick, rxOffsetHz, markers, LocalNight.current,
-                        state == EarState.Listening,
-                        onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
-                        textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
-                            textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (state == EarState.Idle) {
-                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (!landscape) Text(stringResource(R.string.receive_not_receiving))
-                            Button(
-                                onClick = { if (inputSource == "Mic") askMic() else startSdr() },
-                                modifier = Modifier.heightIn(min = MinTouch),
-                            ) { Text(stringResource(R.string.main_start_receive)) }
-                        }
+            Box(modifier.fillMaxWidth().testTag("waterfall-panel")) {
+                WaterfallView(
+                    waterfall.bitmap, waterfallTick, rxOffsetHz, markers, LocalNight.current,
+                    state == EarState.Listening,
+                    onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
+                    textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
+                        textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (expanded && state == EarState.Idle) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (!landscape) Text(stringResource(R.string.receive_not_receiving))
+                        Button(
+                            onClick = { if (inputSource == "Mic") askMic() else startSdr() },
+                            modifier = Modifier.heightIn(min = MinTouch),
+                        ) { Text(stringResource(R.string.main_start_receive)) }
                     }
                 }
             }
         }
         val receiveStatus: @Composable () -> Unit = {
-            Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp,
-                maxLines = if (landscape) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (inputSource == "Mic" && !textMode && !isFtMode(mode)) {
+            Text(
+                status,
+                Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (inputSource == "Mic" && !textMode && !supportsWidebandReceive(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
-            if (!landscape && state == EarState.Listening) Text(sourceLabel, fontSize = 12.sp)
         }
         val decoderAvailability: @Composable () -> Unit = {
             if (!supportsWidebandReceive(mode) && !textMode) {
@@ -533,7 +528,10 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.weight(1f)) {
                     waterfallControls()
                     receiveStatus()
-                    if (waterfallExpanded) waterfallPanel(Modifier.weight(1f))
+                    waterfallPanel(
+                        if (expanded) Modifier.weight(1f)
+                        else Modifier.height(waterfallHeightDp(expanded, landscape).dp),
+                    )
                     BandStrip(band, dial)
                 }
                 Column(Modifier.weight(1f)) {
@@ -544,13 +542,12 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.receive_title, mode), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
-            receiveStatus()
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             waterfallControls()
-            waterfallPanel(Modifier.height(if (waterfallExpanded) 160.dp else 0.dp))
-            if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
+            receiveStatus()
+            waterfallPanel(Modifier.height(waterfallHeightDp(expanded, landscape).dp))
             BandStrip(band, dial)
+            if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
             Box(Modifier.weight(1f)) { DecodeList(visible, false) }
         }
@@ -1119,6 +1116,8 @@ class MainActivity : ComponentActivity() {
         sdrInputRate = 0
         resetFtCollectors()
         js8Collectors.forEach { it.window.reset() }
+        Js8Stats.reset()
+        js8StatsSummary = Js8Stats.summary()
         val gen = sdrGen
         var receivedAudio = false
         restartTextReceiver(12_000)
@@ -1209,10 +1208,15 @@ class MainActivity : ComponentActivity() {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
             return
         }
+        feedWideband(twelve, connectionGen, receivedAtMs)
+    }
+
+    private fun feedWideband(twelve: ShortArray, connectionGen: Int, receivedAtMs: Long) {
         if (!supportsWidebandReceive(mode)) { resetFtCollectors(); return }
         if (mode == "JS8") {
             for (collector in js8Collectors) {
                 if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)
+                else collector.window.reset()
             }
             return
         }
@@ -1320,6 +1324,11 @@ class MainActivity : ComponentActivity() {
                               capturedUtc: String, capturedDate: String) {
         if (capturedTuning != tuneGeneration) return
         val job = Js8Job(pcm, connectionGen, capturedTuning, capturedBand, capturedDial, capturedUtc, capturedDate)
+        Js8Stats.offered(slot.speed)
+        Log.i("QSO2Go", "JS8 ${slot.speed} slot offered samples=${pcm.size} utc=$capturedUtc")
+        mainHandler.post {
+            if (connectionGen == sdrGen) js8StatsSummary = Js8Stats.summary()
+        }
         val start = slot.queue.offer(job) ?: return
         runJs8Job(slot, start)
     }
@@ -1331,15 +1340,23 @@ class MainActivity : ComponentActivity() {
             return
         }
         Thread {
+            synchronized(sdrLock) {
+                if (job.connectionGen == sdrGen) Js8Stats.started(slot.speed)
+            }
             try {
                 val file = java.io.File(cacheDir, "sdr-js8-${slot.speed.lowercase()}.wav")
                 writePcmWav(file.absolutePath, job.pcm, 12_000)
                 val text = Js8Bridge.decodeWav(file.absolutePath, js8SpeedCode(slot.speed))
+                val stats = Js8Bridge.lastStats()
                 Log.i("QSO2Go", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")
                 val incoming = text.lineSequence().mapNotNull {
                     parseHeardDecode(it, job.utc, job.band, "JS8", job.dial)
                         ?.copy(js8Speed = slot.speed, utcDate = job.date)
                 }.toList()
+                Log.i("QSO2Go", "JS8 ${slot.speed} cycle utc=${job.utc} dial=${job.dial} $stats frames=${incoming.size}")
+                synchronized(sdrLock) {
+                    if (job.connectionGen == sdrGen) Js8Stats.finished(slot.speed, incoming.size, job.utc)
+                }
                 val summary = when (incoming.size) {
                     0 -> getString(R.string.status_no_decode)
                     1 -> displayHeardText(incoming[0].text, "JS8")
@@ -1357,12 +1374,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
+                synchronized(sdrLock) {
+                    if (job.connectionGen == sdrGen) Js8Stats.failed(slot.speed, error.message ?: error.javaClass.simpleName)
+                }
+                Log.e("QSO2Go", "JS8 failed (${slot.speed})", error)
                 mainHandler.post {
                     if (job.connectionGen == sdrGen && job.tuning == tuneGeneration && slot.speed in settings.js8Speeds) {
                         status = getString(R.string.status_js8_failed, slot.speed, error.message)
                     }
                 }
             } finally {
+                Log.i("QSO2Go", Js8Stats.summary().lineSequence().joinToString(" | "))
+                mainHandler.post {
+                    if (job.connectionGen == sdrGen) js8StatsSummary = Js8Stats.summary()
+                }
                 val next = slot.queue.finished()
                 if (next != null) runJs8Job(slot, next)
             }
@@ -1457,6 +1482,9 @@ class MainActivity : ComponentActivity() {
         restartTextReceiver(SAMPLE_RATE)
         val gen = synchronized(sdrLock) {
             resetFtCollectors()
+            js8Collectors.forEach { it.window.reset() }
+            Js8Stats.reset()
+            js8StatsSummary = Js8Stats.summary()
             ++sdrGen
         }
         listenThread = Thread {
@@ -1481,9 +1509,8 @@ class MainActivity : ComponentActivity() {
                 val receivedAtMs = System.currentTimeMillis()
                 receiver?.feed(buf, n)
                 synchronized(sdrLock) {
-                    if (gen == sdrGen && isFtMode(mode)) {
-                        feedFtSlot(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
-                    }
+                    if (gen == sdrGen && supportsWidebandReceive(mode))
+                        feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
                 }
                 var max = 0
                 for (i in 0 until n) {
@@ -1673,6 +1700,7 @@ class MainActivity : ComponentActivity() {
             synchronized(sdrLock) {
                 sdrGen++
                 resetFtCollectors()
+                js8Collectors.forEach { it.window.reset() }
             }
         }
         listenThread?.join(500)

@@ -5,7 +5,7 @@ Status: draft, revised 2026-12-13 with Matthew's answers to the open questions a
 **Name (2026-12-13):** the project and apps are now **QSO2Go**. QSO is a successful two-way contact; the app helps establish one across modes on a phone. Domains qso2go.com/.app/.radio looked unregistered and no app or repo used the name on 2026-12-13 (not a trademark search).
 Scope decisions (2026-12-13): QSO2Go grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
 
-**Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** listen-only is the default and transmit is off until the operator enables it. Beyond that, QSO2Go matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
+**Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** transmit is off until the operator enables it. Beyond that, QSO2Go matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
 
 **Decoder quality is a top-level principle (Matthew, 2026-12-13): "decoders need to be fixed and robust."** A mode ships only when its decoder matches the desktop reference (WSJT-X, JS8Call, fldigi) on decode count and accuracy over a shared corpus of real on-air recordings, including weak, crowded-band, QSB and drift cases, not just synthetic fixtures. The harness that enforces this is Phase 1 work and blocks adding new modes (section 3.7).
 
@@ -41,7 +41,7 @@ How to read the evidence: a link means I opened that page or repo during this re
 | License | GPL-3.0-or-later, one tree, no paywall. |
 
 **Decisions in the October plan and skill notes that this roadmap supersedes** (they should be patched when Matthew approves the scope):
-- "v1 does not transmit; no CAT, no PTT" becomes "listen-only default; TX opt-in, now Phase 8".
+- "v1 does not transmit; no CAT, no PTT" becomes "TX is opt-in and off until the operator enables it, now Phase 8".
 - "Out: JT65, JT9, FST4, Q65, MSK144, FT2" and "APRS/packet: other apps cover it" become "in scope, lower priority".
 - "Nobody covers both families" is wrong as of qFT8 (see 0.1).
 - The README was rewritten in 18a6b7b for the toolbox scope. It still lists VHF modes (APRS, MSK144) as waiting for a VHF audio path; that default is reversed by the 2026-12-13 decision to receive all modes on all bands (section 7). README is not changed by this roadmap update.
@@ -271,7 +271,7 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 
 ### 3.6 Transmit safety layer (TX phase design constraints)
 
-**Policy (Matthew, 2026-12-13):** match the desktop apps, as opt-in features. Listen-only is the default and transmit stays off until the operator enables it. Auto-sequencing, JS8 auto-reply and heartbeat, and CQ/WSPR beacons are then available as explicit opt-ins with the same behavior and safeguards the desktop apps use. The earlier rule ("only an explicit operator tap keys TX") is retired.
+**Policy (Matthew, 2026-12-13):** match the desktop apps, as opt-in features. transmit stays off until the operator enables it. Auto-sequencing, JS8 auto-reply and heartbeat, and CQ/WSPR beacons are then available as explicit opt-ins with the same behavior and safeguards the desktop apps use. The earlier rule ("only an explicit operator tap keys TX") is retired.
 
 **What the desktop apps actually do (checked 2026-12-13):**
 
@@ -608,7 +608,7 @@ Open items for the matrix: which phone/tablet is the test device, USB hub and ch
 
 ### 7.1 Matthew's decisions (2026-12-13)
 
-1. **TX automation:** match the desktop apps (WSJT-X, JS8Call, fldigi) as opt-in features. Listen-only is the default and transmit is off until enabled. Auto-sequencing, JS8 auto-reply/heartbeat, and CQ/WSPR beacons are explicit opt-ins with the same behavior and safeguards the desktop apps use (TX watchdog, Halt TX). This replaces the earlier "only an explicit operator tap keys TX" rule; a received decode alone never enables TX. See 3.6.
+1. **TX automation:** match the desktop apps (WSJT-X, JS8Call, fldigi) as opt-in features. transmit is off until enabled. Auto-sequencing, JS8 auto-reply/heartbeat, and CQ/WSPR beacons are explicit opt-ins with the same behavior and safeguards the desktop apps use (TX watchdog, Halt TX). This replaces the earlier "only an explicit operator tap keys TX" rule; a received decode alone never enables TX. See 3.6.
 2. **Mode priority:** JS8, CW, PSK31 first, then the rest roughly by popularity. Reflected in section 6.
 3. **Hardware:** two IC-7300s, an IC-705, a Digirig and a SignaLink are available; no test plan yet. Starting matrix in 6.1.
 4. **Decoder quality:** "decoders need to be fixed and robust." Made a top-level principle with a harness and parity bar (3.7), Phase 1, blocking new modes.
@@ -623,7 +623,7 @@ Open items for the matrix: which phone/tablet is the test device, USB hub and ch
 |---|---|
 | Decoder route | 1 to 2 day Fortran/flang spike, then MSHV C++ fallback; ft8_lib only as a temporary bridge; ft8mon is the current FT8 replacement on fix/decoders (2.2, 3.7). |
 | Bluetooth | Bluetooth CAT first; Bluetooth audio experimental. |
-| Positioning vs qFT8 | Open, listen-first toolbox; not a race to 281 modes. Web SDR is one of three equal inputs, no longer the headline by itself. |
+| Positioning vs qFT8 | Open, full-shack toolbox that adds modes in order of quality; not a race to 281 modes. Web SDR is one of three equal inputs, no longer the headline by itself. |
 | License and distribution | GPL-3, private repository for now; no store decision. |
 | wip/0.6.12 | Stays the home of the unproven decoder until the S24 is attached. |
 | VHF modes | **Reversed 2026-12-13:** in scope for receive (Phase 6), because SDRs provide VHF/UHF. |

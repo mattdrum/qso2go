@@ -12,9 +12,18 @@ class TabbedUiTest(unittest.TestCase):
     def test_main_starts_and_each_workspace_is_a_tab(self):
         s = ACTIVITY
         self.assertIn('mutableStateOf("Main")', s)
-        for label in ('Main', 'Receive', 'History', 'Log'):
+        for label in ('Main', 'Receive', 'History', 'Log', 'Map'):
             self.assertIn('"' + label + '" ->', s)
-        self.assertIn('NavigationBar', s)
+        self.assertNotIn('NavigationBar', SOURCE)
+        self.assertNotIn('bottomBar', s)
+        self.assertIn('AppHeader(', s)
+        header = (PACKAGE / 'AppHeader.kt').read_text()
+        self.assertIn('DropdownMenu(', header)
+        self.assertIn('headerTabs.forEach', header)
+        for tab in ('Main', 'Receive', 'History', 'Log', 'Map'):
+            self.assertIn(f'"{tab}" to R.string.header_{tab.lower()}', header)
+        startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
+        self.assertLess(startup.index('enableEdgeToEdge('), startup.index('setContent'))
 
     def test_unsupported_modes_do_not_enter_ft8_decoder(self):
         s = ACTIVITY
@@ -27,11 +36,13 @@ class TabbedUiTest(unittest.TestCase):
     def test_receive_reserves_space_for_output_at_large_font(self):
         s = ACTIVITY
         receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
-        self.assertIn('waterfallExpanded', receive)
+        self.assertIn('val expanded = !settings.waterfallCompact', receive)
         self.assertIn('name="receive_waterfall_expand">Expand waterfall', STRINGS)
         self.assertIn('name="receive_waterfall_collapse">Collapse waterfall', STRINGS)
-        self.assertIn('stringResource(if (waterfallExpanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand)', receive)
-        self.assertIn('height(if (waterfallExpanded) 160.dp else 0.dp)', receive)
+        self.assertIn('if (expanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand', receive)
+        self.assertIn('contentDescription = waterfallDescription', receive)
+        self.assertNotIn('R.string.receive_title', receive)
+        self.assertIn('height(waterfallHeightDp(expanded, landscape).dp)', receive)
         self.assertNotIn('height(210.dp)', receive)
         self.assertIn('Modifier.weight(1f)', receive)
         self.assertIn('BandStrip(band, dial)', receive)
@@ -169,6 +180,22 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('stringResource(R.string.log_search)', screen)
         self.assertIn('name="log_search">Search saved ADIF', STRINGS)
         self.assertIn('Search history', SOURCE)
+
+    def test_mic_loop_feeds_every_wideband_mode_including_js8(self):
+        # Root cause of "JS8 on the mic never decodes": the mic loop only fed FT8/FT4.
+        s = ACTIVITY
+        mic = s.split('private fun startListen()')[1].split('private fun openMic')[0]
+        self.assertNotIn('isFtMode(mode)', mic)
+        self.assertIn('feedWideband(', mic)
+        live = s.split('private fun onSdrPcm')[1].split('private fun feedWideband')[0]
+        self.assertIn('feedWideband(', live)
+        wide = s.split('private fun feedWideband')[1].split('private fun feedFtSlot')[0]
+        self.assertIn('feedJs8(', wide)
+        self.assertIn('settings.js8Speeds', wide)
+        stop = s.split('private fun stopListenNow')[1].split('private fun stopPlayback')[0]
+        self.assertIn('js8Collectors.forEach { it.window.reset() }', stop)
+        self.assertNotIn('Mic input is waterfall-only', STRINGS)
+        self.assertIn('fun micDecodes', (PACKAGE / 'ReceiveContext.kt').read_text())
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,12 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun useLocalTimeDefaultsToTrueAndPersistsFalse() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaults = SettingsStore.load(context)
+        assertTrue(AppSettings().useLocalTime)
+        assertTrue(defaults.useLocalTime)
+
+        SettingsStore.save(context, defaults.copy(useLocalTime = false))
+
+        assertFalse(SettingsStore.load(context).useLocalTime)
+    }
+
+    @Test fun waterfallCompactDefaultsToFalseAndPersistsTrue() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaults = SettingsStore.load(context)
+        assertFalse(defaults.waterfallCompact)
+
+        SettingsStore.save(context, defaults.copy(waterfallCompact = true))
+
+        assertTrue(SettingsStore.load(context).waterfallCompact)
+    }
+
     @Test fun defaultsEnableAllJs8Speeds() {
         assertEquals(setOf("Slow", "Normal", "Fast", "Turbo", "Ultra"), AppSettings().js8Speeds)
     }

@@ -393,10 +393,19 @@ class JS8SubmodeRegression(JS8Regression):
     def test_each_submode(self):
         cases = TRUTH["js8_synth"]
         self.assertEqual({case["speed"] for case in cases.values()}, set(SPEED_CODES))
+        last_stats = ctypes.CDLL(str(self.library)).qso2go_js8_last_stats
+        last_stats.argtypes = [ctypes.c_char_p, ctypes.c_int]
+        last_stats.restype = ctypes.c_int
+        stats_buffer = ctypes.create_string_buffer(256)
         for name, case in cases.items():
             with self.subTest(wav=name):
                 _, decoded = self.decode(FIXTURES / name, case["speed"])
+                length = last_stats(stats_buffer, len(stats_buffer))
+                self.assertEqual(length, len(stats_buffer.value))
+                stats = dict(field.split("=", 1) for field in stats_buffer.value.decode().split())
                 expected = set(case["messages"])
+                self.assertGreaterEqual(int(stats["frames"]), len(expected), stats)
+                self.assertGreaterEqual(int(stats["candidates"]), 1, stats)
                 print(f"{name}: {len(decoded & expected)}/{len(expected)} at {case['snr_db_2500hz']} dB", flush=True)
                 self.assertEqual(decoded & expected, expected, decoded)
                 self.assertFalse(decoded - expected, decoded)
@@ -421,6 +430,75 @@ class JS8SubmodeRegression(JS8Regression):
                       f"{len(found - expected)} false", flush=True)
                 self.assertGreaterEqual(len(found & expected), minimum, found)
                 self.assertFalse(found - expected, found)
+
+
+class JS8MicPipelineRegression(JS8Regression):
+    """The phone-mic JS8 path: 48 kHz capture -> StreamingPcmResampler(48000, 12000) -> per-speed
+    SlotPcmWindow (two periods, advance one period) -> native decode, with speakers/rooms ignored.
+    The Kotlin side of this chain is gated by test_tabbed_ui.py (the mic loop must feed JS8) and MicJs8PipelineTest."""
+
+    def decode(self, path, speed):
+        decode = load_decoder(self.library, "qso2go_decode_js8_wav_speed", with_speed=True)
+        out = ctypes.create_string_buffer(OUT_LEN)
+        count = decode(os.fsencode(path), SPEED_CODES[speed], out, len(out))
+        body = out.value.decode()
+        self.assertNotIn("wav error", body.lower())
+        return count, set(body.splitlines()) - {"no decode"}
+
+    @staticmethod
+    def mic_stream(wav_path, repeats, lead_s):
+        with wave.open(str(wav_path)) as wav:
+            raw = array("h"); raw.frombytes(wav.readframes(wav.getnframes()))
+        # Phone capture: 4x oversampled (linear), then the app's linear 48k->12k resampler picks every 4th sample.
+        up = array("h")
+        for i, a in enumerate(raw):
+            b = raw[i + 1] if i + 1 < len(raw) else a
+            up.extend(int(a + (b - a) * k / 4) for k in range(4))
+        down = array("h", up[::4])
+        return array("h", [0] * int(lead_s * 12000)) + down * repeats
+
+    def decode_stream(self, pcm, speed):
+        stride = SPEED_PERIODS[speed] * 12000
+        found = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            for end in range(2 * stride, len(pcm) + 1, stride):
+                path = Path(tmp) / "slot.wav"
+                with wave.open(str(path), "wb") as out:
+                    out.setparams((1, 2, 12000, 0, "NONE", "not compressed"))
+                    out.writeframes(pcm[end - 2 * stride:end].tobytes())
+                found |= self.decode(path, speed)[1]
+        return found
+
+    def test_mic_real_js8_normal(self):
+        for name, case in TRUTH["js8"].items():
+            with self.subTest(wav=name):
+                pcm = self.mic_stream(FIXTURES / name, repeats=2, lead_s=7)
+                found = self.decode_stream(pcm, "Normal")
+                expected = set(case["messages"])
+                print(f"mic path {name}: {len(found & expected)}/{len(expected)}", flush=True)
+                self.assertEqual(found & expected, expected, found)
+
+    def test_mic_clock_offsets(self):
+        # The mic's stream start is arbitrary relative to UTC slots (FT8 on the S24 sees DT +0.5 s);
+        # JS8 windows are two periods long, so any offset must still decode every message.
+        name, case = next(iter(TRUTH["js8"].items()))
+        for lead in (0.0, 0.5, 3.37, 7.5, 11.9):
+            pcm = self.mic_stream(FIXTURES / name, repeats=2, lead_s=lead)
+            found = self.decode_stream(pcm, "Normal")
+            expected = set(case["messages"])
+            print(f"mic path offset {lead}s: {len(found & expected)}/{len(expected)}", flush=True)
+            self.assertEqual(found & expected, expected, (lead, found))
+
+    def test_mic_all_speeds_overlapping(self):
+        case = TRUTH["js8_mix"]
+        pcm = self.mic_stream(FIXTURES / case["file"], repeats=2, lead_s=3)
+        for speed, minimum in case["min_unique"].items():
+            found = self.decode_stream(pcm, speed)
+            expected = set(case["messages"][speed])
+            print(f"mic path mix {speed}: {len(found & expected)}/{len(expected)}", flush=True)
+            self.assertGreaterEqual(len(found & expected), minimum, found)
+            self.assertFalse(found - expected, found)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

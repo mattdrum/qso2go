@@ -2,16 +2,16 @@
 
 # QSO2Go
 
-**An all-modes ham radio toolbox for Android.** Decode FT8, FT4, JS8, CW and PSK31 from your phone, watch the waterfall, keep a QSO log, and see who you've heard on a Maidenhead grid map.
+**A full ham shack for your pocket.** QSO2Go aims to replace the shack on Android: receive and transmit across the digital and keyboard modes, rig control, SDR inputs, logging and maps, all in one free app. Today it decodes FT8, FT4, JS8, CW and PSK31 from your phone, shows the waterfall, keeps a QSO log, and plots who you've heard on a Maidenhead grid map.
 
-QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It is **listen-only by default**.
+QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE).
 
-> **Status:** 0.9.3 is an early debug test build. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
+> **Status:** 0.9.5 is an early debug test build. **Transmit and rig control are not implemented yet in the current builds**; today the app receives and decodes only. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
 
 ## Features
 
 - **Digital mode receive:** FT8, FT4, JS8 (Slow, Normal, Fast, Turbo and Ultra decoded simultaneously by default), CW, and PSK31 (BPSK31, QPSK31 and BPSK63). Other modes listed in the picker say *decoder unavailable* rather than pretending to decode.
-- **Listen-only by default.** Transmit is planned as an opt-in feature and is **not in this build**. Nothing the app decodes can key a radio.
+- **Transmit and rig control are coming.** They are not in this build yet. When they arrive, transmit will be off until you switch it on, with the same safeguards as the desktop apps (Enable Tx, Halt Tx, watchdog), and nothing the app decodes will key a radio by itself.
 - **Waterfall** of the live input with a frequency scale. In CW and PSK31, tap the waterfall to tune the decoder carrier, and use AFC, squelch and ±10 Hz nudges.
 - **History** of heard decodes:
   - Compact rows (the default) show a slim header line with the UTC time, callsign, SNR and band/mode, then the **full message** in monospace, wrapped and never cut off. Tap a row to see dB, DT, Hz, grid and dial details.
@@ -76,7 +76,7 @@ QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE). It i
 3. On the phone, allow installs from the browser or file manager you used to download it (*Install unknown apps*), then open the APK and tap **Install**.
 4. Requires **Android 8.0 (API 26) or newer**, on an **arm64** phone.
 
-With adb: `adb install -r qso2go-0.9.3-debug.apk`.
+With adb: `adb install -r qso2go-0.9.5-debug.apk`.
 
 Each release lists the APK's SHA-256 so you can check your download.
 
@@ -85,7 +85,7 @@ Each release lists the APK's SHA-256 so you can check your download.
 | Input | Status |
 |---|---|
 | Public web SDRs (KiwiSDR) | **Supported.** Pick a receiver, band, mode and dial. FT8, FT4, JS8, CW and PSK31 decode from it. |
-| Phone microphone | **Supported.** Decodes FT8, FT4, CW and PSK31, and shows the waterfall for JS8. |
+| Phone microphone | **Supported.** Decodes FT8, FT4, JS8 (all speeds), CW and PSK31. |
 | USB audio from a rig | Listed but **unavailable** in this build. |
 | Rig CAT (USB or Bluetooth) | Planned. |
 | USB SDRs (RTL-SDR, Airspy, SDRplay, HackRF, RX888) | Planned. |
@@ -116,6 +116,12 @@ python3 tests/regression/test_decoders.py            # host decoder regression o
 ```
 
 The regression suite needs GCC, g++ (C++20) and the FFTW single-precision headers (`libfftw3-dev`). See [tests/regression/README.md](tests/regression/README.md).
+
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan: more decoders, USB audio, CAT and SDR inputs, then transmit.
+
+**Later:** Windows and Linux desktop versions. They would use Compose Multiplatform for the UI, the same shared C/C++ decoders, and PortAudio, SoapySDR and Hamlib for audio, SDR and rig hardware. To keep that possible, decoder and protocol code stays platform-neutral; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Brand
 
