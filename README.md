@@ -35,7 +35,7 @@ In roadmap order, after finishing 0.6.12 and building the decoder harness and FT
 1. JS8, finished (all five speeds, multi-frame reconstruction)
 2. CW
 3. PSK31
-4. The rest, roughly by popularity: RTTY, FT4 and WSPR, Olivia/Contestia, other fldigi modes, SSTV, FreeDV/RADE receive. VHF modes (APRS, MSK144) wait until a VHF audio path exists.
+4. The rest, roughly by popularity: RTTY, FT4 and WSPR, Olivia/Contestia, other fldigi modes, SSTV, FreeDV/RADE receive. Receive covers all modes on all bands, including analog voice (SSB, AM, FM, CW by ear) and VHF/UHF modes (APRS, packet, MSK144, Q65) through SDR inputs. Inputs are plain audio, a rig with CAT, and local or network SDRs; see the roadmap.
 5. Opt-in transmit, then Bluetooth CAT and experimental Bluetooth audio.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for details.
