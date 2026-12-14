@@ -53,6 +53,9 @@ def main(src, dst):
         ("land", 0, layer(os.path.join(src, "ne_50m_admin_0_countries.geojson"), True)),
         ("lakes", 0, layer(os.path.join(src, "ne_50m_lakes.geojson"), True)),
         ("states", 1, layer(os.path.join(src, "ne_50m_admin_1_states_provinces_lines.geojson"), False)),
+        # Coarse level of detail for zoomed-out views (Natural Earth 1:110m).
+        ("land_coarse", 0, layer(os.path.join(src, "ne_110m_admin_0_countries.geojson"), True)),
+        ("lakes_coarse", 0, layer(os.path.join(src, "ne_110m_lakes.geojson"), True)),
     ]
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with open(dst, "wb") as out:

@@ -7,9 +7,11 @@ import org.junit.Test
 class BasemapTest {
     @Test fun bundledLayersAndCoordinates() {
         val map = mapAsset("basemap.bin").inputStream().buffered().use(Basemap::read)
-        assertEquals(setOf("land", "lakes", "states"), map.layers.keys)
+        assertEquals(setOf("land", "lakes", "states", "land_coarse", "lakes_coarse"), map.layers.keys)
         assertTrue(map.layers.getValue("land").polygons)
         assertTrue(map.layers.getValue("lakes").polygons)
+        assertTrue(map.layers.getValue("land_coarse").polygons)
+        assertTrue(map.layers.getValue("lakes_coarse").polygons)
         assertFalse(map.layers.getValue("states").polygons)
         assertTrue(map.layers.getValue("land").rings.size > 1000)
         for (layer in map.layers.values) {
