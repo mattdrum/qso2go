@@ -185,7 +185,7 @@ fun buildGridMap(
     val ownGrid = myGrid?.trim()?.uppercase()?.takeIf { gridBounds(it) != null }
     val liveWindowMillis = TimeUnit.SECONDS.toMillis(liveWindowSeconds)
 
-    val stations = if (filter.view == MapView.LOGBOOK) emptyList() else heard.mapNotNull { row ->
+    val stations = heard.mapNotNull { row ->
         val call = row.callsign?.let(::normalizedCall)?.takeIf(String::isNotEmpty)
         if (call == null || !matches(row.band, row.mode)) null else TimedDecode(row, call, decodeEpochMillis(row))
     }.sortedWith(compareByDescending<TimedDecode> { it.epoch }.thenByDescending { it.row.utc })
@@ -217,23 +217,26 @@ fun buildGridMap(
     val liveGrids = stations.mapNotNull { station ->
         grid4(station.grid)?.let { it to station }
     }.groupBy({ it.first }, { it.second })
-    val logGrids = if (filter.view == MapView.LIVE) emptyMap() else log.mapNotNull { qso ->
+    val logGrids = log.mapNotNull { qso ->
         qso.grid?.let { it to qso }
     }.groupBy({ it.first }, { it.second })
+    val stats = MapStats(
+        liveGrids.size, logGrids.size, logGrids.values.count { it.any(LogQso::confirmed) },
+        liveGrids.keys.count { it !in logGrids }, stations.size, stations.mapNotNull(MapStation::dxccName).toSet().size,
+    )
+
+    val drawnLiveGrids = if (filter.view == MapView.LOGBOOK) emptyMap() else liveGrids
+    val drawnLogGrids = if (filter.view == MapView.LIVE) emptyMap() else logGrids
+    val drawnStations = if (filter.view == MapView.LOGBOOK) emptyList() else stations
     val homeCell = grid4(ownGrid)?.takeIf { filter.view != MapView.LOGBOOK }
 
-    val cells = (liveGrids.keys + logGrids.keys + listOfNotNull(homeCell)).associateWith { grid ->
-        val live = liveGrids[grid].orEmpty()
-        val logged = logGrids[grid]
+    val cells = (drawnLiveGrids.keys + drawnLogGrids.keys + listOfNotNull(homeCell)).associateWith { grid ->
+        val live = drawnLiveGrids[grid].orEmpty()
+        val logged = drawnLogGrids[grid]
         val liveStatus = live.maxOfOrNull(::livePriority)?.let { liveStatuses[it] }
             ?: GridStatus.QTH.takeIf { grid == homeCell }
         val logStatus = logged?.let { if (it.any(LogQso::confirmed)) GridStatus.QSL else GridStatus.QSO }
         GridCell(grid, liveStatus, logStatus, live.firstOrNull()?.ageSeconds, live.map(MapStation::call))
     }
-    val heardCells = cells.values.filter { it.liveStatus in liveStatuses }
-    val stats = MapStats(
-        heardCells.size, logGrids.size, cells.values.count { it.logStatus == GridStatus.QSL },
-        heardCells.count { it.logStatus == null }, stations.size, stations.mapNotNull(MapStation::dxccName).toSet().size,
-    )
-    return GridMapState(cells, stations, stats, ownGrid, ownGrid?.let(::gridCenter))
+    return GridMapState(cells, drawnStations, stats, ownGrid, ownGrid?.let(::gridCenter))
 }

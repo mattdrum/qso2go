@@ -86,7 +86,18 @@ class GridMapModelTest {
         assertTrue(logbook.stations.isEmpty())
         assertTrue(logbook.cells.values.all { it.liveStatus == null && it.liveAgeSeconds == null })
         assertEquals(setOf("FN42", "DN70"), logbook.cells.keys)
-        assertEquals(MapStats(0, 2, 1, 0, 0, 0), logbook.stats)
+    }
+
+    @Test fun statsAreIndependentOfView() {
+        val filter = MapFilter(band = "20m", mode = "FT8")
+        val both = build(filter.copy(view = MapView.BOTH))
+        val live = build(filter.copy(view = MapView.LIVE))
+        val logbook = build(filter.copy(view = MapView.LOGBOOK))
+
+        // FN42 is heard and logged, so only PM95 counts as needed.
+        assertEquals(MapStats(2, 2, 1, 1, 3, 2), both.stats)
+        assertEquals(both.stats, live.stats)
+        assertEquals(both.stats, logbook.stats)
     }
 
     @Test fun newestPerCallHistoricalGridAndRawAges() {
