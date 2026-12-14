@@ -36,6 +36,7 @@ class GridMapScreenshotTest {
         camera: MapCamera? = null,
         filter: MapFilter = MapFilter(),
         selected: String? = null,
+        selectedGrid: String? = null,
     ) {
         rule.setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -55,6 +56,7 @@ class GridMapScreenshotTest {
                         initialCamera = camera,
                         initialFilter = filter,
                         initialSelectedCall = selected,
+                        initialSelectedGrid = selectedGrid,
                     )
                 }
             }
@@ -105,6 +107,17 @@ class GridMapScreenshotTest {
     fun landscape() {
         render(MapCamera.centeredOn(LatLon(38.0, -43.0), 5600.0))
         shot("map-07-landscape")
+    }
+
+    @Test fun gridSheet() {
+        val grid = GridMapSamples.sheetGrid
+        val camera = MapCamera.centeredOn(gridCenter(grid)!!, 6000.0)
+        render(camera, selectedGrid = grid)
+        rule.onNodeWithText("$grid · 3 stations").assertIsDisplayed()
+        shot("map-08-grid-sheet")
+        rule.onNodeWithText("K1QXZ").performClick()
+        rule.onNodeWithContentDescription("Back to grid details").performClick()
+        rule.onNodeWithText("$grid · 3 stations").assertIsDisplayed()
     }
 
     @Test fun zoomAndStationDetailsStayReceiveOnly() {

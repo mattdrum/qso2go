@@ -9,6 +9,7 @@ internal object GridMapSamples {
     const val myGrid = "EM86"
     const val selectedCall = "DL9QXV"
     const val selectedGrid = "JO51"
+    const val sheetGrid = "FN42"
     val now = Instant.parse("2026-12-14T17:04:00Z").toEpochMilli()
 
     private fun decodes(rows: String, band: String, mode: String, dial: String) =
@@ -113,6 +114,8 @@ internal object GridMapSamples {
         CX2QXV GF15
         K2QXZ FN30
         KP4QXV FK68
+        W1QYZ FN42
+        N1QXV FN42
     """.trimIndent()
 
     val adif = contacts.lineSequence().mapIndexed { index, contact ->

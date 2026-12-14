@@ -2,6 +2,7 @@
 package com.drummonds.qso2go.map
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -54,7 +55,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -114,11 +114,21 @@ fun GridMapScreen(
     initialFilter: MapFilter = MapFilter(),
     initialSelectedCall: String? = null,
     tickMillis: Long = 30_000,
+    initialSelectedGrid: String? = null,
 ) {
     val context = LocalContext.current
     val basemap = remember(context) { MapAssets.basemap(context) }
     val cty = remember(context) { MapAssets.cty(context) }
-    val basePaths = remember(basemap) { basemap.layers.mapValues { layerPath(it.value) } }
+    val basePaths = remember(basemap) {
+        val levels = BasemapLevels(basemap)
+        BasemapLod.entries.associateWith { lod ->
+            lazy { levels.layersFor(lod).associate { it.name.removeSuffix("_coarse") to layerPath(it) } }
+        }
+    }
+    val maidenheadPaths = remember {
+        lazy { gridLinePath(20, 10) } to lazy { gridLinePath(2, 1) }
+    }
+    val markerPath = remember { Path() }
     val clock by rememberUpdatedState(nowMillis)
     var now by remember { mutableLongStateOf(nowMillis()) }
     LaunchedEffect(tickMillis) {
@@ -138,7 +148,18 @@ fun GridMapScreen(
         buildGridMap(heard, adif, myGrid, myCall, filter, now, cty, decaySeconds = DecaySeconds)
     }
     val selected = remember(model, selectedCall) { model.stations.firstOrNull { it.call == selectedCall } }
-    val currentStations by rememberUpdatedState(model.stations)
+    val currentModel by rememberUpdatedState(model)
+    var selectedGrid by remember {
+        mutableStateOf(initialSelectedGrid?.trim()?.uppercase()?.takeIf {
+            it.length == 4 && gridBounds(it) != null
+        })
+    }
+    val homeCell = model.myGrid?.take(4)
+    val entries = remember(model, selectedGrid) { selectedGrid?.let { gridEntries(model, it) }.orEmpty() }
+    val sheetGrid = selectedGrid?.takeIf { it in model.cells || it == homeCell || entries.isNotEmpty() }
+    val gridOutline = remember(sheetGrid) {
+        sheetGrid?.let(::gridBounds)?.let { bounds -> Path().apply { addRect(projectedBounds(bounds)) } }
+    }
     val dial = remember(selected, heard) {
         selected?.let { station ->
             heard.firstOrNull {
@@ -178,7 +199,6 @@ fun GridMapScreen(
     val routes = remember(model, selected, paths) {
         if (paths) mapRoutes(model, selected) else emptyList()
     }
-    val homeCell = model.myGrid?.take(4)
     val cells = remember(model, homeCell) {
         (model.cells.keys + listOfNotNull(homeCell)).mapNotNull { grid ->
             val bounds = gridBounds(grid) ?: return@mapNotNull null
@@ -248,25 +268,31 @@ fun GridMapScreen(
                         onTap = { point ->
                             val width = size.width.toFloat()
                             val height = size.height.toFloat()
+                            val tapCamera = cameraInput.clamp(width, height)
+                            val state = currentModel
                             selectedCall = hitTestStation(
-                                currentStations, cameraInput.clamp(width, height), width, height,
-                                point.x, point.y, 24.dp.toPx(),
+                                state.stations, tapCamera, width, height, point.x, point.y, 24.dp.toPx(),
                             )?.call
+                            selectedGrid = if (selectedCall == null) {
+                                val grid = gridOf(tapCamera.fromScreen(point.x, point.y, width, height), 4)
+                                grid.takeIf { it in state.cells || it == state.myGrid?.take(4) }
+                            } else null
                         },
                     )
                 },
         ) {
-            val projection = Viewport(camera.clamp(size.width, size.height), size)
+            val drawCamera = cameraInput.clamp(size.width, size.height)
+            val projection = Viewport(drawCamera, size)
+            val levelPaths = basePaths.getValue(lodFor(drawCamera.worldPx)).value
+            val hairline = Stroke(0f)
             drawRect(Ocean)
             drawWorlds(projection) {
-                basePaths["land"]?.let {
+                levelPaths["land"]?.let {
                     drawPath(it, Land)
-                    drawPath(it, Borders, style = Stroke(0f))
+                    drawPath(it, Borders, style = hairline)
                 }
-                if (projection.scale >= 2048) {
-                    basePaths["states"]?.let { drawPath(it, StateLines, style = Stroke(0f)) }
-                }
-                basePaths["lakes"]?.let { drawPath(it, Ocean) }
+                levelPaths["states"]?.let { drawPath(it, StateLines, style = hairline) }
+                levelPaths["lakes"]?.let { drawPath(it, Ocean) }
             }
             if (tiles.isNotEmpty()) {
                 // Observe cache arrivals in the draw phase so the controls stay untouched.
@@ -277,17 +303,21 @@ fun GridMapScreen(
             drawWorlds(projection) {
                 night?.let { (fill, edge) ->
                     drawPath(fill, Color.Black.copy(alpha = 0.25f))
-                    drawPath(edge, Color(0x99FFD27F), style = Stroke(0f))
+                    drawPath(edge, Color(0x99FFD27F), style = hairline)
                 }
             }
-            drawCells(cells, projection)
-            if (gridLines) drawMaidenhead(projection, measurer, squareLabelSize, fieldLabelSize)
+            drawCells(cells, projection, markerPath)
+            if (gridLines) drawMaidenhead(projection, measurer, squareLabelSize, fieldLabelSize, maidenheadPaths)
             drawWorlds(projection) {
                 for (route in routes) {
                     drawPath(route.path, route.color, style = Stroke(route.width.dp.toPx() / projection.scale))
                 }
             }
-            drawStations(model, selected, myCall, projection, measurer)
+            if (gridOutline != null) {
+                val outline = Stroke(2.dp.toPx() / projection.scale)
+                drawWorlds(projection) { drawPath(gridOutline, Color.White, style = outline) }
+            }
+            drawStations(model, selected, myCall, projection, measurer, markerPath)
         }
 
         Column(Modifier.align(Alignment.TopCenter)) {
@@ -334,9 +364,16 @@ fun GridMapScreen(
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             if (selected != null) {
-                StationDetails(selected, dial, model.myPosition, Modifier.heightIn(max = detailsHeight)) {
-                    selectedCall = null
-                }
+                StationDetails(
+                    selected, dial, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    backToGrid = sheetGrid != null,
+                ) { selectedCall = null }
+            } else if (sheetGrid != null) {
+                GridDetails(
+                    sheetGrid, entries, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    close = { selectedGrid = null },
+                    select = { selectedCall = it.call },
+                )
             }
             MapFooter(stats, now, online)
         }
@@ -427,11 +464,86 @@ private fun MapFooter(stats: MapStats, now: Long, attribution: Boolean) {
 }
 
 @Composable
+private fun GridDetails(
+    grid: String,
+    entries: List<GridEntry>,
+    home: LatLon?,
+    modifier: Modifier,
+    close: () -> Unit,
+    select: (MapStation) -> Unit,
+) {
+    val distance = home?.let { origin -> gridCenter(grid)?.let { distanceAndBearing(origin, it) } }
+    Surface(
+        modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(8.dp),
+        color = Panel,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val count = entries.size
+                Text(
+                    "$grid · $count ${if (count == 1) "station" else "stations"}",
+                    Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 18.sp,
+                )
+                TextButton(
+                    onClick = close,
+                    modifier = Modifier.heightIn(min = MapTouch).semantics { contentDescription = "Close grid details" },
+                ) { Text("Close") }
+            }
+            if (distance != null) Text(distance, fontSize = 12.sp)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                for (entry in entries) {
+                    val station = entry.station
+                    val rowModifier = if (station != null) Modifier.clickable { select(station) } else Modifier
+                    Column(rowModifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(entry.call, Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                            Text(listOfNotNull(entry.band, entry.mode).joinToString(" · "), fontSize = 12.sp)
+                            Text(
+                                when {
+                                    entry.confirmed -> "Confirmed"
+                                    entry.worked -> "Worked"
+                                    else -> "Heard"
+                                },
+                                fontSize = 11.sp,
+                            )
+                        }
+                        val time = if (entry.lastHeardUtc != null) {
+                            listOfNotNull("last heard ${entry.lastHeardUtc.take(5)} UTC", ageLabel(entry.ageSeconds))
+                                .joinToString(" · ")
+                        } else {
+                            entry.utcDate?.takeIf { it.length == 8 && it.all(Char::isDigit) }?.let {
+                                "worked ${it.take(4)}-${it.substring(4, 6)}-${it.takeLast(2)}"
+                            }
+                        }
+                        if (time != null) Text(time, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ageLabel(ageSeconds: Long?): String? =
+    ageSeconds?.let { if (it < 60) "$it sec ago" else "${it / 60} min ago" }
+
+private fun distanceAndBearing(home: LatLon, destination: LatLon): String {
+    val km = distanceKm(home, destination)
+    val bearing = initialBearingDeg(home, destination).roundToInt() % 360
+    return "${formatDistance(km)} / ${formatDistance(km, miles = false)} · $bearing°"
+}
+
+@Composable
 private fun StationDetails(
     station: MapStation,
     dial: String?,
     home: LatLon?,
     modifier: Modifier,
+    backToGrid: Boolean,
     close: () -> Unit,
 ) {
     Surface(
@@ -447,8 +559,10 @@ private fun StationDetails(
                     Text(station.call, Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 18.sp)
                     TextButton(
                         onClick = close,
-                        modifier = Modifier.heightIn(min = MapTouch).semantics { contentDescription = "Close station details" },
-                    ) { Text("Close") }
+                        modifier = Modifier.heightIn(min = MapTouch).semantics {
+                            contentDescription = if (backToGrid) "Back to grid details" else "Close station details"
+                        },
+                    ) { Text(if (backToGrid) "Back" else "Close") }
                 }
                 val location = if (station.fromDxcc) "≈ DXCC centre: ${station.dxccName ?: "Unknown"}"
                 else listOfNotNull(station.grid, station.dxccName).joinToString(" · ")
@@ -456,12 +570,10 @@ private fun StationDetails(
                     (dial?.let { "$it MHz" } ?: "Dial —")
                 val report = station.report?.let { "Report in message: $it · SNR —" } ?: "SNR —"
                 val distance = home?.let {
-                    val km = distanceKm(it, station.position)
-                    val bearing = initialBearingDeg(it, station.position).roundToInt() % 360
                     val approx = if (station.fromDxcc) "≈ " else ""
-                    "$approx${formatDistance(km)} / ${formatDistance(km, miles = false)} · $bearing°"
+                    approx + distanceAndBearing(it, station.position)
                 }
-                val age = station.ageSeconds?.let { if (it < 60) "$it sec ago" else "${it / 60} min ago" }
+                val age = ageLabel(station.ageSeconds)
                 val time = listOfNotNull("${station.utc} UTC", age).joinToString(" · ")
                 val details = listOfNotNull(location, frequency, report, distance, time)
                 if (twoColumns) {
@@ -539,8 +651,8 @@ private fun bandColor(station: MapStation) =
 
 private data class ShadedCell(val bounds: Rect, val live: Color?, val log: Color?)
 
-private fun DrawScope.drawCells(cells: List<ShadedCell>, viewport: Viewport) {
-    val triangle = Path()
+private fun DrawScope.drawCells(cells: List<ShadedCell>, viewport: Viewport, triangle: Path) {
+    val border = Stroke(1f)
     for ((bounds, live, log) in cells) {
         val top = viewport.y(bounds.top.toDouble())
         val bottom = viewport.y(bounds.bottom.toDouble())
@@ -568,7 +680,7 @@ private fun DrawScope.drawCells(cells: List<ShadedCell>, viewport: Viewport) {
             } else {
                 drawRect(live ?: log ?: continue, corner, extent)
             }
-            drawRect(Color(0xA6000000), corner, extent, style = Stroke(1f))
+            drawRect(Color(0xA6000000), corner, extent, style = border)
         }
     }
 }
@@ -578,6 +690,7 @@ private fun DrawScope.drawMaidenhead(
     text: TextMeasurer,
     squareLabelSize: IntSize,
     fieldLabelSize: IntSize,
+    linePaths: Pair<Lazy<Path>, Lazy<Path>>,
 ) {
     val squareWidth = viewport.scale / 180
     val fieldWidth = viewport.scale / 18
@@ -601,19 +714,43 @@ private fun DrawScope.drawMaidenhead(
         fits(fieldLabelSize, fieldWidth, 10) -> FieldText
         else -> null
     }
-    drawGridLevel(viewport, text, 20, 10, Color(0x59B0BEC5), fieldStyle, watermark = labelSquares)
-    if (squareWidth >= 10f) {
-        drawGridLevel(viewport, text, 2, 1, Color(0x26B0BEC5), SquareText.takeIf { labelSquares })
+    val fields = linePaths.first.value
+    val squares = if (squareWidth >= 10f) linePaths.second.value else null
+    val fieldStroke = Stroke(1f / viewport.scale)
+    val squareStroke = Stroke(0f)
+    drawWorlds(viewport) {
+        drawPath(fields, Color(0x59B0BEC5), style = fieldStroke)
+        if (squares != null) drawPath(squares, Color(0x26B0BEC5), style = squareStroke)
+    }
+    if (fieldStyle != null) drawGridLabels(viewport, text, 20, 10, fieldStyle, watermark = labelSquares)
+    if (labelSquares) drawGridLabels(viewport, text, 2, 1, SquareText)
+}
+
+private fun gridLinePath(lonStep: Int, latStep: Int) = Path().apply {
+    val columns = 360 / lonStep
+    val field = lonStep == 20
+    for (column in 0 until columns) {
+        if (!field && column % 10 == 0) continue
+        val x = column.toFloat() / columns
+        moveTo(x, 0f)
+        lineTo(x, 1f)
+    }
+    for (row in -90..90 step latStep) {
+        if (!field && row % 10 == 0) continue
+        val latitude = row.toDouble()
+        if (latitude !in -Mercator.MAX_LAT..Mercator.MAX_LAT) continue
+        val y = Mercator.y(latitude).toFloat()
+        moveTo(0f, y)
+        lineTo(1f, y)
     }
 }
 
-private fun DrawScope.drawGridLevel(
+private fun DrawScope.drawGridLabels(
     viewport: Viewport,
     text: TextMeasurer,
     lonStep: Int,
     latStep: Int,
-    lineColor: Color,
-    labelStyle: TextStyle?,
+    labelStyle: TextStyle,
     watermark: Boolean = false,
 ) {
     val columns = 360 / lonStep
@@ -624,24 +761,7 @@ private fun DrawScope.drawGridLevel(
     val firstRow = floor((south + 90) / latStep).toInt()
     val lastRow = ceil((north + 90) / latStep).toInt()
     val field = lonStep == 20
-    val stroke = if (field) 1f else 0f
-
-    for (col in firstColumn..lastColumn) {
-        if (!field && Math.floorMod(col, 10) == 0) continue
-        val x = viewport.x(col.toDouble() / columns)
-        drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = stroke)
-    }
-    for (row in firstRow..lastRow) {
-        if (!field && row % 10 == 0) continue
-        val lat = row * latStep - 90.0
-        if (lat !in -Mercator.MAX_LAT..Mercator.MAX_LAT) continue
-        val y = viewport.y(Mercator.y(lat))
-        drawLine(lineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke)
-    }
-
-    if (labelStyle == null) return
     val cellWidth = viewport.scale / columns
-    val layouts = mutableMapOf<String, TextLayoutResult>()
     for (row in firstRow until lastRow) {
         val rowSouth = row * latStep - 90.0
         val top = viewport.y(Mercator.y(rowSouth + latStep))
@@ -651,7 +771,7 @@ private fun DrawScope.drawGridLevel(
             val x = viewport.x((col + 0.5) / columns)
             val longitude = (Math.floorMod(col, columns) + 0.5) * lonStep - 180
             val label = gridOf(LatLon(rowSouth + latStep / 2.0, longitude), if (field) 2 else 4)
-            val layout = layouts.getOrPut(label) { text.measure(label, labelStyle, softWrap = false) }
+            val layout = text.measure(label, labelStyle, softWrap = false)
             if (!watermark && (layout.size.width + 8 > cellWidth || layout.size.height + 4 > bottom - top)) continue
             drawText(layout, topLeft = Offset(x - layout.size.width / 2f, y - layout.size.height / 2f))
         }
@@ -730,10 +850,10 @@ private fun DrawScope.drawStations(
     myCall: String,
     viewport: Viewport,
     text: TextMeasurer,
+    diamond: Path,
 ) {
     val labels = LabelCollision(16.dp.toPx())
     val dot = 2.dp.toPx()
-    val diamond = Path()
     val visible = Rect(0f, 0f, size.width, size.height)
     val labelStyle = MapText.copy(fontSize = 11.sp)
 

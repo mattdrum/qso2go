@@ -110,6 +110,19 @@ data class MapStation(
     val ageSeconds: Long?,
 )
 
+data class GridEntry(
+    val call: String,
+    val band: String?,
+    val mode: String?,
+    val lastHeardUtc: String?,
+    val utcDate: String?,
+    val ageSeconds: Long?,
+    val worked: Boolean,
+    val confirmed: Boolean,
+    val live: Boolean,
+    val station: MapStation?,
+)
+
 data class GridCell(
     val grid4: String,
     val liveStatus: GridStatus?,
@@ -133,7 +146,31 @@ data class GridMapState(
     val stats: MapStats,
     val myGrid: String?,
     val myPosition: LatLon?,
+    val logByGrid: Map<String, List<LogQso>> = emptyMap(),
 )
+
+fun gridEntries(state: GridMapState, grid4: String): List<GridEntry> {
+    val grid = grid4(grid4) ?: return emptyList()
+    val logged = state.logByGrid[grid].orEmpty().groupBy { it.call }.toMutableMap()
+    return buildList {
+        // The model already orders visible stations by most recent decode.
+        for (station in state.stations) {
+            if (grid4(station.grid) != grid) continue
+            val contacts = logged.remove(station.call).orEmpty()
+            add(GridEntry(
+                station.call, station.band, station.mode, station.utc, station.utcDate,
+                station.ageSeconds, contacts.isNotEmpty(), contacts.any(LogQso::confirmed), true, station,
+            ))
+        }
+        for ((call, contacts) in logged) {
+            val latest = contacts.maxWith(compareBy<LogQso> { it.date }.thenBy { it.time })
+            add(GridEntry(
+                call, latest.band, latest.mode, null, latest.date, null,
+                true, contacts.any(LogQso::confirmed), false, null,
+            ))
+        }
+    }
+}
 
 fun decodeEpochMillis(d: HeardDecode): Long? {
     val date = d.utcDate ?: return null
@@ -238,5 +275,5 @@ fun buildGridMap(
         val logStatus = logged?.let { if (it.any(LogQso::confirmed)) GridStatus.QSL else GridStatus.QSO }
         GridCell(grid, liveStatus, logStatus, live.firstOrNull()?.ageSeconds, live.map(MapStation::call))
     }
-    return GridMapState(cells, drawnStations, stats, ownGrid, ownGrid?.let(::gridCenter))
+    return GridMapState(cells, drawnStations, stats, ownGrid, ownGrid?.let(::gridCenter), drawnLogGrids)
 }

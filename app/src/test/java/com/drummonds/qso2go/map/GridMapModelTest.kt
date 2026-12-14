@@ -88,6 +88,36 @@ class GridMapModelTest {
         assertEquals(setOf("FN42", "DN70"), logbook.cells.keys)
     }
 
+    @Test fun gridEntriesMergeLiveAndLoggedCallsWithCurrentFilters() {
+        val rows = heard + decode("11:59:30", "CQ K2ABC FN42", "K2ABC", "FN42ab")
+        val log = adif + """
+            <CALL:5>K3ABC <BAND:3>20m <MODE:3>FT8 <GRIDSQUARE:4>FN42 <QSO_DATE:8>20261210 <EOR>
+            <CALL:5>K3ABC <BAND:3>20m <MODE:3>FT8 <GRIDSQUARE:4>FN42 <QSO_DATE:8>20261209 <QSL_RCVD:1>Y <EOR>
+            <CALL:5>K4ABC <BAND:3>40m <MODE:3>FT8 <GRIDSQUARE:4>FN42 <EOR>
+            <CALL:5>K5ABC <BAND:3>20m <MODE:3>JS8 <GRIDSQUARE:4>FN42 <EOR>
+        """.trimIndent()
+        fun entries(view: MapView) = gridEntries(
+            buildGridMap(rows, log, "EM86", "K4MBD", MapFilter("20m", "FT8", view), now, cty),
+            "fn42",
+        )
+
+        val both = entries(MapView.BOTH)
+        assertEquals(listOf("K2ABC", "K1ABC", "K3ABC"), both.map { it.call })
+        assertEquals("11:59:30", both[0].lastHeardUtc)
+        assertEquals(30L, both[0].ageSeconds)
+        assertEquals("K2ABC", both[0].station?.call)
+        assertTrue(both[1].live && both[1].worked && both[1].confirmed)
+        assertFalse(both[2].live)
+        assertTrue(both[2].worked && both[2].confirmed)
+        assertEquals("20261210", both[2].utcDate)
+        assertNull(both[2].station)
+        assertEquals(listOf("K2ABC", "K1ABC"), entries(MapView.LIVE).map { it.call })
+        assertTrue(entries(MapView.LIVE).none { it.worked || it.confirmed })
+        assertEquals(listOf("K1ABC", "K3ABC"), entries(MapView.LOGBOOK).map { it.call })
+        assertTrue(entries(MapView.LOGBOOK).none { it.live })
+        assertTrue(gridEntries(build(), "AA00").isEmpty())
+    }
+
     @Test fun statsAreIndependentOfView() {
         val filter = MapFilter(band = "20m", mode = "FT8")
         val both = build(filter.copy(view = MapView.BOTH))
