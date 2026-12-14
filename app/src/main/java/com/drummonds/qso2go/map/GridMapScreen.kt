@@ -51,7 +51,9 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drummonds.qso2go.HeardDecode
+import com.drummonds.qso2go.R
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -74,6 +77,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal val GridLabelsShown = SemanticsPropertyKey<Boolean>("GridLabelsShown")
 
 private val Ocean = Color(0xFF0A1622)
 private val Land = Color(0xFF2F3B46)
@@ -140,6 +145,8 @@ fun GridMapScreen(
 
     var filter by remember { mutableStateOf(initialFilter) }
     var gridLines by remember { mutableStateOf(true) }
+    var gridLabels by remember { mutableStateOf(false) }
+    val showGridLabels = gridLines && gridLabels
     var grayline by remember { mutableStateOf(true) }
     var paths by remember { mutableStateOf(true) }
     var online by remember { mutableStateOf(false) }
@@ -247,6 +254,7 @@ fun GridMapScreen(
                 .onSizeChanged { viewport = it }
                 .semantics {
                     contentDescription = "Grid map, ${stats.stations} stations, ${stats.heardGrids} grids heard, ${stats.workedGrids} worked"
+                    this[GridLabelsShown] = showGridLabels
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
@@ -307,7 +315,12 @@ fun GridMapScreen(
                 }
             }
             drawCells(cells, projection, markerPath)
-            if (gridLines) drawMaidenhead(projection, measurer, squareLabelSize, fieldLabelSize, maidenheadPaths)
+            if (gridLines) {
+                drawMaidenhead(
+                    projection, measurer, squareLabelSize, fieldLabelSize, maidenheadPaths,
+                    labels = showGridLabels,
+                )
+            }
             drawWorlds(projection) {
                 for (route in routes) {
                     drawPath(route.path, route.color, style = Stroke(route.width.dp.toPx() / projection.scale))
@@ -341,6 +354,12 @@ fun GridMapScreen(
                         }
                     }) { filter = filter.copy(view = it) }
                     MapToggle("Grid", gridLines) { gridLines = !gridLines }
+                    MapToggle(
+                        stringResource(R.string.map_labels_toggle),
+                        gridLabels,
+                        description = stringResource(R.string.map_labels_toggle_description),
+                        modifier = Modifier.heightIn(min = MapTouch),
+                    ) { gridLabels = !gridLabels }
                     MapToggle("Grayline", grayline) { grayline = !grayline }
                     MapToggle("Paths", paths) { paths = !paths }
                     MapToggle("Online", online) { online = !online }
@@ -409,10 +428,16 @@ private fun <T> MapPicker(
 }
 
 @Composable
-private fun MapToggle(label: String, enabled: Boolean, toggle: () -> Unit) {
+private fun MapToggle(
+    label: String,
+    enabled: Boolean,
+    description: String = label,
+    modifier: Modifier = Modifier,
+    toggle: () -> Unit,
+) {
     FilterChip(
         selected = enabled, onClick = toggle, label = { Text(label, fontSize = 12.sp) },
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = modifier.semantics { contentDescription = description },
     )
 }
 
@@ -691,8 +716,19 @@ private fun DrawScope.drawMaidenhead(
     squareLabelSize: IntSize,
     fieldLabelSize: IntSize,
     linePaths: Pair<Lazy<Path>, Lazy<Path>>,
+    labels: Boolean,
 ) {
     val squareWidth = viewport.scale / 180
+    val fields = linePaths.first.value
+    val squares = if (squareWidth >= 10f) linePaths.second.value else null
+    val fieldStroke = Stroke(1f / viewport.scale)
+    val squareStroke = Stroke(0f)
+    drawWorlds(viewport) {
+        drawPath(fields, Color(0x59B0BEC5), style = fieldStroke)
+        if (squares != null) drawPath(squares, Color(0x26B0BEC5), style = squareStroke)
+    }
+    if (!labels) return
+
     val fieldWidth = viewport.scale / 18
     val south = Mercator.lat(viewport.worldY(size.height).coerceIn(0.0, 1.0))
     val north = Mercator.lat(viewport.worldY(0f).coerceIn(0.0, 1.0))
@@ -713,14 +749,6 @@ private fun DrawScope.drawMaidenhead(
         )
         fits(fieldLabelSize, fieldWidth, 10) -> FieldText
         else -> null
-    }
-    val fields = linePaths.first.value
-    val squares = if (squareWidth >= 10f) linePaths.second.value else null
-    val fieldStroke = Stroke(1f / viewport.scale)
-    val squareStroke = Stroke(0f)
-    drawWorlds(viewport) {
-        drawPath(fields, Color(0x59B0BEC5), style = fieldStroke)
-        if (squares != null) drawPath(squares, Color(0x26B0BEC5), style = squareStroke)
     }
     if (fieldStyle != null) drawGridLabels(viewport, text, 20, 10, fieldStyle, watermark = labelSquares)
     if (labelSquares) drawGridLabels(viewport, text, 2, 1, SquareText)

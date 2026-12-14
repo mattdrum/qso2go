@@ -7,15 +7,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +70,27 @@ class GridMapScreenshotTest {
     }
 
     private fun shot(name: String) = rule.onRoot().captureRoboImage("build/outputs/ui-shots/$name.png")
+
+    @Test fun gridLabelsToggle() {
+        render(MapCamera.centeredOn(gridCenter("EM86")!!, 15_000.0))
+        val labels = rule.onNodeWithContentDescription("Grid labels")
+        val grid = rule.onNodeWithContentDescription("Grid")
+
+        labels.assertExists().performScrollTo()
+            .assertIsNotSelected().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        rule.onNode(SemanticsMatcher.expectValue(GridLabelsShown, false)).assertExists()
+
+        labels.performClick().assertIsSelected()
+        rule.onNode(SemanticsMatcher.expectValue(GridLabelsShown, true)).assertExists()
+
+        labels.performClick().assertIsNotSelected()
+        rule.onNode(SemanticsMatcher.expectValue(GridLabelsShown, false)).assertExists()
+
+        labels.performClick()
+        grid.performScrollTo().performClick().assertIsNotSelected()
+        labels.assertIsSelected()
+        rule.onNode(SemanticsMatcher.expectValue(GridLabelsShown, false)).assertExists()
+    }
 
     @Test fun world() {
         val home = gridCenter(GridMapSamples.myGrid)!!
