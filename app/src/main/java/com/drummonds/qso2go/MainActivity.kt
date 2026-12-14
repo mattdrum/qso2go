@@ -1330,6 +1330,7 @@ class MainActivity : ComponentActivity() {
         if (capturedTuning != tuneGeneration) return
         val job = Js8Job(pcm, connectionGen, capturedTuning, capturedBand, capturedDial, capturedUtc, capturedDate)
         Js8Stats.offered(slot.speed)
+        Log.i("QSO2Go", "JS8 ${slot.speed} slot offered samples=${pcm.size} utc=$capturedUtc")
         mainHandler.post {
             if (connectionGen == sdrGen) js8StatsSummary = Js8Stats.summary()
         }
@@ -1351,11 +1352,13 @@ class MainActivity : ComponentActivity() {
                 val file = java.io.File(cacheDir, "sdr-js8-${slot.speed.lowercase()}.wav")
                 writePcmWav(file.absolutePath, job.pcm, 12_000)
                 val text = Js8Bridge.decodeWav(file.absolutePath, js8SpeedCode(slot.speed))
+                val stats = Js8Bridge.lastStats()
                 Log.i("QSO2Go", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")
                 val incoming = text.lineSequence().mapNotNull {
                     parseHeardDecode(it, job.utc, job.band, "JS8", job.dial)
                         ?.copy(js8Speed = slot.speed, utcDate = job.date)
                 }.toList()
+                Log.i("QSO2Go", "JS8 ${slot.speed} cycle utc=${job.utc} dial=${job.dial} $stats frames=${incoming.size}")
                 synchronized(sdrLock) {
                     if (job.connectionGen == sdrGen) Js8Stats.finished(slot.speed, incoming.size, job.utc)
                 }

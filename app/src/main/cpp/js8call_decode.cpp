@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -26,6 +27,22 @@ std::mutex fftw_mutex;
 #include "JS8_Mode/JS8.cpp"
 
 void JS8::Worker::decodeEvent(JS8::Event::Variant const &) {}
+
+static thread_local struct {
+    int samples;
+    int windows;
+    int candidates;
+    int frames;
+    int ms;
+} last_stats{};
+
+extern "C" int qso2go_js8_last_stats(char *out, int out_len) {
+    if (!out || out_len <= 0) return 0;
+    int length = std::snprintf(out, out_len, "samples=%d windows=%d candidates=%d frames=%d ms=%d",
+                               last_stats.samples, last_stats.windows, last_stats.candidates,
+                               last_stats.frames, last_stats.ms);
+    return std::min(length, out_len - 1);
+}
 
 static bool load_wav(char const *path, std::vector<std::int16_t> &pcm, char *err, int err_len) {
     if (!path) {
@@ -70,19 +87,22 @@ static int decode_mode(std::vector<std::int16_t> const &pcm, char *out, int out_
     }
     int step = window > 12000 ? window / 4 : window;
     std::vector<std::string> found;
+    auto started = std::chrono::steady_clock::now();
     for (int start = 0; start + window <= static_cast<int>(pcm.size()); start += step) {
+        ++last_stats.windows;
         auto data = std::make_unique<struct dec_data>();
         std::memcpy(data->d2, pcm.data() + start, window * sizeof(std::int16_t));
         data->params.nfa = 0;
         data->params.nfb = 3000;
         data->params.nfqso = 1500;
         data->params.newdat = true;
-        data->params.syncStats = false;
+        data->params.syncStats = true;
         data->params.nutc = 0;
         data->params.kin = window;
         auto decoder = std::make_unique<DecodeMode<Mode>>();
         (*decoder)(*data, 0, window, [&](JS8::Event::Variant const &event) {
             if (auto decoded = std::get_if<JS8::Event::Decoded>(&event)) {
+                if (!decoded->data.empty()) ++last_stats.frames;
                 char readable[256];
                 qso2go_js8_unpack_frame(decoded->data.c_str(), decoded->type, decoded->quality,
                                      readable, sizeof readable);
@@ -90,10 +110,15 @@ static int decode_mode(std::vector<std::int16_t> const &pcm, char *out, int out_
                 if (!decoded->data.empty() &&
                     std::find(found.begin(), found.end(), text) == found.end())
                     found.push_back(text);
+            } else if (auto sync = std::get_if<JS8::Event::SyncState>(&event);
+                       sync && sync->type == JS8::Event::SyncState::Type::CANDIDATE) {
+                ++last_stats.candidates;
             }
         });
         if (static_cast<long>(start) + step > pcm.size()) break;
     }
+    last_stats.ms = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count());
     if (found.empty()) {
         std::snprintf(out, out_len, "no decode");
         return 0;
@@ -108,10 +133,12 @@ static int decode_mode(std::vector<std::int16_t> const &pcm, char *out, int out_
 }
 
 extern "C" int qso2go_decode_js8_wav_speed(char const *path, int speed, char *out, int out_len) {
+    last_stats = {};
     if (!out || out_len < 16) return -1;
     out[0] = 0;
     std::vector<std::int16_t> pcm;
     if (!load_wav(path, pcm, out, out_len)) return -1;
+    last_stats.samples = static_cast<int>(pcm.size());
     switch (speed) {
         case 0: return decode_mode<ModeA>(pcm, out, out_len);
         case 1: return decode_mode<ModeB>(pcm, out, out_len);
