@@ -1,9 +1,9 @@
-package com.drummonds.qrg;
+package com.drummonds.qso2go;
 
 /** Runs the APK's actual Kotlin Js8Bridge on Android ART, without installing it.
  * CLASSPATH includes this probe dex and the verified app-debug.apk.
  */
-public final class QrgJs8Probe {
+public final class Qso2goJs8Probe {
     public static void main(String[] args) {
         if (args.length != 1) throw new IllegalArgumentException("fixture directory required");
         String[] names = {"js8-normal-cq-kn4crd.wav", "js8-normal-hello-world.wav", "ft8-k1abc-w9xyz.wav"};

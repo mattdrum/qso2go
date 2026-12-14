@@ -1,11 +1,11 @@
 #include <stdio.h>
 #include <string.h>
-#ifdef QRG_JS8_IMPLEMENTED
-int qrg_decode_js8_wav(const char *, char *, int);
-#define decode qrg_decode_js8_wav
+#ifdef QSO2GO_JS8_IMPLEMENTED
+int qso2go_decode_js8_wav(const char *, char *, int);
+#define decode qso2go_decode_js8_wav
 #else
-int qrg_decode_ft8_wav(const char *, char *, int);
-#define decode qrg_decode_ft8_wav
+int qso2go_decode_ft8_wav(const char *, char *, int);
+#define decode qso2go_decode_ft8_wav
 #endif
 int main(int argc, char **argv) {
     if (argc != 3) return 2;

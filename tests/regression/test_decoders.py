@@ -48,7 +48,7 @@ class FT8Regression(unittest.TestCase):
         cases = TRUTH["ft8"]
         paths = [FIXTURES / name for name in cases]
         env = {key: value for key, value in os.environ.items()
-               if not key.startswith("QRG_FT8MON_")}
+               if not key.startswith("QSO2GO_FT8MON_")}
         result = subprocess.run(
             [self.cli, str(OUT_LEN), *paths], check=True, capture_output=True,
             text=True, env=env, timeout=120,
@@ -104,8 +104,8 @@ class FT8Regression(unittest.TestCase):
         self.assertGreaterEqual(total_decoded * 100, 95 * total_expected)
 
     def test_native_contract(self):
-        decode = load_decoder(self.library, "qrg_decode_ft8_wav")
-        with tempfile.TemporaryDirectory(prefix="qrg-ft8-contract-") as directory:
+        decode = load_decoder(self.library, "qso2go_decode_ft8_wav")
+        with tempfile.TemporaryDirectory(prefix="qso2go-ft8-contract-") as directory:
             silence = Path(directory) / "silence.wav"
             with wave.open(str(silence), "wb") as wav:
                 wav.setparams((1, 2, 12000, 0, "NONE", "not compressed"))
@@ -132,9 +132,9 @@ class JS8Regression(unittest.TestCase):
                 raise unittest.SkipTest("JS8 host build requires fftw3.h (libfftw3-dev)")
             raise RuntimeError(probe.stderr)
 
-        output = (Path(os.environ.get("TMPDIR") or "/tmp") / "qrg-js8-host").resolve()
+        output = (Path(os.environ.get("TMPDIR") or "/tmp") / "qso2go-js8-host").resolve()
         output.mkdir(parents=True, exist_ok=True)
-        cls.library = output / "libqrgjs8call.so"
+        cls.library = output / "libqso2gojs8call.so"
         native = ROOT / "app" / "src" / "main" / "cpp"
         vendor = ROOT / "third_party" / "js8call-improved"
         subprocess.run(
@@ -148,7 +148,7 @@ class JS8Regression(unittest.TestCase):
         )
 
     def test_normal_on_air(self):
-        decode = load_decoder(self.library, "qrg_decode_js8_wav_speed", with_speed=True)
+        decode = load_decoder(self.library, "qso2go_decode_js8_wav_speed", with_speed=True)
         for name, case in TRUTH["js8"].items():
             with self.subTest(wav=name):
                 self.assertEqual(case["speed"], "Normal")

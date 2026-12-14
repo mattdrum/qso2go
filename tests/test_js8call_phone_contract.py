@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'app/src/main/java/com/drummonds/qrg/MainActivity.kt').read_text()
+SOURCE = (ROOT / 'app/src/main/java/com/drummonds/qso2go/MainActivity.kt').read_text()
 NATIVE = (ROOT / 'app/src/main/cpp/js8call_decode.cpp').read_text()
 
 class Js8SourceLabelTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class Js8SourceLabelTest(unittest.TestCase):
         self.assertIn('Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f)', SOURCE)
         self.assertIn('JS8 frame and callsign are unverified. Only log if you independently completed this contact.', SOURCE)
         self.assertIn('displayHeardCall(item.callsign, item.mode)} · ${item.band}', SOURCE)
-        self.assertIn('Log.i("QRG", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")', SOURCE)
+        self.assertIn('Log.i("QSO2Go", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")', SOURCE)
 
         self.assertIn('Contact date UTC · YYYYMMDD', SOURCE)
         self.assertIn('Contact time UTC · HH:mm:ss', SOURCE)

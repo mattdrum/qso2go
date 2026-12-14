@@ -20,7 +20,7 @@ The Linux host builds need Python 3.9 or later, GCC, and a C++20-capable g++.
 The JS8 build also needs single-precision FFTW development files
 (`libfftw3-dev` on Debian and Ubuntu). The JS8 test reports a skip if g++
 or the FFTW header is missing. The FT8 host build itself requires g++.
-The builds write to `qrg-ft8-host` and `qrg-js8-host` under `${TMPDIR:-/tmp}`.
+The builds write to `qso2go-ft8-host` and `qso2go-js8-host` under `${TMPDIR:-/tmp}`.
 The stored references are sufficient for a test run.
 
 With Gradle available, run `gradle :app:hostDecoderRegression` from the

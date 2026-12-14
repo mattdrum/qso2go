@@ -7,11 +7,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CPP = ROOT / 'app/src/main/cpp'
-OUT = Path(os.environ.get('TMPDIR', '/home/mdrummonds/.hermes/profiles/steward/cache/scratch')) / 'qrg-js8-unpack.so'
+OUT = Path(os.environ.get('TMPDIR', '/home/mdrummonds/.hermes/profiles/steward/cache/scratch')) / 'qso2go-js8-unpack.so'
 subprocess.run(['g++', '-std=c++20', '-shared', '-fPIC', '-I'+str(ROOT / 'third_party/js8call-improved'), str(CPP / 'js8_frame_unpack.cpp'), str(ROOT / 'third_party/js8call-improved/JS8_JSC/JSC_map.cpp'), '-o', str(OUT)], check=True)
 lib = ctypes.CDLL(str(OUT))
-lib.qrg_js8_unpack_frame.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_float, ctypes.c_char_p, ctypes.c_int]
-lib.qrg_js8_unpack_frame.restype = ctypes.c_int
+lib.qso2go_js8_unpack_frame.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_float, ctypes.c_char_p, ctypes.c_int]
+lib.qso2go_js8_unpack_frame.restype = ctypes.c_int
 ALPHA = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-+'
 assert len(ALPHA) == 64
 
@@ -20,7 +20,7 @@ def frame(value, typ=0):
 
 def decode(raw, typ=0, quality=1):
     out = ctypes.create_string_buffer(256)
-    ok = lib.qrg_js8_unpack_frame(raw, typ, quality, out, len(out))
+    ok = lib.qso2go_js8_unpack_frame(raw, typ, quality, out, len(out))
     return ok, out.value.decode('utf-8')
 
 # [3 frame type][50 callsign][16 grid/command][3 CQ subtype]
@@ -85,7 +85,7 @@ bits = ''.join(f'{n:04b}' for n in nibbles) + '0'
 bits = bits + '0' + '1'*(72-len(bits)-1)
 raw, typ = frame(int(bits, 2), 4)
 out = ctypes.create_string_buffer(256)
-assert lib.qrg_js8_unpack_frame(raw, typ, ctypes.c_float(1), out, len(out)) == 1
+assert lib.qso2go_js8_unpack_frame(raw, typ, ctypes.c_float(1), out, len(out)) == 1
 assert out.value.decode('utf-8') == '¡', repr(out.value)
 
 assert decode(raw, 0, 0.16) == (0, raw.decode())

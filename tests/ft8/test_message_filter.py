@@ -11,7 +11,7 @@ class MessageFilterTest(unittest.TestCase):
     def setUpClass(cls):
         library, _ = build()
         cls.library = ctypes.CDLL(str(library))
-        cls.plausible = cls.library.qrg_ft8_message_plausible
+        cls.plausible = cls.library.qso2go_ft8_message_plausible
         cls.plausible.argtypes = [ctypes.c_char_p]
         cls.plausible.restype = ctypes.c_int
 

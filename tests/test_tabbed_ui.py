@@ -3,7 +3,7 @@ import pathlib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'app/src/main/java/com/drummonds/qrg/MainActivity.kt'
+SOURCE = ROOT / 'app/src/main/java/com/drummonds/qso2go/MainActivity.kt'
 
 class TabbedUiTest(unittest.TestCase):
     def test_main_starts_and_each_workspace_is_a_tab(self):
@@ -58,7 +58,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertNotIn('all modes / bands', s)
 
     def test_live_tuning_command_is_observable_and_not_decoder_gated(self):
-        s = (ROOT / 'app/src/main/java/com/drummonds/qrg/KiwiClient.kt').read_text()
+        s = (ROOT / 'app/src/main/java/com/drummonds/qso2go/KiwiClient.kt').read_text()
         self.assertIn('onText("SDR queued: $command")', s)
         self.assertIn('java.util.Locale.US', s)
 
@@ -95,10 +95,10 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_terminal_sdr_connection_clears_listening_state(self):
         activity = SOURCE.read_text()
-        kiwi = (ROOT / 'app/src/main/java/com/drummonds/qrg/KiwiClient.kt').read_text()
+        kiwi = (ROOT / 'app/src/main/java/com/drummonds/qso2go/KiwiClient.kt').read_text()
         self.assertIn('onTerminal = { reason ->', activity)
         self.assertIn('if (gen != sdrGen) return@post', activity)
-        self.assertIn('QrgListeningService.stop(this)', activity)
+        self.assertIn('Qso2goListeningService.stop(this)', activity)
         self.assertIn('state = EarState.Idle', activity)
         self.assertIn('terminate("SDR refused the connection")', kiwi)
         self.assertIn('terminate("SDR closed:', kiwi)

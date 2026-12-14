@@ -23,9 +23,9 @@ def ft8_sources() -> list[Path]:
 
 
 def build() -> tuple[Path, Path]:
-    output = (Path(os.environ.get("TMPDIR") or "/tmp") / "qrg-ft8-host").resolve()
+    output = (Path(os.environ.get("TMPDIR") or "/tmp") / "qso2go-ft8-host").resolve()
     output.mkdir(parents=True, exist_ok=True)
-    library = output / "libqrgft8host.so"
+    library = output / "libqso2goft8host.so"
     cli = output / "ft8_cli"
     includes = ["-I", VENDOR / "ft8mon", "-I", VENDOR / "pocketfft"]
     sources = ft8_sources()
@@ -45,7 +45,7 @@ def build() -> tuple[Path, Path]:
     )
     subprocess.run(
         ["gcc", "-O2", Path(__file__).with_name("ft8_cli.c"), "-L", output,
-         "-lqrgft8host", "-Wl,-rpath,$ORIGIN", "-o", cli],
+         "-lqso2goft8host", "-Wl,-rpath,$ORIGIN", "-o", cli],
         check=True,
     )
     return library, cli

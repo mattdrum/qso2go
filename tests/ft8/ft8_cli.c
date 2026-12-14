@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int qrg_decode_ft8_wav(const char* path, char* out, int out_len);
-double qrg_ft8_last_median_dt(void);
-int qrg_ft8_last_dt_count(void);
+int qso2go_decode_ft8_wav(const char* path, char* out, int out_len);
+double qso2go_ft8_last_median_dt(void);
+int qso2go_ft8_last_dt_count(void);
 
 int main(int argc, char** argv)
 {
@@ -26,9 +26,9 @@ int main(int argc, char** argv)
 
     for (int i = 2; i < argc; ++i) {
         out[0] = '\0';
-        const int count = qrg_decode_ft8_wav(argv[i], out, (int)out_len);
+        const int count = qso2go_decode_ft8_wav(argv[i], out, (int)out_len);
         printf("### %s %d\n%s\n", argv[i], count, out);
-        printf("DT %+.6f %d\n", qrg_ft8_last_median_dt(), qrg_ft8_last_dt_count());
+        printf("DT %+.6f %d\n", qso2go_ft8_last_median_dt(), qso2go_ft8_last_dt_count());
     }
     free(out);
     return 0;
