@@ -1,7 +1,7 @@
 # QRG Roadmap: all-digital-modes toolbox for hams on Android
 
-Status: draft, revised 2026-12-13 with Matthew's answers to the open questions and his decoder-quality requirement (section 7). Written against master (2f21830) plus the unproven wip/0.6.12 branch.
-Scope decision (2026-12-13): QRG grows from an FT8/JS8 receive companion into a **digital-mode toolbox for hams on Android**. Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
+Status: draft, revised 2026-12-13 with Matthew's answers to the open questions and his decoder-quality requirement, then widened the same day to three equal input sources (plain audio, rig, SDRs), all modes and all bands on receive, analog listening modes, and voice transcription for accessibility (section 7). Written against master (2f21830) plus the unproven wip/0.6.12 branch and the README rewrite in 18a6b7b.
+Scope decisions (2026-12-13): QRG grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
 
 **Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** listen-only is the default and transmit is off until the operator enables it. Beyond that, QRG matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
 
@@ -12,6 +12,8 @@ How to read the evidence: a link means I opened that page or repo during this re
 ---
 
 ## 0. Summary and surprises
+
+0a. **Scope widening (2026-12-13, later).** Receive now includes SDR inputs, VHF/UHF modes and analog listening. Findings from the research in 4.6 to 4.8: RTL-SDR and HackRF are proven on Android through the open RTL-SDR driver app; Airspy has an old Android port; SDRplay's API is binary-only and Android support exists only through SDRplay's own driver app, which QRG cannot bundle; the RX888 MKII needs USB 3 speed and about 256 MB/s at full rate, so it is realistic only at reduced sample rates and is unproven on a phone. On-device speech-to-text (whisper.cpp, Vosk, Android's on-device recognizer) is license-compatible, but published tests show ham SSB is much harder than clean speech (section 3.8).
 
 0. **Revision notes (2026-12-13).** Matthew decided the transmit rule, the mode order and the decoder-quality bar; section 7 records these and the defaults Volt took for the other questions. The mode order below follows his priorities (JS8, CW, PSK31 first). The one activity source I could read, [PSK Reporter statistics](https://pskreporter.info/stats), counts automated spot reports and is dominated by FT8, so it supports "FT8 first" but does not measure JS8 vs CW vs PSK31 popularity (section 6).
 
@@ -32,21 +34,21 @@ How to read the evidence: a link means I opened that page or repo during this re
 |---|---|
 | Release baseline | master = 0.6.5 / versionCode 37 (README). The 0.6.12 tree (JS8Call-improved all-speeds decoder, Log confirmation dialog) is on branch wip/0.6.12 and is **not proven on the air**; no APK has been built from it ([handoff](../.hermes/handoff.md)). |
 | Input | Public web SDRs (KiwiSDR-style) only. Phone mic feeds the waterfall, not a decoder. USB audio routing is not implemented. |
-| Decoders | FT8 via the temporary ft8_lib bridge. JS8 via JS8Call-improved (GPL-3) in the 0.6.12 tree. Everything else says "decoder unavailable". |
+| Decoders | FT8 via the temporary ft8_lib bridge. JS8 via JS8Call-improved (GPL-3) in the 0.6.12 tree. Everything else says "decoder unavailable". Later work on branch fix/decoders integrates ft8mon (MIT) as the FT8 replacement; the [README](../README.md) reports ft8_lib found 59% (40 m) and 65% (80 m) of the unique FT8 messages WSJT-X 2.7.0 jt9 decoded on real KiwiSDR recordings, and ft8mon matched or beat jt9 in host tests, with about 1% garbage among its extra decodes. Phone CPU cost is unmeasured. |
 | UI | Main / Receive / History / Log tabs; band, mode and dial are separate; History is scoped to band+mode; Log holds only operator-confirmed QSOs with an operator-entered UTC date. |
 | License | GPL-3.0-or-later, one tree, no paywall. |
 
 **Decisions in the October plan and skill notes that this roadmap supersedes** (they should be patched when Matthew approves the scope):
-- "v1 does not transmit; no CAT, no PTT" becomes "listen-only default; TX opt-in, now Phase 6".
+- "v1 does not transmit; no CAT, no PTT" becomes "listen-only default; TX opt-in, now Phase 8".
 - "Out: JT65, JT9, FST4, Q65, MSK144, FT2" and "APRS/packet: other apps cover it" become "in scope, lower priority".
 - "Nobody covers both families" is wrong as of qFT8 (see 0.1).
-- README still says "local-only repository; no remotes" and "This is not a transmitter". Both are stale (the repo is now on GitHub, and TX is on the roadmap).
+- The README was rewritten in 18a6b7b for the toolbox scope. It still lists VHF modes (APRS, MSK144) as waiting for a VHF audio path; that default is reversed by the 2026-12-13 decision to receive all modes on all bands (section 7). README is not changed by this roadmap update.
 
 ---
 
 ## 2. Mode catalog
 
-Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QRG stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 6.
+Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assumes QRG stays GPL-3-or-later. **NDK** is my porting-difficulty estimate (Low = C/C++ already and few dependencies; Med = C++ entangled with a GUI or needs new glue; High = Fortran, ML runtime or large dependency). RX and TX notes are separate because TX is gated behind Phase 8.
 
 ### 2.1 WSJT family
 
@@ -111,7 +113,7 @@ Columns: **Ref impl** is the best open-source starting point. **GPL-3 fit** assu
 
 | Mode | Ref impl and license | GPL-3 fit | NDK | Notes |
 |---|---|---|---|---|
-| **AFSK 1200 (APRS)** | [Dire Wolf](https://github.com/wb2osz/direwolf) (C; source header says GPL **v2 or later**); [multimon-ng](https://github.com/EliasOenal/multimon-ng) (header says "any later version"); [APRSdroid](https://github.com/ge0rg/aprsdroid) (Scala; README says GPLv2; has an in-app AFSK demodulator, Bluetooth TNC and USB TNC code, KISS) | Dire Wolf and multimon-ng: yes. **APRSdroid: no, unless its files say "or later"; check headers before copying anything.** | Low to Med | Needs FM discriminator audio from a VHF radio or HT through USB audio or mic. HF web SDRs cannot supply it (KiwiSDR-class receivers are HF). |
+| **AFSK 1200 (APRS)** | [Dire Wolf](https://github.com/wb2osz/direwolf) (C; source header says GPL **v2 or later**); [multimon-ng](https://github.com/EliasOenal/multimon-ng) (header says "any later version"); [APRSdroid](https://github.com/ge0rg/aprsdroid) (Scala; README says GPLv2; has an in-app AFSK demodulator, Bluetooth TNC and USB TNC code, KISS) | Dire Wolf and multimon-ng: yes. **APRSdroid: no, unless its files say "or later"; check headers before copying anything.** | Low to Med | Needs FM audio from a VHF radio or HT (USB audio or mic) or, from an SDR, an FM demodulator on the SDR's IQ stream (4.8). HF web SDRs cannot supply it (KiwiSDR-class receivers are HF); VHF-capable SDRs and network SDRs can. |
 | **9600 baud (G3RUH)** | Dire Wolf | Yes | Med | Needs wide, unfiltered discriminator audio. Voice-path audio from many rigs will not work (unverified per rig). Needs 48 kHz input. |
 | **HF 300 baud packet** | Dire Wolf | Yes | Low | Works through an SSB audio path. |
 
@@ -134,30 +136,103 @@ The existing Android APRS ecosystem (APRSdroid, [codec2_talkie](https://github.c
 | **Pat / Winlink client** | [Pat](https://github.com/la5nta/pat) (MIT, Go) | Out of scope for the decoder roadmap. Notes only. |
 | **PACTOR** | Proprietary (modem hardware); I did not open a license source, so this is **unverified**. | Do not implement. |
 
+### 2.10 Analog voice and listening modes (receive)
+
+Added 2026-12-13: receive also covers analog listening, so QRG is a general-coverage receiver plus a decoder. **Where the demodulation happens depends on the input.** With a rig input, the radio does the demodulation and sends audio; the app only plays that audio (speaker or headphones) or feeds it to the decoders, and the rig's own filter, AGC and mode settings apply. With plain audio from a receiver's speaker or line out, the same is true. With an SDR input (local USB or network IQ), the app must demodulate: tune, filter, decimate, demodulate, then play and decode (4.8).
+
+| Mode | What it is | DSP source (license) | Notes |
+|---|---|---|---|
+| **SSB (USB/LSB)** | Single-sideband voice | [SDR++ core demodulators](https://github.com/AlexandreRouma/SDRPlusPlus) (GPL-3): ssb.h; [csdr](https://github.com/ha7ilm/csdr) (mostly BSD, some optional GPL parts; the maintained fork [jketterl/csdr](https://github.com/jketterl/csdr) is GPL-3); [liquid-dsp](https://github.com/jgaeddert/liquid-dsp) (MIT) has filters, NCO and AGC building blocks | Needs a selectable passband (filter width) |
+| **AM** | Envelope detection | SDR++ am.h; csdr | |
+| **Synchronous AM** | Phase-locked carrier AM, better on fading signals | liquid-dsp or own PLL-based demodulator (estimate; not checked in the sources above) | Later than plain AM |
+| **Narrow FM** | VHF/UHF voice, repeaters, APRS audio | SDR++ fm.h; csdr fmdemod | Feeds APRS/packet decoders from IQ |
+| **Wide FM** | Broadcast FM | SDR++ broadcast_fm.h; csdr deemphasis | Not a ham mode; cheap once NFM exists |
+| **CW by ear** | Audible tone from a CW signal | SDR++ cw.h | Pitch control; separate from CW *decoding* (2.5) |
+
+**Receiver controls** (SDR inputs; for a rig input the rig provides them): filter width, AGC, noise reduction or noise blanker, squelch, and audio out to speaker or headphones. SDR++ core has noise-reduction, noise-blanker and squelch (power and CTCSS) code ([core dsp listing](https://github.com/AlexandreRouma/SDRPlusPlus/tree/HEAD/core/src/dsp)); liquid-dsp has AGC. Which noise-reduction algorithm to use (spectral subtraction, LMS, and so on) is not decided. Speaker playback while a mic input is open is still forbidden by the existing mic rule.
+
+### 2.11 VHF/UHF and other modes now in scope (receive)
+
+SDRs (and rigs with VHF/UHF coverage) supply VHF/UHF audio, so these come back into scope. Each still has to pass the decoder bar in 3.7.
+
+| Mode | Band | Open decoder and license | Notes |
+|---|---|---|---|
+| **APRS / AX.25 packet, AFSK 1200** | 2 m mainly | Dire Wolf (GPL-2 or later), multimon-ng (GPL-2 or later) | See 2.7 |
+| **Packet 9600 (G3RUH)** | VHF/UHF | Dire Wolf | Needs wide discriminator audio or SDR FM demodulation |
+| **MSK144** | VHF (meteor scatter) | WSJT-X (Fortran, 2.2) or MSHV | Slot mode; needs the Fortran/MSHV decision |
+| **Q65 (VHF submodes)** | VHF and up, EME | WSJT-X or MSHV | Same decoder route as 2.2 |
+| **POCSAG / FLEX paging** | VHF/UHF | multimon-ng (GPL-2 or later) | Pagers may carry non-amateur traffic; decoding for personal listening is a receive matter, not researched here |
+| **M17** | VHF/UHF | Open from spec to voice codec (Codec2, LGPL-2.1) per [N6JET's notes](https://www.n6jet.com/open-closed-dv-software.html); [M17 spec](https://spec.m17project.org/files/M17_spec.pdf); SDR++ has an m17_decoder module | Open digital voice |
+| **FreeDV / RADE** | HF mainly, also VHF | See 2.8 | |
+| **SSTV on ISS / satellites** | 2 m | Robot36 (0BSD) | Needs Doppler-aware tuning for satellites (estimate) |
+| **Satellites, weather satellites** | VHF/UHF/L | SDR++ has weather_sat_decoder and meteor_demodulator modules (GPL-3) | Only if cheap; image modes |
+| **DMR, D-STAR, System Fusion voice** | VHF/UHF | **AMBE/AMBE+2 voice codec is closed and patented** (DVSI); [N6JET](https://www.n6jet.com/open-closed-dv-software.html) lists the half-rate AMBE+2 patent as active until 2028-05-20 | Only open data and headers (callsigns, talkgroups, IDs) are decodable without the codec. Voice decoding is out unless a licensed codec is used. |
+
 ---
 
 ## 3. Architecture
 
-### 3.1 Layers
+### 3.1 Layers and input abstraction
 
+Three equal input families feed one pipeline. Every source produces either **audio** (already demodulated) or **IQ** (raw samples that still need tuning and demodulation). The input layer turns both into the same thing: a receiver audio stream for listening, and decoder audio for the decoders.
+
+```mermaid
+flowchart LR
+  subgraph A["(a) Plain audio"]
+    MIC["Phone mic"]
+    USDA["USB sound device<br/>Digirig, SignaLink, IC-7300/705 USB codec"]
+    BT["Bluetooth SCO"]
+  end
+  subgraph B["(b) Rig: audio + CAT"]
+    RIG["Rig USB codec audio"]
+    CAT["CAT / CI-V<br/>frequency, mode, filter"]
+  end
+  subgraph C["(c) SDRs"]
+    USBSDR["Local USB SDR<br/>RTL-SDR, Airspy, SDRplay, HackRF, RX888"]
+    NETSDR["Network SDR<br/>KiwiSDR, OpenWebRX, rtl_tcp, SpyServer"]
+  end
+  REPLAY["File replay (WAV / IQ)"]
+
+  MIC --> AUD["AudioSource<br/>demodulated PCM"]
+  USDA --> AUD
+  BT --> AUD
+  RIG --> AUD
+  USBSDR --> IQ["IqSource<br/>IQ samples + tuning metadata"]
+  NETSDR --> IQ
+  NETSDR -. "servers that send demodulated audio" .-> AUD
+  REPLAY --> AUD
+  REPLAY --> IQ
+
+  IQ --> DDC["Tune, filter, decimate"]
+  DDC --> WF2["Wideband SDR spectrum"]
+  DDC --> DEMOD["Demodulator stage<br/>SSB / AM / SAM / NFM / WFM / CW<br/>filter width, AGC, NR/NB, squelch"]
+  AUD --> LISTEN["Listening audio<br/>rig already demodulated"]
+  DEMOD --> LISTEN
+  LISTEN --> SPK["Speaker / headphones"]
+  LISTEN --> STT["Voice transcription<br/>(accessibility, 3.8)"]
+  AUD --> DECIN["Decoder audio"]
+  DEMOD --> DECIN
+  DECIN --> DEC["DecoderHost<br/>slot / stream / image / packet decoders"]
+  DEC --> UI["Receive list, History, Log"]
+  WF2 --> WF["Shared waterfall"]
+  DECIN --> WF
+  CAT -. "read-only tuning state" .-> UI
+  TXC["TxController (opt-in TX)"] --> SINK["AudioSink + PTT driver"]
 ```
- AudioSource (RX)            DecoderHost                 UI (tabs)
- ┌──────────────┐  PCM+meta  ┌─────────────────────┐    ┌──────────────┐
- │ WebSdrSource │──────────▶│ Resampler (per modem)│    │ Waterfall    │◀─ shared FFT
- │ PhoneMic     │            │ SlotScheduler (UTC)  │───▶│ Receive list │
- │ UsbAudio     │            │ Modem plugins        │    │ History/Log  │
- │ BluetoothSco │            └─────────────────────┘    └──────────────┘
- │ FileReplay   │                    │ events                   │ operator actions only
- └──────────────┘                    ▼                          ▼
-                              Decode events          TxController ──▶ AudioSink (USB/BT)
- RigControl (CAT, PTT) ◀──── OperatorAction token ───┘              └▶ PTT driver (CAT/RTS/DTR/none)
-```
+
+Notes on the diagram:
+- **Network SDRs differ.** Some send demodulated audio for one channel (KiwiSDR audio mode, as QRG uses today); others send IQ (KiwiSDR IQ mode, rtl_tcp, SpyServer). A network source can therefore land on either side, and the app should ask the server for the stream type it needs.
+- **Rig input:** the radio demodulates. The app plays or decodes the audio and may read the rig's frequency and mode over CAT. The app's own filter, AGC and noise reduction are not applied to a rig's audio unless Matthew wants optional post-processing.
+- **Decoder audio and listening audio can differ.** Decoders want flat, unprocessed audio; listening wants filtering and noise reduction. So the demodulator stage has two outputs: one for the speaker and one for the decoders. Whether decoders should ever see noise-reduced audio is a test question for the harness (3.7).
+- **Wideband vs channel:** a local SDR or IQ network source gives a wide spectrum; the waterfall can show the SDR's whole span with a channel cursor, or the channel audio as today. The 0 to 3000 Hz waterfall stays for audio inputs.
 
 ### 3.2 Common audio input abstraction
 
 One interface, many sources, so every decoder sees the same thing:
 
-- **AudioSource** exposes: kind (web SDR, phone mic, USB audio, Bluetooth SCO, file replay), native sample rate, channel layout, and a stream of PCM chunks.
+- **AudioSource** exposes: kind (web SDR audio, phone mic, USB audio, rig USB audio, Bluetooth SCO, file replay), native sample rate, channel layout, and a stream of PCM chunks.
+- **IqSource** (new) exposes: kind (local USB SDR, network IQ), sample format (8/12/16-bit integer or float), complex sample rate, center frequency, gain settings, and a stream of IQ chunks with the same sample-position and clock-quality metadata. IQ chunks are converted to channel audio by the tuning and demodulator stages (4.8) before they reach decoders, so decoders never see IQ directly.
+- All three input families are equal: none is a fallback for another, and a mode's decoder must give the same result on the same audio whichever source produced it (tested with the replay source).
 - Every chunk carries **sample position** (a running sample counter), **monotonic capture time**, and a **clock-quality tag** (for example NTP-synced phone clock, GPS, unknown). The repo's existing rule stays: callback arrival time is not the PCM sample time (web SDR transport delay is unmeasured).
 - **Replay source** feeds recorded WAV slots through the exact live path. The repo already requires fixtures to decode in the native lib before a mode is "in"; keep that.
 - Resampling happens once, at the edge of each modem (WSJT modes use 12 kHz in the ft8_lib test output above; other modems have their own rates, unverified). Oboe can deliver 48 kHz from USB devices and resample; do the DSP-grade resample in native code.
@@ -171,9 +246,10 @@ Three decode shapes cover the catalog; each modem is a plugin that declares whic
 |---|---|---|
 | **Slot decoder** | FT8, FT4, JS8 (five speeds), WSPR, Q65, FST4 | UTC slot schedule, a window of PCM per slot, wideband (whole passband), a worker per speed or mode |
 | **Stream decoder** | PSK, RTTY, Olivia, Contestia, MFSK, Thor, DominoEX, MT63, CW, Hell | Continuous PCM, a **carrier cursor** (tap-to-tune on the waterfall), RSID as optional auto-ID |
-| **Image / packet decoder** | SSTV, APRS AFSK | Continuous PCM, VIS or sync trigger, an image pane or packet log |
+| **Image / packet decoder** | SSTV, APRS AFSK, 9600 packet | Continuous PCM, VIS or sync trigger, an image pane or packet log |
+| **Voice / listening path** | SSB, AM, SAM, NFM, WFM, CW by ear | Not a decoder: the demodulator stage output goes to the speaker, and optionally to voice transcription (3.8) |
 
-Each plugin also declares: sample rate, bandwidth, TX capability (**none by default**), and CPU budget. A matching **Modulator** interface (message in, PCM out) is added only in Phase 6. Decode results keep the repo's existing honesty rules: unverified text is labeled; no invented SNR, DT or sender.
+Each plugin also declares: sample rate, bandwidth, TX capability (**none by default**), and CPU budget. A matching **Modulator** interface (message in, PCM out) is added only in Phase 8. Decode results keep the repo's existing honesty rules: unverified text is labeled; no invented SNR, DT or sender.
 
 CPU budget is a real constraint: JS8 already runs five speeds in parallel, and the October notes say one slow worker must not block the others. A host-level scheduler should cap concurrent decoders and show the operator what is running.
 
@@ -263,6 +339,36 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 
 **Consequence for the FT8/FT4 decoder choice:** the bar favors the real WSJT-X engine or the MSHV engine over ft8_lib, which found 18 of 30 messages on one busy 20 m file ([Kholia](https://rfcorner.in/posts/ft8-decoding-challenges/)). ft8_lib stays only as a temporary bridge until the corpus shows otherwise.
 
+### 3.8 Accessibility: voice transcription and related features
+
+Added 2026-12-13: live transcription of received voice (SSB, AM, FM) as an accessibility feature, for deaf and hard-of-hearing operators and for noisy environments. It is an aid, not a replacement for the operator's own listening, and transcribed text is shown as machine output.
+
+**On-device speech-to-text options for Android**
+
+| Option | License | Size / resources | Fit for QRG |
+|---|---|---|---|
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | Memory table in its README: tiny about 75 MiB, small about 466 MiB (plus model file); supports integer quantization (4- and 5-bit); has an [Android example](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.android) | Good fit: runs fully on the phone, no network, permissive license. Start with tiny.en or base.en, quantized. |
+| [Vosk](https://github.com/alphacep/vosk-api) | Apache-2.0 | Small English model vosk-model-small-en-us-0.15 is 40 MB, "lightweight wideband model for Android", about 300 MB runtime memory for small models ([models](https://alphacephei.com/vosk/models)); [Android demo](https://alphacephei.com/vosk/android) | Good fit for streaming (Kaldi-based, low latency); weaker on noisy narrowband audio is expected but unmeasured |
+| Android on-device [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer) | Platform API | createOnDeviceSpeechRecognizer and isOnDeviceRecognitionAvailable; availability depends on the device and installed language packs (unverified per device) | Zero app size, but behavior and quality vary by phone and vendor; use only as an optional extra |
+
+All three are compatible with a GPL-3 app (MIT, Apache-2.0, and a platform API). Model files carry their own licenses: check each model before bundling; one Vosk English model listed is LGPL-3.0 and one larger one is AGPL. Downloading models on first use keeps the APK small.
+
+**Ham and noisy narrowband voice.** A [preliminary test (Nov 2026)](http://www.hamskey.com/2026/11/preliminary-test-small-local-speech-to.html) ran small local speech-to-text engines on real KiwiSDR audio: shortwave broadcast was easy for all engines, but ham SSB was much harder. On 11 SSB clips the best non-Whisper engine (NVIDIA Parakeet) had a word error rate of 0.443, and the Whisper rows were marked as reference-contaminated. The test ran on a GPU box, not a phone, and used large models. I found no published, verified fine-tuned Whisper for ham audio or callsign/phonetic post-processing in this pass (**unverified**). Plan: treat transcription of ham SSB as experimental, measure word error rate on a recorded corpus with human transcripts, and add post-processing that recognizes callsigns, phonetics ("kilo four mike bravo delta"), signal reports and Q-codes, which are the parts operators most need.
+
+**Latency and CPU on phones.** Whisper works on windows of audio (not truly word-by-word), so expect a delay of a few seconds; streaming needs overlapping windows. Real phone timings for tiny/base models on the S24 are **unmeasured**. Transcription competes with decoders for CPU and battery, so it must be switchable and should pause when the app is in the background.
+
+**Related accessibility features**
+
+| Feature | Who it helps | Notes |
+|---|---|---|
+| Decoded-text views for CW, RTTY, PSK and other text modes | Deaf/hard-of-hearing | Already the natural output of those decoders; make text large and high contrast |
+| Voice transcription of SSB/AM/FM | Deaf/hard-of-hearing, noisy places | Above |
+| TalkBack support | Blind/low-vision | Label every control, announce new decodes politely, keep focus stable while lists update |
+| Large text and scalable layout | Low-vision | Respect the system font scale; field mode already plans larger type |
+| Haptic or flash alert when your callsign is decoded | Deaf/hard-of-hearing, busy shack | Needs the operator's callsign; vibrate or flash; never triggers transmit |
+| Text-to-speech readout of decodes and transcriptions | Blind/low-vision | Android TTS; must obey the mic rule (no speaker playback while the mic is open) |
+| Color-independent status | Color-vision deficiency | Use words and shapes, not color alone (already a rule for the map legend) |
+
 ---
 
 ## 4. Android radio I/O feasibility
@@ -304,7 +410,7 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 | Codecs | The Android stack knows CVSD, mSBC and LC3 for SCO ([AOSP](https://chromium.googlesource.com/aosp/platform/packages/modules/Bluetooth/+/e145a3ec0711471c0d9242b629697261c9dd7d80/system/bta/ag/bta_ag_sco.cc)). The usual figures are 8 kHz mono for CVSD and 16 kHz for mSBC (from the Bluetooth HFP spec; **unverified here**). That is enough bandwidth in principle for 200 to 3000 Hz tones but speech processing (AGC, noise suppression, band limiting) may smear weak digital signals. **Untested for FT8-class modes.** |
 | Radios | IC-705: Bluetooth 4.2 with HFP, HSP, SPP and GATT serial, up to 4 paired devices plus one headset ([Icom FAQ](https://icomamericasupport.zendesk.com/hc/en-us/articles/35050966822036-IC-705-Instructions-and-FAQs)). A user reports using FT8CN with an IC-705 over both Bluetooth and USB ([forum](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)); which parts (CAT vs audio) ran over Bluetooth is not stated. |
 | Permissions | Bluetooth connect/scan permissions are runtime permissions on Android 12+ (see the FGS prerequisites page). |
-| Verdict | Bluetooth **CAT** (SPP/BLE) is realistic in Phase 7. Bluetooth **audio** for weak-signal digital modes is a stretch goal that needs a measured test (record an FT8 slot through SCO, count decodes versus the same slot over USB). It must never be the only path for any mode. |
+| Verdict | Bluetooth **CAT** (SPP/BLE) is realistic in Phase 9. Bluetooth **audio** for weak-signal digital modes is a stretch goal that needs a measured test (record an FT8 slot through SCO, count decodes versus the same slot over USB). It must never be the only path for any mode. |
 
 ### 4.4 Network rigs (cheap wins)
 
@@ -319,6 +425,62 @@ qFT8 lists Icom LAN, Kenwood LAN, Elecraft K4 Ethernet, FlexRadio SmartSDR, TCI,
 | [AndFlmsg](https://github.com/VK2ETA/AndFlmsg) (VK2ETA) | GPL-3 | fldigi modems (PSK, Olivia, MT63, MFSK, Thor, DominoEX, Contestia) run on Android; Digirig RTS PTT works with it ([forum](https://forum.digirig.net/t/android-software/141)). |
 | [APRSdroid](https://github.com/ge0rg/aprsdroid) | GPL-2.0 | In-app AFSK1200 demodulator, Bluetooth and USB TNC support. A fork adds RTS PTT but has no releases ([forum](https://forum.digirig.net/t/android-software/141)). |
 | [RADE_decode_Android](https://github.com/pepefrog1234/RADE_decode_Android) | LGPL-2.1 | Neural digital voice RX and TX on arm64 with USB rig, Icom network, and hamlib CAT. |
+
+### 4.6 Local USB SDRs on Android
+
+Android apps reach USB devices through USB host mode and a file descriptor; native SDR libraries need libusb built to accept that descriptor. The [RTL-SDR driver for Android](https://github.com/signalwareltd/rtl_tcp_andro-) does exactly this: it vendors libusb 1.0.30 and opens Android file descriptors with libusb_wrap_sys_device, then serves the samples to client apps over a local TCP connection using an extended rtl_tcp protocol. QRG can either bundle the drivers itself or talk to an installed driver app (see below).
+
+| SDR | Driver / library and license | Android evidence | Realistic on a phone? (estimate) |
+|---|---|---|---|
+| **RTL-SDR** (RTL2832U) | [librtlsdr](https://github.com/osmocom/rtl-sdr) (source header GPL-2 or later); Android port in the RTL-SDR driver app (GPL-2.0 as listed by GitHub) | The driver app is used by SDR Touch, RF Analyzer, welle.io and others ([readme list](https://github.com/signalwareltd/rtl_tcp_andro-)); [SDR Touch](https://play.google.com/store/apps/details?id=marto.androsdr2) lists RTL-SDR, SDRplay and HackRF support | **Yes.** Most proven USB SDR on Android. Low sample rates (about 2.4 MS/s) keep CPU and USB load small. |
+| **HackRF** | [libhackrf](https://github.com/greatscottgadgets/hackrf) (BSD-style header); [hackrf_android](https://github.com/demantz/hackrf_android) (GPL-2.0 as listed), used by the RTL-SDR driver app | SDR Touch lists HackRF | **Yes**, with more USB bandwidth (up to 20 MS/s) and higher CPU load than RTL-SDR. |
+| **Airspy R2 / Mini** | [libairspy](https://github.com/airspy/airspyone_host) (BSD-style header); [airspy_android](https://github.com/demantz/airspy_android) (old port, 2015, no license listed by GitHub) | Old port only; SDR++ has an airspy_source module and an Android build | **Probably**, but needs a fresh NDK build and a test. 10 MS/s class. |
+| **Airspy HF+** | [airspyhf](https://github.com/airspy/airspyhf) (BSD-3-Clause); SDR++ has airspyhf_source | No Android evidence found | **Probably**, low sample rate (hundreds of kS/s), light load; unverified on Android. |
+| **SDRplay RSP family** | SDRplay [Hardware API](https://sdrplay.com/hardware-api/) is a vendor binary API (downloads for Windows, Linux, macOS only; no Android package listed) | Android support exists through SDRplay's own driver app, which the RTL-SDR driver readme mentions as a separate iqsrc driver; SDR Touch lists SDRplay | **Only through the vendor's driver app**, as a separate install that QRG talks to over local TCP. QRG cannot bundle or redistribute the closed library without permission. Direct support is not realistic. |
+| **RX888 MKII** (Matthew owns one) | Open firmware [rx888-firmware](https://github.com/ringof/rx888-firmware) (MIT), [rx888_stream](https://github.com/rhgndf/rx888_stream) (GPL-3), [librx888](https://github.com/cozycactus/librx888) (GPL-2.0 as listed); SDR++ has an sddc_source module | No Android app or port found | **Doubtful at full rate; maybe at reduced rates.** See 4.7. |
+
+**Two integration routes.** (1) **Bundle** the open drivers (RTL-SDR, HackRF, Airspy) in QRG using the Android USB file descriptor; more work, no extra app. (2) **Driver-app client**: QRG connects to the installed RTL-SDR driver app (or SDRplay's driver) over localhost TCP using the iqsrc intent protocol described in its readme. Route 2 is faster to build and is the only route for SDRplay, but adds a dependency on another app. Recommendation (estimate): route 2 first for a spike, then route 1 for RTL-SDR.
+
+**Android SDR apps that prove the platform:** SDR Touch (closed, 1M+ downloads), the RTL-SDR driver app, and SDR++ which has an [android directory](https://github.com/AlexandreRouma/SDRPlusPlus/tree/HEAD/android) and GPL-3 license; the [SDR++ Brown](https://github.com/sannysanoff/SDRPlusPlusBrown) fork documents a local Android build using the [android-sdr-kit](https://github.com/AlexandreRouma/android-sdr-kit). They show USB SDR reception, demodulation and display on phones. Whether each one handles every listed device on current Android is unverified.
+
+### 4.7 RX888 MKII on Android
+
+Facts: the RX888 MKII uses a 16-bit LTC2208 ADC and streams over **USB 3.0**; it covers 10 kHz to 64 MHz directly and up to 1.8 GHz with its tuner ([rx-888.com](https://www.rx-888.com/rx/)). The FX3 has no firmware of its own: host software loads SDDC_FX3.img into RAM. The stream is **up to 256 MB/s**, and the device must be on a USB 3 port ([OnAir RX888 notes](https://on-air.dev/docs/radios/rx888/)). Sample rates run from 0.25 to 64 Msps.
+
+What that means for a phone:
+- **USB speed.** The Galaxy S24 has a USB-C port rated USB 3.2 Gen 1, 5 Gbps ([Cablebabe](https://cablebabe.com/devices/samsung-galaxy-s24-2024/)); the S24 Ultra in the handoff is assumed similar (unverified). 256 MB/s is about 2 Gbps, within 5 Gbps on paper, but real sustained bulk throughput through a phone's USB host stack is unmeasured.
+- **Firmware load.** Uploading FX3 firmware from Android over libusb is standard USB control traffic and should work (estimate), but no Android implementation was found.
+- **CPU.** At full rate the phone must process 64 million 16-bit samples per second through FFTs and digital down-conversion. Desktop PCs do this; a phone may manage a reduced rate. Rough estimate: at 8 to 16 Msps the data rate drops to about 16 to 32 MB/s and the FFT load falls in proportion, which is plausible on a modern phone. **Not measured.**
+- **Power and heat.** Bus power for the RX888 from a phone is unverified; a powered hub may be needed.
+- **Verdict:** treat the RX888 as a **stretch** target. First spike: enumerate it on the S24, load firmware, stream at the lowest sample rate, and measure dropouts and CPU. Until that works, RX888 users can still use it through a network path (a PC running an IQ server), which is unverified as a setup.
+
+### 4.8 Network SDRs and the DSP chain
+
+| Network SDR | Protocol | License / openness | Notes |
+|---|---|---|---|
+| **KiwiSDR** | WebSocket; audio and IQ modes; [kiwiclient](https://github.com/jks-prv/kiwiclient) tools | kiwiclient LICENSE is the GNU Library (LGPL) text | Already used by QRG for audio |
+| **OpenWebRX** | WebSocket for audio and spectrum ([overview](https://deepwiki.com/jketterl/openwebrx/3.1-connection-handling)) | Server is AGPL-3.0 ([luarvique/openwebrx](https://github.com/luarvique/openwebrx), [jketterl/openwebrx](https://github.com/jketterl/openwebrx)). A client that only speaks the protocol over the network is a separate program; protocol details need to be read from the server source or a client | Public OpenWebRX receivers exist; protocol documentation is informal |
+| **rtl_tcp** | TCP: server sends a 12-byte dongle-info header, then unsigned 8-bit IQ; client sends 5-byte commands (1 command byte + 4-byte parameter) ([rtl_tcp.c](https://github.com/osmocom/rtl-sdr/blob/master/src/rtl_tcp.c)); the Android driver extends it | rtl-sdr GPL-2 or later | Simple; also how the Android driver app serves local USB devices |
+| **SpyServer** | Documented by the GPL-3 client header in SDR++ ([spyserver_protocol.h](https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/source_modules/spyserver_source/src/spyserver_protocol.h)), copyright Youssef Touil; the server itself is closed | Client implementation can follow the GPL-3 header | Serves IQ and audio streams |
+| **WebSDR.org** | Proprietary web client protocol; no official public spec found (**unverified**) | Closed | "Maybe": reverse-engineering a public web protocol is legally unclear; a lower priority. [sdrstream](https://github.com/Chaim12345/sdrstream) (AGPL-3.0) streams WebSDR and OpenWebRX audio and can be studied, but AGPL code cannot be copied into QRG without keeping AGPL terms for the combined work; treat it as a reference only (estimate of license effect; confirm) |
+
+**DSP chain for SDR input** (IQ to decoder audio and speaker audio):
+1. **Tune:** shift the wanted channel to baseband with a numerically controlled oscillator (NCO) / mixer.
+2. **Filter and decimate:** channel filter plus multistage decimation from the SDR rate (for example 2.4 MS/s) down to a decoder-friendly rate (12 kHz or 48 kHz). Polyphase FIR or FFT-based down-converters.
+3. **Demodulate:** SSB, AM, synchronous AM, NFM, WFM or CW (2.10) for listening; for digital modes on SSB the SSB demodulator output is the decoder audio.
+4. **Receiver controls:** filter width, AGC, noise reduction/blanker, squelch.
+5. **Output:** speaker/headphones and the decoder input, plus spectrum/waterfall.
+
+**Libraries (GPL-compatible):**
+
+| Library | License | Provides |
+|---|---|---|
+| [SDR++ core](https://github.com/AlexandreRouma/SDRPlusPlus) | GPL-3 | Demodulators (ssb, am, fm, broadcast_fm, cw), noise reduction, noise blanker, squelch, filters, multirate blocks; built for Android by its author and the Brown fork |
+| [liquid-dsp](https://github.com/jgaeddert/liquid-dsp) | MIT | NCO, filters, resamplers, AGC, equalizers; portable C |
+| [csdr](https://github.com/ha7ilm/csdr) / [jketterl/csdr](https://github.com/jketterl/csdr) | BSD (mostly) / GPL-3 | Shift, FIR decimation, FM/AM/SSB demodulation, used by OpenWebRX |
+| FFTW (float) | GPL-2 or later | Already in the tree for JS8 |
+
+Recommendation (estimate): SDR++ core or liquid-dsp for the channelizer; both avoid writing DSP from scratch. Keep FFT sizes and CPU budgets in the harness timing checks, since SDR input adds continuous DSP load next to the decoders.
 
 ---
 
@@ -338,69 +500,103 @@ I read the current text through the [eCFR](https://www.ecfr.gov/current/title-47
 
 ---
 
-## 6. Phased plan (revised 2026-12-13 for Matthew's priorities)
+## 6. Phased plan (revised 2026-12-13 for Matthew's priorities and widened scope)
 
-Sizing is relative (S, M, L), not calendar time. **Gate for every mode:** it is "in" only after it passes the decoder harness in 3.7 (host run, on-phone parity, then a live on-air check on the installed build). Phase 1 builds that harness, and no new mode is added before it exists and the existing FT8 and JS8 decoders have been measured with it.
+Sizing is relative (S, M, L), not calendar time. **Gate for every mode:** it is "in" only after it passes the decoder harness in 3.7 (host run, on-phone parity, then a live on-air check on the installed build). Phase 1 builds that harness, and no new mode is added before it exists and the existing FT8 and JS8 decoders have been measured with it. The decoder quality bar and the popularity order (JS8, CW, PSK31 first after the FT8 base) are unchanged.
 
-**Mode order.** Matthew's priority is JS8, then CW, then PSK31, "basically in order of popularity", after the platform and FT8 base. The rest follows roughly by popularity. The only activity data I could read is [PSK Reporter statistics](https://pskreporter.info/stats), "Modes over last 2 hours" (read 2026-12-13, about 21:35 ET): FT8 2,121,916; WSPR 78,927; JS8 22,078; FT4 19,618; MSK144 9,694; CW 7,228; VARAC 2,786; then small numbers for FreeDV (202), PSK31 (86), RTTY (15), JT65 (15), Olivia (2). PSK Reporter counts automated spot reports, so modes that are spotted automatically (FT8, WSPR, FT4, JS8) are heavily over-represented and keyboard/CW modes are under-counted. It therefore supports FT8 as the base but does **not** establish the order of JS8, CW, PSK31, RTTY and Olivia. **Beyond Matthew's three named modes, the order below is by judgment.**
+**Mode order.** Matthew's priority is JS8, then CW, then PSK31, "basically in order of popularity", after the platform and FT8 base. The only activity data I could read is [PSK Reporter statistics](https://pskreporter.info/stats), "Modes over last 2 hours" (read 2026-12-13, about 21:35 ET): FT8 2,121,916; WSPR 78,927; JS8 22,078; FT4 19,618; MSK144 9,694; CW 7,228; VARAC 2,786; then small numbers for FreeDV (202), PSK31 (86), RTTY (15), JT65 (15), Olivia (2). PSK Reporter counts automated spot reports, so modes that are spotted automatically are heavily over-represented and keyboard/CW modes are under-counted. Beyond Matthew's three named modes, the order below is by judgment.
+
+**Where the inputs land (summary).**
+
+| Input | Lands in |
+|---|---|
+| Network SDR audio (KiwiSDR), as today | Already present; kept as the reference input |
+| Input abstraction for all three families (3.1, 3.2) | Phase 1 (interfaces and replay), sources added later |
+| Plain audio: phone mic decode, USB audio (Digirig, SignaLink, IC-7300/705 codec) | Phase 1 (USB audio RX, read-only), mic decode when convenient |
+| Rig with audio plus CAT (read-only CAT) | Phase 1 |
+| Network SDR IQ: KiwiSDR IQ, rtl_tcp, SpyServer; OpenWebRX | Phase 5 (needs the DSP chain) |
+| Local USB SDR: RTL-SDR first, then HackRF, Airspy | Phase 5 |
+| SDRplay via its driver app | Phase 5, only if the driver app route works |
+| RX888 MKII | Phase 9 stretch, after the spike in 4.7 |
+| WebSDR.org | Phase 9, only if protocol and terms are acceptable |
+| Bluetooth audio | Experimental (Phase 9) |
+| Analog listening (demodulators, receiver controls) | Phase 5, with the SDR DSP chain |
+| Accessibility: transcription and related features | Phase 7 |
 
 **Phase 0: Finish what is already started (S)**
-- Resolve the open handoff items: read back what is installed on the S24, run clean :app:testDebugUnitTest plus assembleDebug, prove live 40 m JS8 receive and the Log confirmation dialog on the installed build. wip/0.6.12 stays the home of the unproven decoder until the S24 is attached; merge only when Matthew says so.
-- Update README and the October plan for the new scope (3 stale statements, see section 1).
+- Resolve the open handoff items: read back what is installed on the S24, run clean tests and build, prove live 40 m JS8 receive and the Log confirmation dialog. wip/0.6.12 stays the home of the unproven decoder until the S24 is attached.
+- Update README for the widened scope (VHF line, inputs, analog listening).
 
-**Phase 1: Platform, FT8 base, and the decoder harness (L)**
-- Audio input abstraction with a replay source (3.2) and the plugin interface (3.3); move FT8 and JS8 behind it with no behavior change.
-- **Decoder harness (3.7):** corpus, ground truth from desktop references, host runner, CI, on-phone parity. Blocks all new modes.
-- Read-only rig link: USB audio RX plus CI-V frequency/mode read from an IC-7300 (4.1, 4.2). No transmit code.
+**Phase 1: Platform, input abstraction, FT8 base, and the decoder harness (L)**
+- Input abstraction with a replay source for audio and IQ (3.1, 3.2) and the plugin interface (3.3); move FT8 and JS8 behind it with no behavior change.
+- **Decoder harness (3.7):** corpus, ground truth from desktop references, host runner, CI, on-phone parity. Blocks all new modes. Extend the corpus to include recordings captured through each input type, so input paths are checked too.
+- Plain audio and rig inputs: USB audio RX from an IC-7300 codec, Digirig or SignaLink, plus read-only CI-V frequency/mode (4.1, 4.2). No transmit code.
 - Time-sync service with clock quality display (3.5).
-- Decoder spike (2.2 option C, 1 to 2 days) and decision, MSHV as fallback; then FT8 at WSJT-X-level parity on the corpus.
-- *Why:* everything else builds on this, and the quality bar has to exist before more modes are added.
+- FT8 replacement: ft8mon is being integrated on fix/decoders (README); confirm on the harness and measure phone CPU.
 
 **Phase 2: JS8, finished (M)**
-- Take the wip/0.6.12 JS8Call-improved all-speeds decoder through the harness for all five speeds, fix what the corpus exposes, and prove live on-air receive.
-- Multi-frame JS8 message reconstruction (listed as not implemented in the handoff).
+- Take the wip/0.6.12 JS8Call-improved all-speeds decoder through the harness for all five speeds, fix what the corpus exposes, and prove live on-air receive. Multi-frame JS8 reconstruction.
 
 **Phase 3: CW (M)**
-- CW decode (fldigi cw_rtty/cw.cxx or own decoder), WPM estimate, and copy-quality scoring against manual transcripts (3.7). CW send comes with transmit in the TX phase.
+- CW decode, WPM estimate, copy-quality scoring against manual transcripts (3.7). CW send comes with transmit.
 
 **Phase 4: PSK31 (M)**
-- PSK31 first (PSK63/QPSK as cheap follow-ons), from the AndFlmsg/fldigi PSK modem; carrier cursor on the waterfall; scrolling text pane.
+- PSK31 first (PSK63/QPSK as cheap follow-ons); carrier cursor; scrolling text pane.
 
-**Phase 5: The rest, roughly by popularity (L)**
-- Suggested order, by judgment: RTTY, then FT4 and WSPR (FT4 rides on the FT8 decoder work; WSPR uses the C wsprd), then Olivia (and Contestia), then the remaining fldigi modes (MFSK, Thor, DominoEX, MT63, Hell, RSID), then SSTV, then FreeDV/RADE receive.
-- JT65, JT9, Q65, FST4/FST4W only if the Fortran/MSHV route makes them cheap.
-- **VHF modes (APRS, MSK144) are skipped until a VHF audio path exists** (default).
+**Phase 5: SDR inputs, DSP chain and analog listening (L)**
+- DSP chain (4.8): tune, filter, decimate, demodulate. Analog listening modes: SSB USB/LSB, AM, NFM, CW by ear, then synchronous AM and WFM. Receiver controls: filter width, AGC, noise reduction/blanker, squelch, speaker/headphone output.
+- Network IQ sources: rtl_tcp, KiwiSDR IQ, SpyServer; OpenWebRX.
+- Local USB SDR: RTL-SDR first (driver-app client or bundled), then HackRF and Airspy R2/Mini/HF+; SDRplay only through its driver app.
+- Wideband waterfall with a channel cursor for SDR inputs.
+- *Why here:* SDR input is what makes all bands available, and it needs its own DSP; doing it after the popular HF text modes keeps the decoder order Matthew chose.
 
-**Phase 6: Transmit, opt-in (L)**
+**Phase 6: The rest of the HF modes, roughly by popularity, plus VHF/UHF modes (L)**
+- HF, by judgment: RTTY, then FT4 and WSPR, then Olivia (and Contestia), then the remaining fldigi modes (MFSK, Thor, DominoEX, MT63, Hell, RSID), then SSTV, then FreeDV/RADE receive.
+- **VHF/UHF (brought back; the earlier "skip until a VHF audio path exists" default is reversed):** APRS/AX.25 AFSK1200, 9600 packet, MSK144, Q65 VHF submodes, FM digital data such as POCSAG/FLEX headers, M17, ISS SSTV. DMR/D-STAR/Fusion: headers and data only, no AMBE voice (2.11).
+- JT65, JT9, FST4/FST4W only if the Fortran/MSHV route makes them cheap.
+
+**Phase 7: Accessibility (M)**
+- Voice transcription of received SSB/AM/FM with an on-device engine (whisper.cpp or Vosk), off by default, measured on a ham-voice corpus (3.8).
+- TalkBack labels, large text, haptic/flash alert when your callsign is decoded, text-to-speech readout of decodes.
+- Can run in parallel with earlier phases if Matthew wants it sooner.
+
+**Phase 8: Transmit, opt-in (L)**
 - Transmit master switch, TxController, idle TX watchdog, Halt TX, opt-in automation as in 3.6; PTT drivers: CAT, RTS/DTR, VOX/none.
-- USB audio output, calibrated level, tune tone, dummy-load test mode; bench checks from the hardware matrix (section 6.1).
-- Order follows the receive order: FT8, JS8, CW, PSK31, then the rest.
-- *Why TX is not earlier:* it adds safety obligations and needs decoders that already meet the quality bar. Read-only CAT in Phase 1 de-risks the radio side early.
+- USB audio output, calibrated level, tune tone, dummy-load test mode; bench checks from the hardware matrix (6.1).
+- Order follows the receive order: FT8, JS8, CW, PSK31, then the rest. SDRs are receive-only inputs; transmitting goes through a rig.
 
-**Phase 7: Stretch (S to L each)**
-- **Bluetooth CAT first (SPP/BLE, e.g. IC-705); Bluetooth audio stays experimental** (default).
-- Network rig clients (rigctl, FLrig, Icom LAN).
-- RADE or FreeDV TX; ARDOP only with an operator-armed ARQ session.
-- More rigs (Yaesu/Kenwood/Elecraft ASCII CAT).
+**Phase 9: Stretch (S to L each)**
+- RX888 MKII on Android (4.7 spike first); WebSDR.org.
+- Bluetooth CAT first (SPP/BLE, e.g. IC-705); Bluetooth audio experimental.
+- Network rig clients (rigctl, FLrig, Icom LAN); more rigs (Yaesu/Kenwood/Elecraft ASCII CAT).
+- Satellite modes and weather satellites if cheap; RADE/FreeDV TX; ARDOP only with an operator-armed ARQ session.
 - Optional: map, full-band chart, PSK Reporter-style upload (all off by default).
 
-**Biggest risks:** (1) Fortran toolchain for the WSJT-X decoders, now tied to the parity bar; (2) building a real on-air corpus with trustworthy ground truth, especially for CW and keyboard modes; (3) S24 USB audio latency and behavior with two IC-7300s; (4) Bluetooth audio quality for weak-signal modes; (5) scope creep versus the closed qFT8's 281 modes (pick a mode set that is deliberately smaller and better verified).
+**Biggest risks:** (1) decoder parity with desktop references, including Fortran/MSHV route; (2) building a real on-air corpus with trustworthy ground truth; (3) SDR DSP load and CPU/thermal limits on the phone while decoders run; (4) SDRplay closed API and RX888 USB 3 / CPU demands; (5) speech transcription quality on noisy ham SSB; (6) scope creep: all modes, all bands, analog listening and accessibility is a large product, so keep the gates.
 
 ### 6.1 Hardware support and test matrix (starting point, not a test plan)
 
-Matthew has on hand: two IC-7300s, an IC-705, a Digirig and a SignaLink. He has no test plan yet. This table lists what each combination would exercise; the details, order and pass criteria are still to be written.
+Matthew has on hand: two IC-7300s, an IC-705, a Digirig, a SignaLink, and an RX888 MKII. He has no test plan yet. This table lists what each combination would exercise; the details, order and pass criteria are still to be written.
 
 | Rig / interface | Audio path (RX / TX) | CAT path | PTT path | What to verify |
 |---|---|---|---|---|
-| IC-7300 (x2), direct USB to phone | Rig's USB audio codec, both directions | CI-V over the rig's CP210x serial port | CI-V command, or DTR/RTS if "CI-V USB Send" is set that way (AA2MF sheet) | Phone sees codec and serial together; sample rates offered; RX level and clipping; CI-V read of frequency/mode; PTT on/off and release on unplug; two identical rigs told apart by device id |
-| IC-705, USB | Rig's USB audio codec | CI-V over USB serial | CI-V command | Same as IC-7300; USB-C cable; RF susceptibility of the cable (a user reported problems with an unchoked cable, [forum](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn)) |
-| IC-705, Bluetooth | Bluetooth audio via SCO/HFP (experimental) | SPP or GATT serial (Phase 7) | CI-V over Bluetooth | CAT first: connect, read frequency, PTT on/off, behavior on link drop. Audio: record a slot over SCO and compare decode count with the same slot over USB |
-| Digirig (Mobile) with a rig | CM108 USB sound card, both directions | CP2102 serial port, if the rig cable carries CAT | RTS on the CP2102, or rig VOX | Phone enumerates sound card and serial; RTS PTT; audio levels; which rig it is cabled to |
-| SignaLink USB with a rig | USB sound card, both directions | None (SignaLink has no CAT) | Interface relay keyed by audio (VOX-style) | Phone sees the sound card; TX audio level keys PTT reliably; PTT release delay ("Auto-PTT" hang time); no CAT means frequency is entered by hand |
-| Two IC-7300s together | Two USB codecs on one phone/hub | Two serial ports | As above | Device disambiguation, hub power, one rig on dummy load and the other receiving (bench idea only) |
-| Public web SDR (no rig) | Network audio, RX only | None | None | Baseline receive path; corpus capture |
+| IC-7300 (x2), direct USB to phone | Rig's USB audio codec, both directions; rig demodulates | CI-V over the rig's CP210x serial port | CI-V command, or DTR/RTS if "CI-V USB Send" is set that way (AA2MF sheet) | Phone sees codec and serial together; sample rates offered; RX level and clipping; CI-V read of frequency/mode; PTT on/off and release on unplug; two identical rigs told apart by device id |
+| IC-705, USB | Rig's USB audio codec; rig demodulates | CI-V over USB serial | CI-V command | Same as IC-7300; USB-C cable; RF susceptibility of the cable |
+| IC-705, Bluetooth | Bluetooth audio via SCO/HFP (experimental) | SPP or GATT serial | CI-V over Bluetooth | CAT first: connect, read frequency, PTT on/off, link drop. Audio: compare decode count over SCO vs USB |
+| Digirig (Mobile) with a rig | CM108 USB sound card, both directions | CP2102 serial port, if the rig cable carries CAT | RTS on the CP2102, or rig VOX | Phone enumerates sound card and serial; RTS PTT; audio levels |
+| SignaLink USB with a rig | USB sound card, both directions | None (SignaLink has no CAT) | Interface relay keyed by audio (VOX-style) | Phone sees the sound card; TX audio keys PTT; release delay; frequency entered by hand |
+| Two IC-7300s together | Two USB codecs on one phone/hub | Two serial ports | As above | Device disambiguation, hub power, one rig on dummy load and the other receiving |
+| Phone mic | Built-in mic, RX only | None | None | Acoustic coupling from a rig speaker; mic rule (no speaker while mic open) |
+| Public web SDR (KiwiSDR) | Network audio, RX only | None | None | Baseline receive path; corpus capture |
+| Network SDR IQ (rtl_tcp, SpyServer, Kiwi IQ, OpenWebRX) | Network IQ, demodulated in app | Server tuning commands | None | Stream type, sample format, tuning latency, dropouts |
+| RTL-SDR (USB) | USB IQ, demodulated in app | n/a | None | Driver route (bundled vs driver app); HF via direct sampling or upconverter (unverified per dongle); CPU load |
+| HackRF (USB) | USB IQ | n/a | None | USB bandwidth, CPU load |
+| Airspy R2 / Mini / HF+ (USB) | USB IQ | n/a | None | Fresh NDK build of libairspy; HF+ low-rate streaming |
+| SDRplay RSP (USB) | USB IQ through SDRplay's Android driver app | n/a | None | Driver app installed and reachable over localhost; license terms of the driver app |
+| RX888 MKII (USB 3) | USB IQ, up to 256 MB/s at full rate | n/a | None | Enumerate, load FX3 firmware, stream at lowest rate, measure dropouts, CPU, power (4.7) |
+| Speaker / headphones | Audio out | n/a | n/a | Listening latency; Bluetooth headphones latency; USB audio output routing |
 
-Open items for the matrix: which phone/tablet is the test device (the S24 Ultra from the handoff, or another), USB hub and charging arrangement, and whether any interface needs a powered hub. All unverified until tried.
+Open items for the matrix: which phone/tablet is the test device, USB hub and charging arrangement, whether any device needs a powered hub, and which SDRs Matthew owns besides the RX888 MKII. All unverified until tried.
 
 ---
 
@@ -412,27 +608,35 @@ Open items for the matrix: which phone/tablet is the test device (the S24 Ultra 
 2. **Mode priority:** JS8, CW, PSK31 first, then the rest roughly by popularity. Reflected in section 6.
 3. **Hardware:** two IC-7300s, an IC-705, a Digirig and a SignaLink are available; no test plan yet. Starting matrix in 6.1.
 4. **Decoder quality:** "decoders need to be fixed and robust." Made a top-level principle with a harness and parity bar (3.7), Phase 1, blocking new modes.
+5. **Three equal input sources:** (a) plain audio (phone mic, USB sound devices, Bluetooth), (b) rig with audio plus CAT, (c) SDRs, local USB (RTL-SDR, Airspy, SDRplay, HackRF, RX888 MKII) and network (KiwiSDR, OpenWebRX, rtl_tcp, SpyServer, maybe WebSDR.org). All feed the same decoders and waterfall (3.1).
+6. **Receive: all modes, all bands,** including VHF/UHF now that SDRs provide them (2.11). Reverses the earlier "skip VHF until an audio path exists" default.
+7. **Analog voice and listening modes on receive:** SSB, AM, synchronous AM, narrow and wide FM, CW by ear, with filter width, AGC, noise reduction/blanker, squelch and audio out (2.10). For a rig input the radio demodulates and the app plays or decodes the audio.
+8. **Accessibility:** live transcription of received voice, plus related features (3.8).
 
 ### 7.2 Defaults Volt took for the other questions (change any of them)
 
 | Topic | Default |
 |---|---|
-| Decoder route | 1 to 2 day Fortran/flang spike, then MSHV C++ fallback; ft8_lib only as a temporary bridge (2.2, 3.7). |
-| Bluetooth | Bluetooth CAT first; Bluetooth audio experimental (Phase 7). |
-| Positioning vs qFT8 | Open, listen-first, web-SDR-first toolbox; not a race to 281 modes. |
+| Decoder route | 1 to 2 day Fortran/flang spike, then MSHV C++ fallback; ft8_lib only as a temporary bridge; ft8mon is the current FT8 replacement on fix/decoders (2.2, 3.7). |
+| Bluetooth | Bluetooth CAT first; Bluetooth audio experimental. |
+| Positioning vs qFT8 | Open, listen-first toolbox; not a race to 281 modes. Web SDR is one of three equal inputs, no longer the headline by itself. |
 | License and distribution | GPL-3, private repository for now; no store decision. |
 | wip/0.6.12 | Stays the home of the unproven decoder until the S24 is attached. |
-| VHF modes | Skip APRS and MSK144 until a VHF audio path exists. |
+| VHF modes | **Reversed 2026-12-13:** in scope for receive (Phase 6), because SDRs provide VHF/UHF. |
+| SDR driver route | Try the driver-app client route first for a spike, then bundle RTL-SDR (4.6). Estimate. |
+| Transcription engine | whisper.cpp or Vosk, chosen after measuring on ham audio (3.8). |
 
 ### 7.3 Still open
 
 1. **Harness thresholds:** are the proposed recall and false-decode limits in 3.7 acceptable, and how large should the corpus be per mode?
-2. **Corpus capture:** can Matthew record on-air audio from his own radios for the corpus, or should it come only from public web SDRs?
+2. **Corpus capture:** can Matthew record on-air audio from his own radios and SDRs for the corpus, or should it come only from public web SDRs?
 3. **CI location:** GitHub Actions on the private repo, or a self-hosted runner on one of Matthew's machines?
 4. **Watchdog defaults:** keep the desktop defaults (WSJT-X 6 min, JS8Call 60 min), or pick QRG's own per mode?
 5. **Two IC-7300s:** dual-rig support (for example one RX and one TX), or only a bench setup?
 6. **Test device and hardware matrix:** which phone/tablet, and when to turn 6.1 into a real test plan.
-7. **README hygiene:** OK to edit the stale README lines on a separate docs branch later?
+7. **SDR inventory:** which of RTL-SDR, Airspy, SDRplay and HackRF does Matthew own, besides the RX888 MKII?
+8. **Accessibility priority:** should transcription and TalkBack work move earlier than Phase 7?
+9. **Listening audio processing:** should optional noise reduction be offered on rig audio, or only on SDR audio?
 
 ---
 
@@ -445,5 +649,9 @@ Android and I/O: [USB audio (AOSP)](https://source.android.com/docs/core/audio/u
 Popularity and desktop TX behavior: [PSK Reporter statistics](https://pskreporter.info/stats) · [JS8Call-improved user guide](https://js8call.com/JS8Call-improved/d6/d14/md_docs_2user__guide_2JS8Call__User__Guide.html) · [WSJT-X Configuration.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/Configuration.cpp) · [WSJT-X mainwindow.cpp](https://github.com/WSJTX/wsjtx/blob/HEAD/widgets/mainwindow.cpp) · [JS8Call-improved mainwindow.cpp](https://github.com/JS8Call-improved/JS8Call-improved/blob/HEAD/JS8_UI/mainwindow.cpp)
 
 Hardware and field reports: [Digirig Mobile guide](https://digirig.net/getting-started-with-digirig-mobile/) · [Digirig Android software thread](https://forum.digirig.net/t/android-software/141) · [SignaLink FAQ](https://tigertronics.com/slusbfaq.htm) · [SignaLink USB](https://tigertronics.com/slusbmain.htm) · [IC-7300 USB setup sheet (AA2MF)](https://www.sparc-club.org/wp-content/uploads/2020/09/IC-7300-FSK-USB-SETUP-AA2MF.pdf) · [IC-705 FAQ](https://icomamericasupport.zendesk.com/hc/en-us/articles/35050966822036-IC-705-Instructions-and-FAQs) · [FT8CN rig-control thread](https://forums.ham2k.com/t/rig-control-for-android-via-code-from-n0boy-ft8cn) · [FT8 on Android decode test (Kholia)](https://rfcorner.in/posts/ft8-decoding-challenges/)
+
+SDRs, DSP and network protocols: [RTL-SDR driver for Android](https://github.com/signalwareltd/rtl_tcp_andro-) · [osmocom rtl-sdr](https://github.com/osmocom/rtl-sdr) · [rtl_tcp.c](https://github.com/osmocom/rtl-sdr/blob/master/src/rtl_tcp.c) · [SDR Touch](https://play.google.com/store/apps/details?id=marto.androsdr2) · [libairspy](https://github.com/airspy/airspyone_host) · [airspyhf](https://github.com/airspy/airspyhf) · [airspy_android](https://github.com/demantz/airspy_android) · [HackRF](https://github.com/greatscottgadgets/hackrf) · [hackrf_android](https://github.com/demantz/hackrf_android) · [SDRplay Hardware API](https://sdrplay.com/hardware-api/) · [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus) · [SDR++ Brown](https://github.com/sannysanoff/SDRPlusPlusBrown) · [android-sdr-kit](https://github.com/AlexandreRouma/android-sdr-kit) · [SpyServer protocol header](https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/source_modules/spyserver_source/src/spyserver_protocol.h) · [RX-888 MKII](https://www.rx-888.com/rx/) · [OnAir RX888 notes](https://on-air.dev/docs/radios/rx888/) · [rx888-firmware](https://github.com/ringof/rx888-firmware) · [rx888_stream](https://github.com/rhgndf/rx888_stream) · [Galaxy S24 USB port](https://cablebabe.com/devices/samsung-galaxy-s24-2024/) · [kiwiclient](https://github.com/jks-prv/kiwiclient) · [OpenWebRX](https://github.com/luarvique/openwebrx) · [OpenWebRX connection handling](https://deepwiki.com/jketterl/openwebrx/3.1-connection-handling) · [sdrstream](https://github.com/Chaim12345/sdrstream) · [liquid-dsp](https://github.com/jgaeddert/liquid-dsp) · [csdr](https://github.com/ha7ilm/csdr) · [jketterl/csdr](https://github.com/jketterl/csdr) · [N6JET on open and closed digital voice](https://www.n6jet.com/open-closed-dv-software.html) · [M17 spec](https://spec.m17project.org/files/M17_spec.pdf)
+
+Speech-to-text: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Vosk API](https://github.com/alphacep/vosk-api) · [Vosk models](https://alphacephei.com/vosk/models) · [Vosk Android](https://alphacephei.com/vosk/android) · [Android SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer) · [Small local speech-to-text on real HF radio (Nov 2026)](http://www.hamskey.com/2026/11/preliminary-test-small-local-speech-to.html)
 
 Regulation: [47 CFR Part 97 (eCFR)](https://www.ecfr.gov/current/title-47/part-97)
