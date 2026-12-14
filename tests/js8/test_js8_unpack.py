@@ -90,7 +90,7 @@ assert out.value.decode('utf-8') == '¡', repr(out.value)
 
 assert decode(raw, 0, 0.16) == (0, raw.decode())
 # A CRC-valid arbitrary payload can unpack into plausible but unauthenticated
-# text. The app must label it as unverified, not as confirmed RF traffic.
+# text. The fixture checks unpacking syntax only.
 assert decode(b'TESTTEST1234', 0) == (1, 'OQ8MPV/P: H36BZB/P SNR? -27')
 assert decode(b'2UHQbL1nOm48', 0)[1] != ''
 assert decode(b'not a frame', 0) == (0, 'not a frame')

@@ -14,9 +14,11 @@ class Js8SourceLabelTest(unittest.TestCase):
         self.assertIn('js8call-directed-allcall-73.wav', SOURCE)
         self.assertIn('KN4CRD: @ALLCALL 73', SOURCE)
 
-    def test_unverified_label_reaches_selection_and_logging(self):
+    def test_js8_text_used_for_selection_and_logging(self):
         self.assertIn('Text(displayHeardCall(item.callsign, item.mode), Modifier.weight(1f)', SOURCE)
-        self.assertIn('JS8 frame and callsign are unverified. Only log if you independently completed this contact.', SOURCE)
+        self.assertNotIn('JS8 frame and callsign are unverified.', SOURCE)
+        self.assertNotIn('JS8 frame (unverified)', SOURCE)
+        self.assertNotIn('JS8 frames are unverified', SOURCE)
         self.assertIn('stringResource(R.string.confirm_contact, displayHeardCall(item.callsign, item.mode), item.band.orEmpty(), item.mode.orEmpty(), item.dialMhz.orEmpty())', SOURCE)
         self.assertIn('<string name="confirm_contact">%1$s · %2$s · %3$s · %4$s MHz</string>', SOURCE)
         self.assertIn('Log.i("QSO2Go", "JS8Call ${slot.speed}: ${displayJs8DecodeResult(text)}")', SOURCE)

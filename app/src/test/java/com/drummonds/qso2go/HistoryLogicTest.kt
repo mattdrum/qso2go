@@ -14,7 +14,7 @@ class HistoryLogicTest {
             Js8Kind.AutoReply to listOf("K4ABC: ACK", "K4ABC: SNR +08", "K4ABC: @N5RML SNR -07",
                 "K4ABC: N5RML ACK", "K4ABC: HEARING N5RML", "K4ABC: N5RML SNR -07"),
             Js8Kind.Fragment to listOf("2TREGJ8BOQDU", "K4ABC: X", "K4ABC: HE??O", "K4ABC: HE�LO",
-                "K4ABC: HE\u0000LO", "K4ABC: HELLO (incomplete)", "JS8 frame (unverified): K4ABC: HELLO"),
+                "K4ABC: HE\u0000LO", "K4ABC: HELLO (incomplete)"),
             Js8Kind.BareCq to listOf("K4ABC: CQ", "K4ABC: CQ CQ CQ AP90"),
             Js8Kind.Message to listOf("K4ABC: N5RML HELLO", "K4ABC: CQ ANYONE AROUND?", "K4ABC: N5RML SNR?"),
         )

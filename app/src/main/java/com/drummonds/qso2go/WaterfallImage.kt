@@ -10,6 +10,10 @@ class WaterfallImage(private val rows: Int = 240) {
     private val line = IntArray(WATERFALL_BINS)
     private val body = IntArray(WATERFALL_BINS * (rows - 1))
 
+    fun clear() {
+        bitmap.eraseColor(AndroidColor.BLACK)
+    }
+
     fun push(row: FloatArray) {
         bitmap.getPixels(body, 0, WATERFALL_BINS, 0, 0, WATERFALL_BINS, rows - 1)
         bitmap.setPixels(body, 0, WATERFALL_BINS, 0, 1, WATERFALL_BINS, rows - 1)

@@ -71,10 +71,16 @@ internal fun AppHeader(
     onSettings: () -> Unit,
     onToggleTime: () -> Unit,
     onStop: () -> Unit,
+    health: HealthState = HealthState.Healthy,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val active = state != EarState.Idle
+    val headerStatus = SourceHealth.headerStatus(
+        listening = state == EarState.Listening,
+        playing = state == EarState.Playing,
+        health = health,
+    )
     val menu: @Composable () -> Unit = {
         val menuLabel = stringResource(R.string.menu_button)
         val menuState = stringResource(if (menuOpen) R.string.menu_expanded else R.string.menu_collapsed)
@@ -147,16 +153,20 @@ internal fun AppHeader(
     val clockAndState: @Composable () -> Unit = {
         StatusClock(local = settings.useLocalTime, onToggle = onToggleTime)
         Text(
-            stringResource(when (state) {
-                EarState.Listening -> R.string.landscape_listening
-                EarState.Playing -> R.string.landscape_playing
-                EarState.Idle -> R.string.landscape_idle
+            stringResource(when (headerStatus) {
+                HeaderStatus.Listening -> R.string.landscape_listening
+                HeaderStatus.Playing -> R.string.landscape_playing
+                HeaderStatus.Idle -> R.string.landscape_idle
+                HeaderStatus.Connecting -> R.string.header_connecting
+                HeaderStatus.NoSignal -> R.string.header_no_signal
             }),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            color = when (state) {
-                EarState.Listening -> if (LocalNight.current) colors.onSurface else Color(0xFF4CD964)
-                EarState.Playing -> colors.primary
-                EarState.Idle -> colors.onSurface
+            color = when (headerStatus) {
+                HeaderStatus.Listening -> if (LocalNight.current) colors.onSurface else Color(0xFF4CD964)
+                HeaderStatus.Playing -> colors.primary
+                HeaderStatus.Idle -> colors.onSurface
+                HeaderStatus.Connecting -> colors.tertiary
+                HeaderStatus.NoSignal -> colors.error
             },
             fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )

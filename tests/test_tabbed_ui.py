@@ -35,7 +35,7 @@ class TabbedUiTest(unittest.TestCase):
 
     def test_receive_reserves_space_for_output_at_large_font(self):
         s = ACTIVITY
-        receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
+        receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]
         self.assertIn('val expanded = !settings.waterfallCompact', receive)
         self.assertIn('name="receive_waterfall_expand">Expand waterfall', STRINGS)
         self.assertIn('name="receive_waterfall_collapse">Collapse waterfall', STRINGS)
@@ -102,7 +102,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
         self.assertNotIn('JS8 speed', SOURCE)
-        receive = s.split('private fun ReceiveTab()')[1].split('private fun DecodeList')[0]
+        receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]
         # JS8 must never fall into the "decoder unavailable" branch: that guard now
         # lives in supportsWidebandReceive (FT8 + JS8) and supportsTextReceive (CW + PSK31).
         self.assertIn('!supportsWidebandReceive(mode) && !textMode', receive)

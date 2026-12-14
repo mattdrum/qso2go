@@ -132,10 +132,9 @@
     <string name="decode_hz">Hz</string>
     <string name="decode_mode">Mode</string>
     <string name="decode_message">Message</string>
-    <string name="decode_rx_legend">Rx = device local time when the audio arrived (approx.), not the decoded transmit slot</string>
-    <string name="decode_rx_legend_utc">Rx = device UTC clock when the audio arrived (approx.), not the decoded transmit slot</string>
-    <string name="decode_js8_legend">* JS8 frames are unverified</string>
-    <string name="decode_js8_mode">JS8%1$s*</string>
+    <string name="decode_rx_legend">Rx time = when audio arrived (local)</string>
+    <string name="decode_rx_legend_utc">Rx time = when audio arrived (UTC)</string>
+    <string name="decode_js8_mode">JS8%1$s</string>
     <string name="decode_missing">—</string>
     <string name="decode_addressed">addressed to you</string>
     <string name="decode_to_me">To me</string>
@@ -176,7 +175,6 @@
     <string name="confirm_device_utc_now">Device UTC now: %1$s %2$s</string>
     <string name="confirm_enter_utc">Enter the actual completed contact date and time in UTC.</string>
     <string name="confirm_grid">Confirmed contact grid · optional</string>
-    <string name="confirm_js8_warning">JS8 frame and callsign are unverified. Only log if you independently completed this contact.</string>
     <string name="confirm_log_qso">Log QSO…</string>
     <string name="confirm_save">Confirm and save</string>
     <string name="confirm_time">Contact time UTC · HH:mm:ss</string>
@@ -296,4 +294,15 @@
     <string name="text_squelch_off">Squelch off</string>
     <string name="map_labels_toggle">Labels</string>
     <string name="map_labels_toggle_description">Grid labels</string>
+    <string name="header_connecting">CONNECTING</string>
+    <string name="header_no_signal">NO SIGNAL</string>
+    <string name="source_health_no_source">No input source selected</string>
+    <string name="source_health_checking">Checking which receivers answer…</string>
+    <string name="source_health_no_receiver">No receiver answering</string>
+    <string name="source_health_dropped">Connection dropped, reconnecting…</string>
+    <string name="source_health_no_audio">No audio from source</string>
+    <string name="source_health_no_decodes">No decodes in 3 cycles — wrong dial or dead band?</string>
+    <string name="source_health_pick_source">Pick source</string>
+    <string name="waterfall_connecting">Connecting to SDR…</string>
+    <string name="waterfall_no_signal">No signal from source</string>
 </resources>

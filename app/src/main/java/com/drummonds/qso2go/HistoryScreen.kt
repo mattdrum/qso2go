@@ -171,8 +171,7 @@ internal fun DecodeResults(
             }
         }
         if (compact) {
-            Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp)
-            if (mode == "JS8") Text(stringResource(R.string.decode_js8_legend), fontSize = 11.sp)
+            Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp, maxLines = 1)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
             if (visible.isEmpty()) {

@@ -32,13 +32,13 @@ class AdifLogTest {
     }
 
     @Test
-    fun js8QsoCommentRetainsUnverifiedFrameWarning() {
+    fun js8QsoCommentKeepsFrameText() {
         val heard = HeardDecode("12:34:45", "OQ8MPV/P: H36BZB/P SNR? -27", "OQ8MPV/P", "EM40", "-27", mode = "JS8")
         val qso = qsoFromHeard(heard, "40m", "7.078", "20261011", "JS8", timeUtc = "12:36:00")!!
         val adif = qso.toAdif()
         assertTrue(adif.contains("<TIME_ON:6>123600"))
         assertFalse(adif.contains("GRIDSQUARE"))
-        assertTrue(adif.contains("JS8 frame (unverified): OQ8MPV/P: H36BZB/P SNR? -27"))
+        assertEquals("OQ8MPV/P: H36BZB/P SNR? -27", parseAdifFields(adif)["COMMENT"])
         assertFalse(adif.contains("RST_RCVD"))
     }
 

@@ -101,6 +101,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Handler
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -134,6 +135,12 @@ class MainActivity : ComponentActivity() {
     private var peak by mutableFloatStateOf(0f)
     private val waterfall = WaterfallImage()
     private var waterfallTick by mutableStateOf(0)
+    private var sdrPhase by mutableStateOf(SdrPhase.Idle)
+    @Volatile private var streamStartMs = 0L
+    @Volatile private var lastSampleMs = 0L
+    @Volatile private var lastNonFlatMs = 0L
+    @Volatile private var lastDecodeMs = 0L
+    private var healthNowMs by mutableStateOf(System.currentTimeMillis())
     private var showTunePicker by mutableStateOf(false)
     private var activeTab by mutableStateOf("Main")
     private var inputSource by mutableStateOf("Public SDR")
@@ -277,8 +284,48 @@ class MainActivity : ComponentActivity() {
         override fun isReceiving(): Boolean = state == EarState.Listening
     }
 
+    private fun clearWaterfall() {
+        waterfall.clear()
+        waterfallTick++
+        peak = 0f
+    }
+
+    private fun resetSourceTimestamps() {
+        streamStartMs = 0L
+        lastSampleMs = 0L
+        lastNonFlatMs = 0L
+        lastDecodeMs = 0L
+    }
+
+    private fun noteSamples(maxLevel: Float, nowMs: Long) {
+        lastSampleMs = nowMs
+        if (maxLevel > SourceHealth.FLAT_PEAK) lastNonFlatMs = nowMs
+    }
+
+    private fun currentHealth(): HealthState = SourceHealth.evaluate(
+        SourceHealthInput(
+            sourceChosen = inputSource == "Mic" || inputSource == "Public SDR",
+            isSdr = inputSource == "Public SDR",
+            running = state == EarState.Listening,
+            phase = sdrPhase,
+            nowMs = healthNowMs,
+            streamStartMs = streamStartMs,
+            lastSampleMs = lastSampleMs,
+            lastNonFlatMs = lastNonFlatMs,
+            lastDecodeMs = lastDecodeMs,
+            cycleMs = SourceHealth.cycleMs(mode, settings.js8Speeds.map { js8PeriodMs(it) }),
+        ),
+    )
+
     @Composable
     private fun Screen() {
+        LaunchedEffect(Unit) {
+            while (true) {
+                healthNowMs = System.currentTimeMillis()
+                delay(1_000)
+            }
+        }
+        val health = currentHealth()
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         BackHandler(enabled = state != EarState.Idle && !showSettings) { moveTaskToBack(true) }
         val keepScreenOn = state != EarState.Idle && settings.keepScreenOn
@@ -298,6 +345,7 @@ class MainActivity : ComponentActivity() {
                             onSettings = { showSettings = true },
                             onToggleTime = { updateSettings(settings.copy(useLocalTime = !settings.useLocalTime)) },
                             onStop = { stopAll() },
+                            health = health,
                         )
                     },
                 ) { padding ->
@@ -310,7 +358,7 @@ class MainActivity : ComponentActivity() {
                                         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { MainTab() }
                                     }
                                 } else MainTab()
-                                "Receive" -> ReceiveTab()
+                                "Receive" -> ReceiveTab(health)
                                 "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
                                     historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
                                     remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
@@ -397,8 +445,13 @@ class MainActivity : ComponentActivity() {
             Column {
                 listOf("Mic", "Public SDR", "USB audio (unavailable)").forEach { source ->
                     Button(onClick = {
-                        if (inputSource != source && state != EarState.Idle) stopAll()
-                        inputSource = source; showSourcePicker = false
+                        if (inputSource != source) {
+                            if (state != EarState.Idle) stopAll()
+                            inputSource = source
+                            sdrPhase = SdrPhase.Idle
+                            clearWaterfall()
+                        }
+                        showSourcePicker = false
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(inputSourceLabel(source)) }
                 }
                 Text(stringResource(R.string.source_mic_capture_only), fontSize = 12.sp)
@@ -407,7 +460,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ReceiveTab() {
+    private fun ReceiveTab(health: HealthState) {
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         var rxOnly by rememberSaveable { mutableStateOf(false) }
         val rxOffsetHz = settings.rxOffsetHz
@@ -490,6 +543,22 @@ class MainActivity : ComponentActivity() {
                         textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (state != EarState.Idle && SourceHealth.isSignalLost(health)) {
+                    val connecting = health == HealthState.Checking || health == HealthState.Connecting
+                    Box(
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f))
+                            .testTag("waterfall-no-signal"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!connecting || inputSource == "Public SDR") {
+                            Text(
+                                stringResource(if (connecting) R.string.waterfall_connecting else R.string.waterfall_no_signal),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                }
                 if (expanded && state == EarState.Idle) {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (!landscape) Text(stringResource(R.string.receive_not_receiving))
@@ -526,6 +595,7 @@ class MainActivity : ComponentActivity() {
         if (landscape) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
+                    SourceHealthBanner(health, mode) { showSourcePicker = true }
                     waterfallControls()
                     receiveStatus()
                     waterfallPanel(
@@ -543,6 +613,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SourceHealthBanner(health, mode) { showSourcePicker = true }
             waterfallControls()
             receiveStatus()
             waterfallPanel(Modifier.height(waterfallHeightDp(expanded, landscape).dp))
@@ -665,7 +736,7 @@ class MainActivity : ComponentActivity() {
         val validGrid = normalizedGrid.isEmpty() || Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2})?").matches(normalizedGrid)
         AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text(stringResource(R.string.confirm_title)) }, text = {
             Column(Modifier.verticalScroll(remember { ScrollState(0) }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (item.mode == "JS8") R.string.confirm_js8_warning else R.string.confirm_warning))
+                Text(stringResource(R.string.confirm_warning))
                 Text(stringResource(R.string.confirm_contact, displayHeardCall(item.callsign, item.mode), item.band.orEmpty(), item.mode.orEmpty(), item.dialMhz.orEmpty()))
                 Text(stringResource(R.string.confirm_capture_time, localClock(item.utc, item.utcDate)), fontSize = 12.sp)
                 if (item.mode == "JS8") Text(displayHeardText(item.text, item.mode), fontSize = 12.sp)
@@ -962,6 +1033,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addReceivedDecodes(incoming: List<HeardDecode>) {
+        if (incoming.isNotEmpty()) lastDecodeMs = System.currentTimeMillis()
         val previous = heard
         heard = mergeHeardDecodes(previous, incoming, limit = settings.historyLimit)
         saveHeardHistory(heard)
@@ -1057,6 +1129,9 @@ class MainActivity : ComponentActivity() {
             state = EarState.Listening
             status = getString(R.string.status_connecting, row.name)
             connectSdr(row)
+        } else if (plan.stopCurrent) {
+            sdrPhase = SdrPhase.Idle
+            clearWaterfall()
         }
     }
 
@@ -1071,6 +1146,9 @@ class MainActivity : ComponentActivity() {
         stopListenNow()
         val gen = synchronized(sdrLock) { ++sdrGen }
         state = EarState.Listening
+        sdrPhase = SdrPhase.Checking
+        clearWaterfall()
+        resetSourceTimestamps()
         status = getString(R.string.status_checking_receivers)
         sourceLabel = getString(R.string.source_sdr)
         Thread {
@@ -1085,6 +1163,7 @@ class MainActivity : ComponentActivity() {
                 if (chosen == null) {
                     status = getString(R.string.status_no_public_receiver)
                     state = EarState.Idle
+                    sdrPhase = SdrPhase.Failed
                     return@post
                 }
                 selectedHost = chosen.host
@@ -1100,6 +1179,9 @@ class MainActivity : ComponentActivity() {
 
     private fun connectSdr(listing: KiwiListing, reconnecting: Boolean = false) {
         val hz = parseFrequency(dial) ?: return
+        sdrPhase = SdrPhase.Connecting
+        clearWaterfall()
+        resetSourceTimestamps()
         if (!reconnecting) {
             userStopped = false
             pendingReconnect?.let { mainHandler.removeCallbacks(it) }
@@ -1129,6 +1211,11 @@ class MainActivity : ComponentActivity() {
                         receivedAudio = true
                         mainHandler.post {
                             if (gen == sdrGen) {
+                                sdrPhase = SdrPhase.Streaming
+                                val now = System.currentTimeMillis()
+                                streamStartMs = now
+                                lastSampleMs = now
+                                lastNonFlatMs = now
                                 reconnectAttempt = 0
                                 if (reconnecting) Qso2goListeningService.update(this, "SDR", dial, "")
                             }
@@ -1152,6 +1239,7 @@ class MainActivity : ComponentActivity() {
                         resetFtCollectors()
                         js8Collectors.forEach { it.window.reset() }
                     }
+                    clearWaterfall()
                     val looksLikeDrop = !reason.contains("refused", ignoreCase = true) &&
                         !reason.contains("no open API slot", ignoreCase = true)
                     if (!userStopped) {
@@ -1162,12 +1250,14 @@ class MainActivity : ComponentActivity() {
                     if (userStopped || !settings.autoReconnect || (!hadAudio && !looksLikeDrop) || delay == null) {
                         Qso2goListeningService.stop(this)
                         state = EarState.Idle
+                        sdrPhase = SdrPhase.Failed
                         status = reason
                         return@post
                     }
 
                     reconnectAttempt = attempt
                     state = EarState.Listening
+                    sdrPhase = SdrPhase.Reconnecting
                     val text = getString(R.string.receiver_reconnecting, (delay + 999) / 1_000, attempt, reconnectPolicy.maxAttempts)
                     status = getString(R.string.receiver_drop_reconnecting, reason, text)
                     Qso2goListeningService.update(this, "SDR", dial, text)
@@ -1180,6 +1270,7 @@ class MainActivity : ComponentActivity() {
                         if (!settings.autoReconnect || next == null || parseFrequency(dial) == null) {
                             Qso2goListeningService.stop(this)
                             state = EarState.Idle
+                            sdrPhase = SdrPhase.Failed
                             status = reason
                             return@Runnable
                         }
@@ -1194,7 +1285,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int, receivedAtMs: Long) {
-        if (rate <= 0) return
+        if (rate <= 0 || pcm.isEmpty()) return
+        noteSamples(pcmPeak(pcm), receivedAtMs)
         if (rate != sdrInputRate) {
             sdrInputRate = rate
             decodeResampler = StreamingPcmResampler(rate, 12_000)
@@ -1202,7 +1294,7 @@ class MainActivity : ComponentActivity() {
             resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
         }
-        pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)))
+        pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)), connectionGen)
         val twelve = decodeResampler.push(pcm)
         if (supportsTextReceive(mode)) {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
@@ -1255,7 +1347,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pushSdrWaterfall(samples: FloatArray) {
+    private fun pushSdrWaterfall(samples: FloatArray, connectionGen: Int) {
         var max = 0f
         for (sample in samples) {
             val level = kotlin.math.abs(sample)
@@ -1274,6 +1366,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val row = waterfallRow(frame)
                 mainHandler.post {
+                    if (connectionGen != sdrGen) return@post
                     peak = max
                     waterfall.push(row)
                     waterfallTick++
@@ -1463,11 +1556,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun pcmPeak(samples: ShortArray, count: Int = samples.size): Float {
+        var max = 0
+        for (i in 0 until count) {
+            max = maxOf(max, abs(samples[i].toInt()))
+        }
+        return max / 32768f
+    }
+
     private fun startListen() {
         askNotificationPermission()
         stopPlayback()
         val opened = openMic()
         if (opened == null) {
+            sdrPhase = SdrPhase.Failed
             status = getString(R.string.status_mic_open_failed)
             return
         }
@@ -1476,6 +1578,13 @@ class MainActivity : ComponentActivity() {
         record = recorder
         stopListen = false
         state = EarState.Listening
+        sdrPhase = SdrPhase.Streaming
+        clearWaterfall()
+        val now = System.currentTimeMillis()
+        streamStartMs = now
+        lastSampleMs = now
+        lastNonFlatMs = now
+        lastDecodeMs = 0L
         status = getString(R.string.status_listening)
         recorder.startRecording()
         Qso2goListeningService.start(this, "Mic", dial)
@@ -1501,21 +1610,24 @@ class MainActivity : ComponentActivity() {
                     mainHandler.post {
                         if (record !== recorder) return@post
                         stopAll()
+                        sdrPhase = SdrPhase.Failed
                         status = "Mic stopped (audio read error $n)."
                     }
                     break
                 }
                 if (n == 0) continue
                 val receivedAtMs = System.currentTimeMillis()
+                val level = pcmPeak(buf, n)
                 receiver?.feed(buf, n)
                 synchronized(sdrLock) {
-                    if (gen == sdrGen && supportsWidebandReceive(mode))
-                        feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
+                    if (gen == sdrGen) {
+                        noteSamples(level, receivedAtMs)
+                        if (supportsWidebandReceive(mode)) {
+                            feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
+                        }
+                    }
                 }
-                var max = 0
                 for (i in 0 until n) {
-                    val a = abs(buf[i].toInt())
-                    if (a > max) max = a
                     ring[write] = buf[i] / 32768f
                     write = (write + 1) % FFT_N
                     if (have < FFT_N) have++
@@ -1529,8 +1641,8 @@ class MainActivity : ComponentActivity() {
                             k = (k + 1) % FFT_N
                         }
                         val row = waterfallRow(frame)
-                        val level = max / 32768f
                         mainHandler.post {
+                            if (gen != sdrGen) return@post
                             peak = level
                             waterfall.push(row)
                             waterfallTick++
@@ -1690,7 +1802,9 @@ class MainActivity : ComponentActivity() {
         stopPlayback()
         state = EarState.Idle
         status = getString(R.string.status_idle)
-        peak = 0f
+        sdrPhase = SdrPhase.Idle
+        clearWaterfall()
+        resetSourceTimestamps()
     }
 
     private fun stopListenNow() {
@@ -1713,7 +1827,10 @@ class MainActivity : ComponentActivity() {
             release()
         }
         record = null
-        if (state == EarState.Listening) state = EarState.Idle
+        if (state == EarState.Listening) {
+            state = EarState.Idle
+            sdrPhase = SdrPhase.Idle
+        }
     }
 
     private fun stopPlayback() {
