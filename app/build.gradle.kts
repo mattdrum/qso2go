@@ -24,7 +24,7 @@ android {
         applicationId = "com.drummonds.qso2go"
         minSdk = 26
         targetSdk = 34
-        versionCode = 56
+        versionCode = 57
         versionName = "0.9.5"
         ndk {
             abiFilters += "arm64-v8a"
