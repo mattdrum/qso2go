@@ -4,6 +4,10 @@ package com.drummonds.qso2go
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -50,6 +54,30 @@ class HistoryRowTest {
 
     @Test fun compactReceiveWrapsTheFullMessageInPortrait() {
         rule.openTab("Receive")
+        assertFullMessage()
+    }
+
+    @Test fun searchFiltersUntilCleared() {
+        rule.openTab("History")
+        val search = rule.onNodeWithContentDescription("Search decodes")
+        val field = rule.onNode(hasSetTextAction())
+        val count = rule.onNodeWithText("matches", substring = true)
+        field.assertDoesNotExist()
+        count.assertDoesNotExist()
+        search.performClick()
+        field.assertIsDisplayed().assertIsFocused()
+        count.assertDoesNotExist()
+        field.performTextInput("ZZZZ")
+        rule.onNodeWithText("0 matches").assertIsDisplayed()
+        rule.onNodeWithText("No matching decodes.").assertIsDisplayed()
+        search.performClick()
+        field.assertDoesNotExist()
+        rule.onNodeWithText("0 matches").assertIsDisplayed()
+        search.performClick()
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        field.assertDoesNotExist()
+        count.assertDoesNotExist()
+        search.assertIsDisplayed()
         assertFullMessage()
     }
 

@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,14 +71,14 @@ fun HistoryScreen(
     onOpenSettings: () -> Unit,
     footer: @Composable () -> Unit = {},
 ) {
-    DecodeResults(entries, mode, query, onQuery, stringResource(R.string.history_search), settings, myCall,
+    DecodeResults(entries, mode, query, onQuery, settings, myCall,
         workedCalls, selected, onSelect, listState, groupByCall = settings.groupByCallsign,
         onOpenSettings = onOpenSettings,
         title = {
             Text(stringResource(R.string.history_title, band, mode), style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(top = 12.dp).semantics { heading() })
         },
-        controls = { showAll, toMeChip ->
+        controls = { showAll ->
             val chipColors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -87,7 +95,6 @@ fun HistoryScreen(
                     label = { Text(stringResource(R.string.history_group_by_call)) },
                     leadingIcon = if (settings.groupByCallsign) ({ HistorySelectedCheck() }) else null,
                     colors = chipColors)
-                toMeChip()
                 if (mode == "JS8" && !showAll && (settings.js8HideHeartbeats || settings.js8HideAutoReplies || settings.js8HideFragments)) {
                     Text(stringResource(R.string.history_clean_view), Modifier.padding(vertical = 16.dp), fontSize = 12.sp)
                 }
@@ -103,12 +110,67 @@ private fun HistorySelectedCheck() {
 }
 
 @Composable
+private fun DecodeSearchRow(
+    query: String,
+    onQuery: (String) -> Unit,
+    matches: Int,
+    hidden: Int,
+    showToMe: Boolean,
+    toMe: Boolean,
+    onToggleToMe: () -> Unit,
+    extraControls: (@Composable () -> Unit)?,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val active = query.isNotEmpty()
+    val searchLabel = stringResource(R.string.decode_search)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = MinTouch)) {
+            Icon(Icons.Default.Search, contentDescription = searchLabel,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (expanded) {
+            val focus = remember { FocusRequester() }
+            OutlinedTextField(
+                value = query, onValueChange = onQuery, singleLine = true,
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                label = { Text(searchLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                trailingIcon = {
+                    IconButton(onClick = { onQuery(""); expanded = false }, modifier = Modifier.heightIn(min = MinTouch)) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.decode_clear_search))
+                    }
+                },
+            )
+            LaunchedEffect(focus) { focus.requestFocus() }
+        }
+        if (showToMe) {
+            FilterChip(modifier = Modifier.heightIn(min = MinTouch), selected = toMe, onClick = onToggleToMe,
+                label = { Text(stringResource(R.string.decode_to_me)) })
+        }
+        if (active) {
+            Text(
+                if (hidden > 0) stringResource(R.string.decode_filtered_matches, matches, hidden)
+                else stringResource(R.string.decode_matches, matches),
+                Modifier.widthIn(max = 88.dp), fontSize = 12.sp, lineHeight = 15.sp,
+            )
+        }
+        if (!expanded && extraControls != null) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically) { extraControls() }
+        }
+    }
+    if (expanded && extraControls != null) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically) { extraControls() }
+    }
+}
+
+@Composable
 internal fun DecodeResults(
     entries: List<HeardDecode>,
     mode: String,
     query: String,
     onQuery: (String) -> Unit,
-    queryLabel: String,
     settings: AppSettings,
     myCall: String,
     workedCalls: Set<String>,
@@ -118,7 +180,7 @@ internal fun DecodeResults(
     onOpenSettings: () -> Unit,
     groupByCall: Boolean = false,
     title: @Composable () -> Unit = {},
-    controls: (@Composable (Boolean, @Composable () -> Unit) -> Unit)? = null,
+    controls: (@Composable (Boolean) -> Unit)? = null,
     footer: @Composable () -> Unit,
 ) {
     var showAll by rememberSaveable(mode) { mutableStateOf(false) }
@@ -150,56 +212,26 @@ internal fun DecodeResults(
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         title()
-        val search: @Composable (Modifier) -> Unit = { bounds ->
-            OutlinedTextField(value = query, onValueChange = onQuery, label = { Text(queryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = bounds, singleLine = true)
-        }
-        val toMeChip: @Composable () -> Unit = {
-            if (myCall.isNotBlank()) {
-                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = toMe, onClick = { toMe = !toMe },
-                    label = { Text(stringResource(R.string.decode_to_me)) })
-            }
-        }
-        val hiddenButton: @Composable () -> Unit = {
+        val extraControls: @Composable () -> Unit = {
+            controls?.invoke(showAll)
             if (hidden > 0) {
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showAll = !showAll }) {
+                TextButton(modifier = Modifier.heightIn(min = MinTouch), onClick = { showAll = !showAll }) {
                     Text(stringResource(if (showAll) R.string.decode_restore_filters else R.string.decode_show_hidden))
                 }
             }
         }
-        if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                search(Modifier.weight(1f))
-                Row(Modifier.widthIn(max = if (controls == null) 200.dp else 420.dp)
-                    .horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    if (controls == null) toMeChip() else controls(showAll, toMeChip)
-                    hiddenButton()
-                }
-            }
-        } else {
-            search(Modifier.fillMaxWidth())
-            controls?.invoke(showAll, toMeChip)
-        }
+        DecodeSearchRow(
+            query, onQuery, visible.size, if (showAll) 0 else hidden,
+            showToMe = myCall.isNotBlank(), toMe = toMe, onToggleToMe = { toMe = !toMe },
+            extraControls = if (controls != null || hidden > 0) extraControls else null,
+        )
         if (myCall.isBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.decode_to_me_hint), Modifier.weight(1f), fontSize = 12.sp)
                 TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onOpenSettings) { Text(stringResource(R.string.settings_title)) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (hidden > 0 && !showAll) stringResource(R.string.decode_filtered_matches, visible.size, hidden)
-                else stringResource(R.string.decode_matches, visible.size),
-                Modifier.weight(1f), fontSize = 12.sp,
-            )
-            if (wide) {
-                if (compact) Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp, maxLines = 1)
-            } else {
-                if (controls == null) toMeChip()
-                hiddenButton()
-            }
-        }
-        if (compact && !wide) {
+        if (compact) {
             Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp, maxLines = 1)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("decode-list"), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {

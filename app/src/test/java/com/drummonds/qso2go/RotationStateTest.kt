@@ -36,6 +36,8 @@ class RotationStateTest : ShotBase() {
         expected.forEach { (key, value) -> setState(key, value) }
         rule.runOnIdle { ReflectionHelpers.setField(activity, "kiwi", kiwi) }
         rule.onNodeWithText("To me").performClick()
+        rule.onNodeWithContentDescription("Search decodes").performClick()
+        rule.mainClock.advanceTimeBy(500)
         for (qualifier in listOf("+land", "+port")) {
             rule.runOnIdle {
                 val previous = Configuration(activity.resources.configuration)

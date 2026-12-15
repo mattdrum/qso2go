@@ -134,7 +134,6 @@
     <string name="log_export_failed">Unable to export the ADIF log.</string>
     <string name="log_export_error">Unable to export the ADIF log: %1$s</string>
     <string name="history_title">History · %1$s · %2$s</string>
-    <string name="history_search">Search history · call, grid, band, mode, dial</string>
     <string name="history_compact">Compact</string>
     <string name="history_group_by_call">Group by call</string>
     <string name="history_clean_view">Clean view</string>
@@ -231,7 +230,8 @@
     <string name="receive_decoder_unavailable">%1$s decoder unavailable</string>
     <string name="receive_mic_waterfall_only">Mic input can\'t decode this mode yet. Pick FT8, FT4, JS8, CW or PSK31.</string>
     <string name="receive_not_receiving">Not receiving</string>
-    <string name="receive_search">Search active %1$s decodes</string>
+    <string name="decode_search">Search decodes</string>
+    <string name="decode_clear_search">Clear search</string>
     <string name="receive_title">%1$s receive</string>
     <string name="receive_waterfall_collapse">Collapse waterfall</string>
     <string name="receive_waterfall_expand">Expand waterfall</string>

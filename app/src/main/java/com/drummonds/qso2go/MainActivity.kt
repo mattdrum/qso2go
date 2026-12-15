@@ -116,7 +116,7 @@ private const val HEARD_PREFS = "heard_history"
 private const val HEARD_KEY = "entries"
 private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
-private val MinTouch = 48.dp
+internal val MinTouch = 48.dp
 private var askedNotificationPermission = false
 
 enum class EarState { Idle, Listening, Playing }
@@ -845,9 +845,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DecodeList(entries: List<HeardDecode>, history: Boolean) {
         val query = if (history) historyQuery else receiveQuery
-        val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)
         DecodeResults(entries, mode, query, { if (history) historyQuery = it else receiveQuery = it },
-            queryLabel, settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
+            settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
             selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll,
             onOpenSettings = { showSettings = true }) { DecodeLogBar() }
     }

@@ -184,10 +184,13 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', js8)
         self.assertNotIn('if (!slot.collecting)', js8)
 
-        self.assertIn('val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)', s)
-        self.assertIn('name="history_search">Search history · call, grid, band, mode, dial', STRINGS)
-        self.assertIn('name="receive_search">Search active %1$s decodes', STRINGS)
-        self.assertNotIn('Search active FT8 decodes', SOURCE)
+    def test_shared_decode_search(self):
+        screen = (PACKAGE / 'HistoryScreen.kt').read_text()
+        self.assertIn('DecodeResults(entries, mode, query,', ACTIVITY)
+        self.assertIn('DecodeResults(entries, mode, query,', screen)
+        self.assertIn('DecodeSearchRow(', screen.split('internal fun DecodeResults(')[1])
+        self.assertIn('name="decode_search">Search decodes', STRINGS)
+        self.assertIn('name="decode_clear_search">Clear search', STRINGS)
 
     def test_log_is_confirmed_without_manufactured_date(self):
         s = ACTIVITY
@@ -201,7 +204,6 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('LogScreen(', s.split('private fun LogTab()')[1].split('@Composable')[0])
         self.assertIn('stringResource(R.string.log_search)', screen)
         self.assertIn('name="log_search">Search saved ADIF', STRINGS)
-        self.assertIn('Search history', SOURCE)
 
     def test_mic_loop_feeds_every_wideband_mode_including_js8(self):
         # Root cause of "JS8 on the mic never decodes": the mic loop only fed FT8/FT4.
