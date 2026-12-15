@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private fun seed(band: String, mode: String, night: Boolean = false) {
+internal fun seedProposalShots(band: String, mode: String, night: Boolean = false) {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val ft8 = listOf(
         HeardDecode("12:30:15", "CQ K1ABC FN42", "K1ABC", "FN42", null, "20m", "FT8", "14.074", null, "20261214", -9, 0.2, 1210),
@@ -61,7 +61,7 @@ abstract class ShotBase {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ProposalShotsFt8Test : ShotBase() {
-    private val seeded = run { seed("20m", "FT8"); true }
+    private val seeded = run { seedProposalShots("20m", "FT8"); true }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
     @Test fun ft8() {
         rule.mainClock.autoAdvance = false
@@ -77,7 +77,7 @@ class ProposalShotsFt8Test : ShotBase() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ProposalShotsJs8Test : ShotBase() {
-    private val seeded = run { seed("40m", "JS8"); true }
+    private val seeded = run { seedProposalShots("40m", "JS8"); true }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
     @Test fun js8() {
         rule.mainClock.autoAdvance = false
@@ -94,7 +94,7 @@ class ProposalShotsJs8Test : ShotBase() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ProposalShotsNightTest : ShotBase() {
-    private val seeded = run { seed("20m", "FT8", night = true); true }
+    private val seeded = run { seedProposalShots("20m", "FT8", night = true); true }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
     @Test fun night() { rule.mainClock.autoAdvance = false; tab("Receive"); shot("p07-night-receive") }
 }
@@ -103,7 +103,7 @@ class ProposalShotsNightTest : ShotBase() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xxhdpi")
 class ProposalShotsLandTest : ShotBase() {
-    private val seeded = run { seed("20m", "FT8"); true }
+    private val seeded = run { seedProposalShots("20m", "FT8"); true }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
     @Test fun land() { rule.mainClock.autoAdvance = false; tab("Receive"); shot("p08-landscape-receive") }
 }

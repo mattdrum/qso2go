@@ -2,6 +2,9 @@
 package com.drummonds.qso2go
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -73,12 +77,12 @@ fun HistoryScreen(
                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                FilterChip(selected = settings.compactHistory,
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = settings.compactHistory,
                     onClick = { onSettings(settings.copy(compactHistory = !settings.compactHistory)) },
                     label = { Text(stringResource(R.string.history_compact)) },
                     leadingIcon = if (settings.compactHistory) ({ HistorySelectedCheck() }) else null,
                     colors = chipColors)
-                FilterChip(selected = settings.groupByCallsign,
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = settings.groupByCallsign,
                     onClick = { onSettings(settings.copy(groupByCallsign = !settings.groupByCallsign)) },
                     label = { Text(stringResource(R.string.history_group_by_call)) },
                     leadingIcon = if (settings.groupByCallsign) ({ HistorySelectedCheck() }) else null,
@@ -137,7 +141,8 @@ internal fun DecodeResults(
     val (rows, hidden) = remember(matching, filter) { applyJs8Filter(matching, filter) }
     val visible = if (showAll) matching else rows
     val groups = remember(visible, groupByCall) { if (groupByCall) groupDecodes(visible) else emptyList() }
-    val compact = settings.compactHistory
+    val wide = rememberLayoutMode() == LayoutMode.Wide
+    val compact = settings.compactHistory || (wide && controls == null)
     val decodeRow: @Composable (HeardDecode) -> Unit = { item ->
         if (compact) DecodeRowCompact(item, myCall, workedCalls, selected == item) { onSelect(item) }
         else DecodeRowDetailed(item, myCall, selected == item) { onSelect(item) }
@@ -145,19 +150,40 @@ internal fun DecodeResults(
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         title()
-        OutlinedTextField(value = query, onValueChange = onQuery, label = { Text(queryLabel) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        val search: @Composable (Modifier) -> Unit = { bounds ->
+            OutlinedTextField(value = query, onValueChange = onQuery, label = { Text(queryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = bounds, singleLine = true)
+        }
         val toMeChip: @Composable () -> Unit = {
             if (myCall.isNotBlank()) {
-                FilterChip(selected = toMe, onClick = { toMe = !toMe },
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = toMe, onClick = { toMe = !toMe },
                     label = { Text(stringResource(R.string.decode_to_me)) })
             }
         }
-        controls?.invoke(showAll, toMeChip)
+        val hiddenButton: @Composable () -> Unit = {
+            if (hidden > 0) {
+                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showAll = !showAll }) {
+                    Text(stringResource(if (showAll) R.string.decode_restore_filters else R.string.decode_show_hidden))
+                }
+            }
+        }
+        if (wide) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                search(Modifier.weight(1f))
+                Row(Modifier.widthIn(max = if (controls == null) 200.dp else 420.dp)
+                    .horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    if (controls == null) toMeChip() else controls(showAll, toMeChip)
+                    hiddenButton()
+                }
+            }
+        } else {
+            search(Modifier.fillMaxWidth())
+            controls?.invoke(showAll, toMeChip)
+        }
         if (myCall.isBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.decode_to_me_hint), Modifier.weight(1f), fontSize = 12.sp)
-                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings_title)) }
+                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onOpenSettings) { Text(stringResource(R.string.settings_title)) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -166,17 +192,17 @@ internal fun DecodeResults(
                 else stringResource(R.string.decode_matches, visible.size),
                 Modifier.weight(1f), fontSize = 12.sp,
             )
-            if (controls == null) toMeChip()
-            if (hidden > 0) {
-                TextButton(onClick = { showAll = !showAll }) {
-                    Text(stringResource(if (showAll) R.string.decode_restore_filters else R.string.decode_show_hidden))
-                }
+            if (wide) {
+                if (compact) Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp, maxLines = 1)
+            } else {
+                if (controls == null) toMeChip()
+                hiddenButton()
             }
         }
-        if (compact) {
+        if (compact && !wide) {
             Text(stringResource(rxLegendRes(LocalUseLocalTime.current)), fontSize = 11.sp, maxLines = 1)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("decode-list"), state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 6.dp)) {
             if (visible.isEmpty()) {
                 item {
                     Text(stringResource(if (query.isBlank() && entries.isEmpty()) R.string.decode_empty else R.string.decode_no_matches),
@@ -217,7 +243,7 @@ private fun DecodeGroupRow(
     val lastHeard = decodeClock(group.lastHeard, latest.utcDate, LocalUseLocalTime.current)
         .ifBlank { stringResource(R.string.decode_missing) }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClickLabel = stringResource(
                 if (expanded) R.string.history_collapse_thread else R.string.history_expand_thread), onClick = onExpand)
             .padding(horizontal = 4.dp, vertical = 4.dp),

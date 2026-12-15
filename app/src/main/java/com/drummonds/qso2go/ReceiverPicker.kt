@@ -2,6 +2,10 @@
 package com.drummonds.qso2go
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,76 +47,100 @@ internal fun ReceiverPicker(
     val listState = rememberLazyListState()
     LaunchedEffect(query, mapView) { listState.scrollToItem(0) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(stringResource(R.string.rp_title, open.size), style = MaterialTheme.typography.titleLarge)
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 580.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    item {
-                        if (loading) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text(
-                                    if (note.isBlank()) stringResource(R.string.rp_loading) else note,
-                                    Modifier.padding(start = 8.dp),
-                                )
-                            }
-                        }
-                        FilterChip(
-                            selected = selectedHost.isEmpty(),
-                            onClick = onAutomatic,
-                            label = { Text(stringResource(R.string.rp_automatic)) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(!mapView, { mapView = false }, { Text(stringResource(R.string.rp_view_list)) },
-                                modifier = Modifier.heightIn(min = 48.dp))
-                            FilterChip(mapView, { mapView = true }, { Text(stringResource(R.string.rp_view_map)) },
-                                modifier = Modifier.heightIn(min = 48.dp))
-                        }
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            label = { Text(stringResource(R.string.rp_search)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
+    val wide = rememberLayoutMode() == LayoutMode.Wide
+    val controls: @Composable () -> Unit = {
+        if (loading) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text(
+                    if (note.isBlank()) stringResource(R.string.rp_loading) else note,
+                    Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+        FilterChip(
+            selected = selectedHost.isEmpty(),
+            onClick = onAutomatic,
+            label = { Text(stringResource(R.string.rp_automatic)) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!mapView, { mapView = false }, { Text(stringResource(R.string.rp_view_list)) },
+                modifier = Modifier.heightIn(min = 48.dp))
+            FilterChip(mapView, { mapView = true }, { Text(stringResource(R.string.rp_view_map)) },
+                modifier = Modifier.heightIn(min = 48.dp))
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.rp_search)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+    }
+    val receiverMap = remember {
+        movableContentOf<Modifier, @Composable (Modifier) -> Unit> { bounds, content -> content(bounds) }
+    }
+    val mapContent: @Composable (Modifier) -> Unit = { bounds ->
+        val dots = remember(matches) {
+            matches.mapNotNull { row ->
+                if (row.lat == null || row.lon == null) return@mapNotNull null
+                ReceiverDot(row.host, row.name, LatLon(row.lat, row.lon), row.users, row.usersMax)
+            }
+        }
+        if (dots.isEmpty()) {
+            Text(stringResource(R.string.rp_no_locations))
+        } else {
+            ReceiverMap(
+                receivers = dots,
+                myPosition = if (myLat != null && myLon != null) LatLon(myLat, myLon) else null,
+                selectedHost = selectedHost,
+                onSelect = { host -> matches.firstOrNull { it.host == host }?.let(onChoose) },
+                modifier = bounds,
+            )
+        }
+    }
+    val results: @Composable (Modifier) -> Unit = { bounds ->
+        if (wide && mapView && matches.isNotEmpty()) {
+            receiverMap(bounds, mapContent)
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = bounds,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!wide) item { controls() }
+                when {
+                    matches.isEmpty() -> if (!loading) item {
+                        Text(stringResource(if (open.isEmpty()) R.string.rp_no_receivers else R.string.rp_no_matches))
                     }
-                    when {
-                        matches.isEmpty() -> if (!loading) item {
-                            Text(stringResource(if (open.isEmpty()) R.string.rp_no_receivers else R.string.rp_no_matches))
-                        }
-                        mapView -> item {
-                            val dots = remember(matches) {
-                                matches.mapNotNull { row ->
-                                    if (row.lat == null || row.lon == null) return@mapNotNull null
-                                    ReceiverDot(row.host, row.name, LatLon(row.lat, row.lon), row.users, row.usersMax)
-                                }
-                            }
-                            if (dots.isEmpty()) {
-                                Text(stringResource(R.string.rp_no_locations))
-                            } else {
-                                ReceiverMap(
-                                    receivers = dots,
-                                    myPosition = if (myLat != null && myLon != null) LatLon(myLat, myLon) else null,
-                                    selectedHost = selectedHost,
-                                    onSelect = { host -> matches.firstOrNull { it.host == host }?.let(onChoose) },
-                                    modifier = Modifier.fillMaxWidth().height(300.dp),
-                                )
-                            }
-                        }
-                        else -> items(rows) { row ->
-                            ReceiverListItem(row, row.listing.host == selectedHost) { onChoose(row.listing) }
-                        }
+                    mapView -> item { receiverMap(Modifier.fillMaxWidth().height(300.dp), mapContent) }
+                    else -> items(rows) { row ->
+                        ReceiverListItem(row, row.listing.host == selectedHost) { onChoose(row.listing) }
                     }
                 }
+            }
+        }
+    }
+    val bounds = pickerBounds()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = !wide)) {
+        Surface(bounds.testTag("receiver-picker"), shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(stringResource(R.string.rp_title, open.size), style = MaterialTheme.typography.titleLarge)
+                if (wide) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.width(206.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) { controls() }
+                        results(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    results(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 580.dp))
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onRefresh, enabled = !loading) { Text(stringResource(R.string.rp_refresh)) }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.rp_close)) }
+                    TextButton(onClick = onRefresh, modifier = Modifier.heightIn(min = 48.dp), enabled = !loading) { Text(stringResource(R.string.rp_refresh)) }
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.rp_close)) }
                 }
             }
         }

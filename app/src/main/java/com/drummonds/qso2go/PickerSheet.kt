@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -125,10 +130,21 @@ fun ScrollHintList(
     }
 }
 
+@Composable
+internal fun pickerBounds(): Modifier {
+    if (rememberLayoutMode() != LayoutMode.Wide) return Modifier
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val height = LocalConfiguration.current.screenHeightDp.dp -
+        insets.calculateTopPadding() - insets.calculateBottomPadding()
+    return Modifier.widthIn(max = 560.dp).heightIn(max = (height * 0.9f).coerceAtLeast(0.dp))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickerSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
+        modifier = pickerBounds().testTag("picker-sheet"),
+        sheetMaxWidth = if (rememberLayoutMode() == LayoutMode.Wide) 560.dp else 640.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -156,10 +172,13 @@ fun <T> PickerList(
     rowHeight: Dp = 52.dp,
 ) {
     val height = rowHeight.coerceAtLeast(48.dp)
-    val available = LocalConfiguration.current.screenHeightDp * 0.6f - 52f
-    val maxFit = (available / height.value).toInt().coerceAtLeast(1)
+    val bounds = if (rememberLayoutMode() == LayoutMode.Wide) Modifier else {
+        val available = LocalConfiguration.current.screenHeightDp * 0.6f - 52f
+        val maxFit = (available / height.value).toInt().coerceAtLeast(1)
+        Modifier.height(height * visibleRowsTarget(items.size, maxFit))
+    }
     PickerSheet(title, onDismiss) {
-        ScrollHintList(items.size, Modifier.height(height * visibleRowsTarget(items.size, maxFit))) {
+        ScrollHintList(items.size, bounds) {
             items(items) { item ->
                 val picked = item == selected
                 val colors = MaterialTheme.colorScheme

@@ -116,7 +116,14 @@ data class DecodeTune(
     val signalHz: Long?,
     val label: String,
     val banner: String,
-)
+) {
+    val shortBanner: String
+        get() = if (signalHz == null) {
+            "$band $mode · Look for signals above the ${mhzText(dialHz)} MHz dial."
+        } else {
+            "$band $mode · Signal ${mhzText(signalHz)} MHz · $AUDIO_HZ Hz on the waterfall."
+        }
+}
 
 fun tuneFor(mode: String, band: String): DecodeTune? =
     spots.firstOrNull { it.mode == mode && it.band == band }?.let { tuneFrom(it) }

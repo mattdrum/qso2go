@@ -59,11 +59,11 @@ internal fun SourceHealthBanner(
             overflow = TextOverflow.Ellipsis,
         )
         if (health == HealthState.NoInternet && onSwitchToMic != null) {
-            TextButton(onClick = onSwitchToMic, modifier = Modifier.heightIn(min = 40.dp)) {
+            TextButton(onClick = onSwitchToMic, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.source_health_switch_mic), fontSize = 12.sp, maxLines = 1)
             }
         }
-        TextButton(onClick = onPickSource, modifier = Modifier.heightIn(min = 40.dp)) {
+        TextButton(onClick = onPickSource, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.source_health_pick_source), fontSize = 12.sp, maxLines = 1)
         }
     }

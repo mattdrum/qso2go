@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -219,6 +220,6 @@ internal fun RxFilterChip(selected: Boolean, onClick: () -> Unit) {
         selected = selected,
         onClick = onClick,
         label = { Text(stringResource(R.string.receive_rx_filter), fontSize = 12.sp) },
-        modifier = Modifier.height(32.dp).semantics { contentDescription = description },
+        modifier = Modifier.widthIn(min = 48.dp).height(48.dp).semantics { contentDescription = description },
     )
 }
