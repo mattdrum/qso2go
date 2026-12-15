@@ -26,3 +26,11 @@ The vendored libmirisdr-6 library is unmodified. Its [embedded firmware](third_p
 | js8call-improved | [GNU GPL v3](third_party/js8call-improved/LICENSE) |
 | pocketfft | [BSD 3-Clause](third_party/pocketfft/LICENSE.md) |
 | wsjtx-3.0.2 | [GNU GPL v3](third_party/wsjtx-3.0.2/COPYING) |
+
+## Prebuilt libraries
+
+| Library | Version and source | License |
+|---|---|---|
+| FFTW single precision (`app/src/main/jniLibs/<abi>/libfftw3f.so`) | FFTW 3.3.10, https://www.fftw.org/fftw-3.3.10.tar.gz (sha256 56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467). The armeabi-v7a and x86_64 builds are made with `tools/build_fftw_android.sh`. | GPL-2.0-or-later |
+
+ft8mon's `unpack.cc` carries a QSO2Go change: a fallback for targets without `__int128` (armeabi-v7a).
