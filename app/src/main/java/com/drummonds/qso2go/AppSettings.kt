@@ -49,6 +49,7 @@ data class AppSettings(
     val useLocalTime: Boolean = true,
     val waterfallCompact: Boolean = false,
     val pskAutoCenter: Boolean = true,
+    val showTxPreview: Boolean? = null,
 )
 
 object SettingsStore {
@@ -89,6 +90,7 @@ object SettingsStore {
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
             js8HideAutoReplies = prefs.getBoolean("js8HideAutoReplies", defaults.js8HideAutoReplies),
             js8HideFragments = prefs.getBoolean("js8HideFragments", defaults.js8HideFragments),
+            showTxPreview = if (prefs.contains("showTxPreview")) prefs.getBoolean("showTxPreview", false) else null,
             rxOffsetHz = prefs.getInt("rxOffsetHz", defaults.rxOffsetHz).coerceIn(100, 2900),
             rxFilterOn = prefs.getBoolean("rxFilterOn", defaults.rxFilterOn),
         )
@@ -128,6 +130,7 @@ object SettingsStore {
             .putBoolean("js8HideFragments", settings.js8HideFragments)
             .putInt("rxOffsetHz", settings.rxOffsetHz)
             .putBoolean("rxFilterOn", settings.rxFilterOn)
+            .apply { settings.showTxPreview?.let { putBoolean("showTxPreview", it) } }
             .apply()
     }
 }

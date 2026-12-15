@@ -761,7 +761,7 @@ class MainActivity : ComponentActivity() {
                         decoderAvailability()
                         Box(Modifier.weight(1f)) { results(entries) }
                     }
-                    ReceiveTxBarSlot()
+                    if (settings.txPreviewVisible) ReceiveTxBarSlot()
                 }
             }
             return
@@ -777,7 +777,7 @@ class MainActivity : ComponentActivity() {
             // Keep the outer column's 4 dp spacing away from the collapsed slot.
             Column(Modifier.weight(1f)) {
                 Box(Modifier.weight(1f)) { results(entries) }
-                ReceiveTxBarSlot()
+                if (settings.txPreviewVisible) ReceiveTxBarSlot()
             }
         }
     }
@@ -848,7 +848,7 @@ class MainActivity : ComponentActivity() {
         DecodeResults(entries, mode, query, { if (history) historyQuery = it else receiveQuery = it },
             settings, settings.callsign, remember(savedAdif) { parseWorkedCalls(savedAdif) },
             selectedHeard, { selectedHeard = it }, if (history) historyScroll else receiveScroll,
-            onOpenSettings = { showSettings = true }) { DecodeLogBar() }
+            onOpenSettings = { showSettings = true }, receive = !history) { DecodeLogBar() }
     }
 
     @Composable

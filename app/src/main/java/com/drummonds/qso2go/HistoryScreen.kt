@@ -5,7 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,6 +119,7 @@ private fun DecodeSearchRow(
     showToMe: Boolean,
     toMe: Boolean,
     onToggleToMe: () -> Unit,
+    previewButton: (@Composable () -> Unit)?,
     extraControls: (@Composable () -> Unit)?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -154,6 +156,7 @@ private fun DecodeSearchRow(
                 Modifier.widthIn(max = 88.dp), fontSize = 12.sp, lineHeight = 15.sp,
             )
         }
+        previewButton?.invoke()
         if (!expanded && extraControls != null) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically) { extraControls() }
@@ -178,6 +181,7 @@ internal fun DecodeResults(
     onSelect: (HeardDecode) -> Unit,
     listState: LazyListState,
     onOpenSettings: () -> Unit,
+    receive: Boolean = false,
     groupByCall: Boolean = false,
     title: @Composable () -> Unit = {},
     controls: (@Composable (Boolean) -> Unit)? = null,
@@ -205,9 +209,13 @@ internal fun DecodeResults(
     val groups = remember(visible, groupByCall) { if (groupByCall) groupDecodes(visible) else emptyList() }
     val wide = rememberLayoutMode() == LayoutMode.Wide
     val compact = settings.compactHistory || (wide && controls == null)
+    var menuItem by remember { mutableStateOf<HeardDecode?>(null) }
+    menuItem?.let { item ->
+        DecodeActionsSheet(item, settings.txPreviewVisible) { menuItem = null }
+    }
     val decodeRow: @Composable (HeardDecode) -> Unit = { item ->
-        if (compact) DecodeRowCompact(item, myCall, workedCalls, selected == item) { onSelect(item) }
-        else DecodeRowDetailed(item, myCall, selected == item) { onSelect(item) }
+        if (compact) DecodeRowCompact(item, myCall, workedCalls, selected == item, { menuItem = item }) { onSelect(item) }
+        else DecodeRowDetailed(item, myCall, selected == item, { menuItem = item }) { onSelect(item) }
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -223,6 +231,9 @@ internal fun DecodeResults(
         DecodeSearchRow(
             query, onQuery, visible.size, if (showAll) 0 else hidden,
             showToMe = myCall.isNotBlank(), toMe = toMe, onToggleToMe = { toMe = !toMe },
+            previewButton = if (receive && settings.txPreviewVisible) {
+                { TxPreviewButton(mode, settings.rxOffsetHz) }
+            } else null,
             extraControls = if (controls != null || hidden > 0) extraControls else null,
         )
         if (myCall.isBlank()) {
@@ -245,7 +256,7 @@ internal fun DecodeResults(
                 for (group in groups) {
                     val expanded = group.key in expandedKeys
                     item(key = group.key) {
-                        DecodeGroupRow(group, compact, expanded, myCall, workedCalls) {
+                        DecodeGroupRow(group, compact, expanded, myCall, workedCalls, onLongClick = { menuItem = group.latest }) {
                             expandedKeys = ArrayList(if (expanded) expandedKeys - group.key else expandedKeys + group.key)
                         }
                     }
@@ -267,8 +278,10 @@ internal fun rxLegendRes(local: Boolean): Int =
     if (local) R.string.decode_rx_legend else R.string.decode_rx_legend_utc
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun DecodeGroupRow(
-    group: DecodeGroup, compact: Boolean, expanded: Boolean, myCall: String, workedCalls: Set<String>, onExpand: () -> Unit,
+    group: DecodeGroup, compact: Boolean, expanded: Boolean, myCall: String, workedCalls: Set<String>,
+    onLongClick: () -> Unit, onExpand: () -> Unit,
 ) {
     val latest = group.latest
     val age = decodeAgeLabel(group.lastHeard, latest.utcDate, LocalNowMs.current)
@@ -276,7 +289,7 @@ private fun DecodeGroupRow(
         .ifBlank { stringResource(R.string.decode_missing) }
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = stringResource(
+            .combinedClickable(onLongClick = onLongClick, role = Role.Button, onClickLabel = stringResource(
                 if (expanded) R.string.history_collapse_thread else R.string.history_expand_thread), onClick = onExpand)
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {

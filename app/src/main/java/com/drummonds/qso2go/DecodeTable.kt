@@ -4,7 +4,8 @@ package com.drummonds.qso2go
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -57,11 +58,12 @@ fun DecodeRowCompact(
     myCall: String,
     workedCalls: Set<String>,
     selected: Boolean,
+    onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
     DecodeCompactContent(
         item, decodeAddressedToMe(item, myCall), item.callsign?.uppercase() in workedCalls,
-        modifier = Modifier.selectDecode(selected, onClick), showDetails = selected,
+        modifier = Modifier.selectDecode(selected, onLongClick, onClick), showDetails = selected,
     )
 }
 
@@ -147,7 +149,7 @@ private fun DecodeCompactDetails(item: HeardDecode, color: Color) {
 }
 
 @Composable
-fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onClick: () -> Unit) {
+fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     val directed = decodeAddressedToMe(item, myCall)
     val toYou = stringResource(R.string.decode_to_you)
     val color = if (directed) decodeTextColor() else Color.Unspecified
@@ -158,7 +160,7 @@ fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onCl
                 selected -> MaterialTheme.colorScheme.surfaceVariant
                 else -> MaterialTheme.colorScheme.surface
             })
-            .selectDecode(selected, onClick)
+            .selectDecode(selected, onLongClick, onClick)
             .then(if (directed) Modifier.semantics { contentDescription = toYou } else Modifier)
             .padding(12.dp),
     ) {
@@ -187,11 +189,12 @@ fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onCl
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.selectDecode(isSelected: Boolean, onClick: () -> Unit): Modifier {
+private fun Modifier.selectDecode(isSelected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit): Modifier {
     val border = if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier
     return then(border)
         .semantics(mergeDescendants = true) { selected = isSelected }
-        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.decode_select), onClick = onClick)
+        .combinedClickable(onLongClick = onLongClick, role = Role.Button, onClickLabel = stringResource(R.string.decode_select), onClick = onClick)
         .heightIn(min = 48.dp)
 }

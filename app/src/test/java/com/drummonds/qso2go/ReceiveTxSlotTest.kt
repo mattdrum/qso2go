@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,7 +27,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ReceiveTxSlotTest : ShotBase() {
-    init { seedProposalShots("20m", "FT8") }
+    init {
+        seedProposalShots("20m", "FT8")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.save(context, SettingsStore.load(context).copy(showTxPreview = true))
+    }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun portrait() = checkSlot(wide = false)

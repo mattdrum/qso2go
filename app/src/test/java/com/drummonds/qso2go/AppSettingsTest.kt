@@ -14,6 +14,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun previewStaysUnsetUntilChosen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        SettingsStore.save(context, AppSettings(nightMode = true))
+        assertFalse(prefs.contains("showTxPreview"))
+        assertEquals(null, SettingsStore.load(context).showTxPreview)
+        for (choice in listOf(false, true)) {
+            SettingsStore.save(context, SettingsStore.load(context).copy(showTxPreview = choice))
+            assertEquals(choice, SettingsStore.load(context).showTxPreview)
+        }
+    }
+
     @Test fun defaultsToMicAndPskAutoCenter() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (settings in listOf(AppSettings(), SettingsStore.load(context))) {

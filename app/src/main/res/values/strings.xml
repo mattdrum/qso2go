@@ -333,4 +333,20 @@
     <string name="mode_js8_heading">JS8 SPEED</string>
     <string name="mode_speed_count">%1$d speeds</string>
     <string name="mode_default">default</string>
+    <string name="settings_tx_preview">Show upcoming transmit controls</string>
+    <string name="tx_preview_title">Transmit (coming soon)</string>
+    <string name="tx_preview_note">Transmit isn\'t built yet. These controls are a preview.</string>
+    <string name="tx_offset">TX offset</string>
+    <string name="tx_offset_hz">%1$d Hz</string>
+    <string name="tx_enable">Enable TX</string>
+    <string name="tx_halt">Halt</string>
+    <string name="decode_reply">Reply</string>
+    <string name="decode_start_qso">Start QSO</string>
+    <string name="decode_reply_directed">Reply directed</string>
+    <string name="decode_snr_query">SNR?</string>
+    <string name="decode_grid_query">GRID?</string>
+    <string name="decode_info_query">INFO?</string>
+    <string name="decode_conversation">Open conversation</string>
+    <string name="decode_use_call">Use call in macros</string>
+    <string name="decode_copy">Copy</string>
 </resources>

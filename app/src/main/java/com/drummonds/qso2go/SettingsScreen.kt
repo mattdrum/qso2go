@@ -126,6 +126,9 @@ fun SettingsScreen(
                 SettingsSwitch(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn) {
                     onChange(settings.copy(keepScreenOn = it))
                 }
+                SettingsSwitch(stringResource(R.string.settings_tx_preview), settings.txPreviewVisible) {
+                    onChange(settings.copy(showTxPreview = it))
+                }
                 SettingsSwitch(stringResource(R.string.settings_compact_history), settings.compactHistory) {
                     onChange(settings.copy(compactHistory = it))
                 }
