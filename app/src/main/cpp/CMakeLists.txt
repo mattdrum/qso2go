@@ -77,3 +77,44 @@ target_compile_options(qso2goft8 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexceptions 
 find_package(Threads REQUIRED)
 target_link_libraries(qso2goft8 Threads::Threads m ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libfftw3f.so)
 target_link_options(qso2goft8 PRIVATE "-Wl,-z,max-page-size=16384")
+
+set(LIBUSB ${CMAKE_SOURCE_DIR}/../../../../third_party/libusb)
+set(RTLSDR ${CMAKE_SOURCE_DIR}/../../../../third_party/rtl-sdr-blog)
+
+add_library(usb-1.0 STATIC
+    ${LIBUSB}/libusb/core.c
+    ${LIBUSB}/libusb/descriptor.c
+    ${LIBUSB}/libusb/hotplug.c
+    ${LIBUSB}/libusb/io.c
+    ${LIBUSB}/libusb/strerror.c
+    ${LIBUSB}/libusb/sync.c
+    ${LIBUSB}/libusb/os/linux_usbfs.c
+    ${LIBUSB}/libusb/os/linux_netlink.c
+    ${LIBUSB}/libusb/os/events_posix.c
+    ${LIBUSB}/libusb/os/threads_posix.c
+)
+target_include_directories(usb-1.0 PUBLIC ${LIBUSB}/libusb
+    PRIVATE ${LIBUSB}/android ${LIBUSB}/libusb/os)
+target_compile_options(usb-1.0 PRIVATE -O2 -w)
+
+add_library(rtlsdr STATIC
+    ${RTLSDR}/src/librtlsdr.c
+    ${RTLSDR}/src/tuner_e4k.c
+    ${RTLSDR}/src/tuner_fc0012.c
+    ${RTLSDR}/src/tuner_fc0013.c
+    ${RTLSDR}/src/tuner_fc2580.c
+    ${RTLSDR}/src/tuner_r82xx.c
+)
+target_include_directories(rtlsdr PUBLIC ${RTLSDR}/include)
+target_compile_definitions(rtlsdr PUBLIC rtlsdr_STATIC PRIVATE DETACH_KERNEL_DRIVER)
+target_compile_options(rtlsdr PRIVATE -O2 -w)
+target_link_libraries(rtlsdr PRIVATE usb-1.0)
+
+add_library(qso2gosdr SHARED
+    sdr/iq_ddc.c
+    sdr/rtlsdr_source.c
+    sdr/usb_sdr_jni.c
+)
+target_compile_options(qso2gosdr PRIVATE -O2)
+target_link_libraries(qso2gosdr PRIVATE rtlsdr usb-1.0 log m Threads::Threads)
+target_link_options(qso2gosdr PRIVATE "-Wl,-z,max-page-size=16384")

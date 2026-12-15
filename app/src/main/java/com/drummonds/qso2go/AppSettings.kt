@@ -21,6 +21,11 @@ data class AppSettings(
     val grid: String = "",
     val gridFromLocation: Boolean = false,
     val defaultInput: String = "Public SDR",
+    val usbGainTenthsDb: Int = -1,
+    val usbPpm: Int = 0,
+    val usbBiasTee: Boolean = false,
+    val usbDirectSampling: Int = 0,
+    val usbUpconverterMHz: Double = 0.0,
     val defaultBand: String = "20m",
     val defaultMode: String = "FT8",
     val nightMode: Boolean = false,
@@ -54,6 +59,12 @@ object SettingsStore {
             grid = prefs.getString("grid", defaults.grid) ?: defaults.grid,
             gridFromLocation = prefs.getBoolean("gridFromLocation", defaults.gridFromLocation),
             defaultInput = prefs.getString("defaultInput", defaults.defaultInput) ?: defaults.defaultInput,
+            usbGainTenthsDb = prefs.getInt("usbGainTenthsDb", defaults.usbGainTenthsDb),
+            usbPpm = prefs.getInt("usbPpm", defaults.usbPpm),
+            usbBiasTee = prefs.getBoolean("usbBiasTee", defaults.usbBiasTee),
+            usbDirectSampling = prefs.getInt("usbDirectSampling", defaults.usbDirectSampling),
+            usbUpconverterMHz = parseUpconverterMHz(prefs.getString("usbUpconverterMHz", null).orEmpty())
+                ?: defaults.usbUpconverterMHz,
             defaultBand = prefs.getString("defaultBand", defaults.defaultBand) ?: defaults.defaultBand,
             defaultMode = prefs.getString("defaultMode", defaults.defaultMode) ?: defaults.defaultMode,
             nightMode = prefs.getBoolean("nightMode", defaults.nightMode),
@@ -83,6 +94,11 @@ object SettingsStore {
             .putString("grid", settings.grid)
             .putBoolean("gridFromLocation", settings.gridFromLocation)
             .putString("defaultInput", settings.defaultInput)
+            .putInt("usbGainTenthsDb", settings.usbGainTenthsDb)
+            .putInt("usbPpm", settings.usbPpm)
+            .putBoolean("usbBiasTee", settings.usbBiasTee)
+            .putInt("usbDirectSampling", settings.usbDirectSampling)
+            .putString("usbUpconverterMHz", settings.usbUpconverterMHz.toString())
             .putString("defaultBand", settings.defaultBand)
             .putString("defaultMode", settings.defaultMode)
             .putBoolean("nightMode", settings.nightMode)

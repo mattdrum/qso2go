@@ -14,6 +14,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun usbSdrSettingsRoundTrip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(AppSettings(), SettingsStore.load(context))
+        val settings = AppSettings(
+            defaultInput = "USB SDR", usbGainTenthsDb = 257, usbPpm = -8,
+            usbBiasTee = true, usbDirectSampling = 2, usbUpconverterMHz = 125.0,
+        )
+        SettingsStore.save(context, settings)
+        assertEquals(settings, SettingsStore.load(context))
+    }
+
     @Test fun useLocalTimeDefaultsToTrueAndPersistsFalse() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val defaults = SettingsStore.load(context)

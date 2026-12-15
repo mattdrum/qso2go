@@ -102,13 +102,13 @@ fun SettingsScreen(
             }
 
             SettingsHeading(stringResource(R.string.settings_receive_defaults))
-            val mic = stringResource(R.string.settings_input_mic)
-            val sdr = stringResource(R.string.settings_input_sdr)
+            val inputs = listOf("Mic", "Public SDR", "USB SDR")
+            val labels = inputs.map { inputSourceLabel(it) }
             SettingsChoice(
                 stringResource(R.string.settings_default_input),
-                if (settings.defaultInput == "Mic") mic else sdr,
-                listOf(mic, sdr),
-            ) { onChange(settings.copy(defaultInput = if (it == mic) "Mic" else "Public SDR")) }
+                inputSourceLabel(settings.defaultInput),
+                labels,
+            ) { onChange(settings.copy(defaultInput = inputs[labels.indexOf(it)])) }
             SettingsChoice(stringResource(R.string.settings_default_band), settings.defaultBand, bands()) { band ->
                 val modes = modesOn(band)
                 val mode = settings.defaultMode.takeIf { it in modes } ?: modes.firstOrNull() ?: settings.defaultMode
@@ -117,6 +117,8 @@ fun SettingsScreen(
             SettingsChoice(stringResource(R.string.settings_default_mode), settings.defaultMode, modesOn(settings.defaultBand)) {
                 onChange(settings.copy(defaultMode = it))
             }
+
+            UsbSdrSettings(settings, onChange)
 
             SettingsHeading(stringResource(R.string.settings_display))
             SettingsSwitch(stringResource(R.string.settings_night_mode), settings.nightMode) {
@@ -238,5 +240,73 @@ private fun SettingsChoice(label: String, value: String, choices: List<String>, 
                 })
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UsbSdrSettings(settings: AppSettings, onChange: (AppSettings) -> Unit) {
+    SettingsHeading(stringResource(R.string.settings_input_usb_sdr))
+    val auto = settings.usbGainTenthsDb < 0
+    SettingsSwitch(stringResource(R.string.settings_usb_auto), auto) {
+        onChange(settings.copy(usbGainTenthsDb = if (it) -1 else 0))
+    }
+    if (!auto) {
+        var gain by rememberSaveable { mutableStateOf((settings.usbGainTenthsDb / 10.0).toString()) }
+        fun tenths(text: String): Int? = text.toBigDecimalOrNull()?.takeIf { it.scale() in 0..1 }
+            ?.movePointRight(1)?.takeIf { it.signum() >= 0 && it <= 500.toBigDecimal() }?.toInt()
+        OutlinedTextField(
+            value = gain,
+            onValueChange = { text ->
+                gain = text
+                tenths(text)?.let { onChange(settings.copy(usbGainTenthsDb = it)) }
+            },
+            label = { Text(stringResource(R.string.settings_usb_gain)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            isError = tenths(gain) == null,
+        )
+    }
+    var ppm by rememberSaveable { mutableStateOf(settings.usbPpm.toString()) }
+    OutlinedTextField(
+        value = ppm,
+        onValueChange = { text ->
+            ppm = text
+            text.toIntOrNull()?.let { onChange(settings.copy(usbPpm = it)) }
+        },
+        label = { Text(stringResource(R.string.settings_usb_ppm)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = ppm.toIntOrNull() == null,
+    )
+    SettingsSwitch(stringResource(R.string.settings_usb_bias), settings.usbBiasTee) {
+        onChange(settings.copy(usbBiasTee = it))
+    }
+    val off = stringResource(R.string.settings_usb_off)
+    val q = stringResource(R.string.settings_usb_q)
+    SettingsChoice(
+        stringResource(R.string.settings_usb_direct),
+        if (settings.usbDirectSampling == 2) q else off,
+        listOf(off, q),
+    ) { onChange(settings.copy(usbDirectSampling = if (it == q) 2 else 0)) }
+
+    var offset by rememberSaveable { mutableStateOf(settings.usbUpconverterMHz.toString()) }
+    fun setOffset(text: String) {
+        offset = text
+        parseUpconverterMHz(text)?.let { onChange(settings.copy(usbUpconverterMHz = it)) }
+    }
+    OutlinedTextField(
+        value = offset,
+        onValueChange = ::setOffset,
+        label = { Text(stringResource(R.string.settings_usb_offset)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = parseUpconverterMHz(offset) == null,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextButton(onClick = { setOffset(HAM_IT_UP_OFFSET_MHZ.toInt().toString()) }) {
+            Text(stringResource(R.string.settings_usb_ham_it_up))
+        }
+        TextButton(onClick = { setOffset("0") }) { Text(stringResource(R.string.settings_usb_none)) }
     }
 }
