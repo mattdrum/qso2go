@@ -520,7 +520,7 @@ Sizing is relative (S, M, L), not calendar time. **Gate for every mode:** it is 
 | Rig with audio plus CAT (read-only CAT) | Phase 1 |
 | Network SDR IQ: KiwiSDR IQ, rtl_tcp, SpyServer; OpenWebRX | Phase 5 (needs the DSP chain) |
 | Local USB SDR: RTL-SDR first, then HackRF, Airspy | Phase 5 |
-| SDRplay via its driver app | Phase 5, only if the driver app route works |
+| SDRplay via libmirisdr-6 (open source, all RSP models) | Phase 5 |
 | RX888 MKII | Phase 9 stretch, after the spike in 4.7 |
 | WebSDR.org | Phase 9, only if protocol and terms are acceptable |
 | Bluetooth audio | Experimental (Phase 9) |
@@ -550,14 +550,33 @@ Sizing is relative (S, M, L), not calendar time. **Gate for every mode:** it is 
 **Phase 5: SDR inputs, DSP chain and analog listening (L)**
 - DSP chain (4.8): tune, filter, decimate, demodulate. Analog listening modes: SSB USB/LSB, AM, NFM, CW by ear, then synchronous AM and WFM. Receiver controls: filter width, AGC, noise reduction/blanker, squelch, speaker/headphone output.
 - Network IQ sources: rtl_tcp, KiwiSDR IQ, SpyServer; OpenWebRX.
-- Local USB SDR: RTL-SDR first (driver-app client or bundled), then HackRF and Airspy R2/Mini/HF+; SDRplay only through its driver app.
+- Local USB SDR: RTL-SDR first (driver-app client or bundled), then HackRF and Airspy R2/Mini/HF+; SDRplay through the open-source [libmirisdr-6](https://github.com/BertoldVdb/libmirisdr-6) (GPL-2 or later; RSP1, 1A, 1B, 2, dx, dx-R2, nRSP-ST, RSPduo), no vendor API needed.
 - Wideband waterfall with a channel cursor for SDR inputs.
 - *Why here:* SDR input is what makes all bands available, and it needs its own DSP; doing it after the popular HF text modes keeps the decoder order Matthew chose.
 
 **Phase 6: The rest of the HF modes, roughly by popularity, plus VHF/UHF modes (L)**
 - HF, by judgment: RTTY, then FT4 and WSPR, then Olivia (and Contestia), then the remaining fldigi modes (MFSK, Thor, DominoEX, MT63, Hell, RSID), then SSTV, then FreeDV/RADE receive.
-- **VHF/UHF (brought back; the earlier "skip until a VHF audio path exists" default is reversed):** APRS/AX.25 AFSK1200, 9600 packet, MSK144, Q65 VHF submodes, FM digital data such as POCSAG/FLEX headers, M17, ISS SSTV. DMR/D-STAR/Fusion: headers and data only, no AMBE voice (2.11).
+- **VHF/UHF (brought back; the earlier "skip until a VHF audio path exists" default is reversed):** APRS/AX.25 AFSK1200, 9600 packet, MSK144, Q65 VHF submodes, FM digital data such as POCSAG/FLEX headers, M17, ISS SSTV. DMR/D-STAR/Fusion: see Phase 6b for the digital voice plan.
 - JT65, JT9, FST4/FST4W only if the Fortran/MSHV route makes them cheap.
+
+**Phase 6b: Digital voice, D-STAR / DMR / Fusion / P25 (M to L)** (added 2026-12-14)
+
+Codec route: [mbelib](https://github.com/szechyjs/mbelib) (ISC license, with a patent notice that leaves patent checks to the user). Patent status from public write-ups ([AE4JC, Nov 2026](https://ae4jc.com/articles/the-patent-between-your-sdr-and-dmr-audio/), [OpenBLIP25 patent notice](https://github.com/OpenBLIP25/blip25-vocoder/blob/main/PATENT_NOTICE.md)); not legal advice:
+- D-STAR AMBE (full rate) and P25 Phase 1 IMBE: US patents expired (D-STAR's by Dec 2017). Can ship in the APK.
+- AMBE+2 half rate (DMR, Fusion, NXDN, P25 Phase 2): US 8,359,197 is in force until 2028-05-20 (expired in Europe and Canada, March 2024). DVSI's US 12,451,151 (tone-frame detection, to 2042) touches the same bitstream; whether a decoder uses its method is unchecked.
+- Packaging: D-STAR voice built in. DMR/Fusion/NXDN voice as an optional add-on the user downloads and enables, kept out of the public APK until the 2028 expiry. Alternative for users who want a licensed path: a ThumbDV / DV3000 USB vocoder (AMBE-3000 chip).
+
+Checkpoints (each must pass before the next starts):
+1. **Prereq:** USB SDR IQ path and NFM demodulator working on the phone (Phase 5).
+2. **Data only, no codec:** decode DMR (color code, slot, source/talkgroup IDs, talker alias, GPS) and D-STAR headers and slow data (callsigns, message, D-PRS). Show who is talking. Harness corpus of recorded IQ with known contents.
+3. **D-STAR voice:** mbelib AMBE 3600x2400 decode to the speaker, built into the APK. Pass: intelligible audio on recorded and live repeater traffic; CPU under budget with the waterfall running.
+4. **P25 Phase 1 voice (IMBE):** same bar as checkpoint 3.
+5. **Add-on mechanism:** an optional, separately downloaded module that the user installs and enables, with a plain notice about the US patent. The main APK never contains AMBE+2 code.
+6. **DMR / Fusion / NXDN voice via the add-on:** AMBE+2 half-rate decode. Pass: intelligible DMR on both slots, Fusion DN mode.
+7. **ThumbDV / DV3000 option:** USB serial vocoder path as the licensed alternative for all AMBE modes.
+8. **After 2028-05-20:** re-check patents (including US 12,451,151) and fold AMBE+2 into the main APK if clear.
+
+Receive only. Digital voice TX belongs to Phase 8 and needs a licensed vocoder or the post-2028 status.
 
 **Phase 7: Accessibility (M)**
 - Voice transcription of received SSB/AM/FM with an on-device engine (whisper.cpp or Vosk), off by default, measured on a ham-voice corpus (3.8).
@@ -596,7 +615,7 @@ Matthew has on hand: two IC-7300s, an IC-705, a Digirig, a SignaLink, and an RX8
 | RTL-SDR (USB) | USB IQ, demodulated in app | n/a | None | Driver route (bundled vs driver app); HF via direct sampling or upconverter (unverified per dongle); CPU load |
 | HackRF (USB) | USB IQ | n/a | None | USB bandwidth, CPU load |
 | Airspy R2 / Mini / HF+ (USB) | USB IQ | n/a | None | Fresh NDK build of libairspy; HF+ low-rate streaming |
-| SDRplay RSP (USB) | USB IQ through SDRplay's Android driver app | n/a | None | Driver app installed and reachable over localhost; license terms of the driver app |
+| SDRplay RSP (USB) | USB IQ through libmirisdr-6 over libusb | n/a | None | Each RSP model Matthew owns: enumerate, firmware load, stream, antenna ports, gain |
 | RX888 MKII (USB 3) | USB IQ, up to 256 MB/s at full rate | n/a | None | Enumerate, load FX3 firmware, stream at lowest rate, measure dropouts, CPU, power (4.7) |
 | Speaker / headphones | Audio out | n/a | n/a | Listening latency; Bluetooth headphones latency; USB audio output routing |
 
