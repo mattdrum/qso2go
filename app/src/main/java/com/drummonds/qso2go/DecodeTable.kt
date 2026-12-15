@@ -75,8 +75,10 @@ internal fun DecodeCompactContent(
     worked: Boolean,
     modifier: Modifier = Modifier,
     showDetails: Boolean = false,
+    showAge: Boolean = true,
 ) {
     val time = decodeClock(item.utc, item.utcDate, LocalUseLocalTime.current).ifBlank { stringResource(R.string.decode_missing) }
+    val age = if (showAge) decodeAgeLabel(item.utc, item.utcDate, LocalNowMs.current) else ""
     val call = item.callsign ?: displayHeardCall(null, item.mode)
     val snr = item.snrDb?.let { String.format(Locale.ROOT, "%+03d", it) }
     val mode = if (item.mode == "JS8") {
@@ -86,19 +88,26 @@ internal fun DecodeCompactContent(
     val description = listOfNotNull(
         if (directed) stringResource(R.string.decode_to_you) else null, time, call, snr, item.text,
         if (worked) stringResource(R.string.decode_worked_call) else null,
+        if (age.isNotEmpty()) stringResource(R.string.age_ago, age) else null,
     ).joinToString(", ")
     val color = decodeTextColor(worked)
     val header: @Composable (Modifier) -> Unit = { headerModifier ->
-        FlowRow(headerModifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(time, color = color, fontSize = 11.sp, lineHeight = 13.sp)
-            val station = listOfNotNull(
-                call,
-                if (directed) stringResource(R.string.decode_directed_marker) else null,
-                if (worked) stringResource(R.string.decode_worked_marker) else null,
-            ).joinToString(" ")
-            Text(station, color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
-            if (snr != null) Text(snr, color = color, fontSize = 11.sp, lineHeight = 13.sp)
-            if (bandMode.isNotEmpty()) Text(bandMode, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+        Row(headerModifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(time, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+                val station = listOfNotNull(
+                    call,
+                    if (directed) stringResource(R.string.decode_directed_marker) else null,
+                    if (worked) stringResource(R.string.decode_worked_marker) else null,
+                ).joinToString(" ")
+                Text(station, color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+                if (snr != null) Text(snr, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+                if (bandMode.isNotEmpty()) Text(bandMode, color = color, fontSize = 11.sp, lineHeight = 13.sp)
+            }
+            if (age.isNotEmpty()) {
+                Text(age, color = color.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 13.sp,
+                    maxLines = 1, softWrap = false)
+            }
         }
     }
     val message: @Composable (Modifier) -> Unit = { messageModifier ->
@@ -114,7 +123,7 @@ internal fun DecodeCompactContent(
     ) {
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                header(Modifier.width(150.dp))
+                header(Modifier.width(170.dp))
                 message(Modifier.weight(1f))
             }
         } else {
@@ -163,7 +172,7 @@ fun DecodeRowDetailed(item: HeardDecode, myCall: String, selected: Boolean, onCl
             .padding(12.dp),
     ) {
         Text(
-            stringResource(R.string.decode_detailed_station, localClock(item.utc, item.utcDate),
+            stringResource(R.string.decode_detailed_station, decodeClock(item.utc, item.utcDate, LocalUseLocalTime.current),
                 displayHeardCall(item.callsign, item.mode), item.grid ?: stringResource(R.string.decode_no_grid)),
             fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = color,
         )

@@ -80,10 +80,10 @@ import kotlinx.coroutines.launch
 
 internal val GridLabelsShown = SemanticsPropertyKey<Boolean>("GridLabelsShown")
 
-private val Ocean = Color(0xFF0A1622)
-private val Land = Color(0xFF2F3B46)
-private val Borders = Color(0xFF667685)
-private val StateLines = Color(0xFF46525E)
+internal val Ocean = Color(0xFF0A1622)
+internal val Land = Color(0xFF2F3B46)
+internal val Borders = Color(0xFF667685)
+internal val StateLines = Color(0xFF46525E)
 private val Panel = Color(0xE61A1F24)
 private val Qth = Color(GridTrackerColors.QTH)
 private val MapTouch = 48.dp
@@ -375,7 +375,7 @@ fun GridMapScreen(
                 }
                 if (model.myPosition == null) {
                     Surface(color = Panel, shape = RoundedCornerShape(6.dp)) {
-                        Text("Set My grid on Main to draw paths and distances", Modifier.padding(8.dp), fontSize = 12.sp)
+                        Text("Set your grid in Settings to draw paths and distances", Modifier.padding(8.dp), fontSize = 12.sp)
                     }
                 }
             }
@@ -618,7 +618,7 @@ private fun StationDetails(
     }
 }
 
-private class Viewport(camera: MapCamera, size: Size) {
+internal class Viewport(camera: MapCamera, size: Size) {
     val scale = camera.worldPx.toFloat()
     val originX = size.width / 2 - camera.centerX * camera.worldPx
     val originY = size.height / 2 - camera.centerY * camera.worldPx
@@ -629,7 +629,7 @@ private class Viewport(camera: MapCamera, size: Size) {
     fun worldY(py: Float) = (py - originY) / scale
 }
 
-private inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -> Unit) {
+internal inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -> Unit) {
     for (copy in -1..1) {
         val left = viewport.x(copy.toDouble())
         if (left >= size.width || left + viewport.scale <= 0f) continue
@@ -640,7 +640,7 @@ private inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -
     }
 }
 
-private fun layerPath(layer: BasemapLayer) = Path().apply {
+internal fun layerPath(layer: BasemapLayer) = Path().apply {
     for (ring in layer.rings) {
         if (ring.size < 2) continue
         moveTo(Mercator.x(ring[0].toDouble()).toFloat(), Mercator.y(ring[1].toDouble()).toFloat())

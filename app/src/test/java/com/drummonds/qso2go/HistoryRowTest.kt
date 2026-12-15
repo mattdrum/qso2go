@@ -45,7 +45,7 @@ class HistoryRowTest {
     @Test fun compactHistoryWrapsTheFullMessageInPortrait() {
         rule.openTab("History")
         assertFullMessage()
-        rule.onNodeWithContentDescription("To you, 011200, KN4CRD, $message").assertIsDisplayed()
+        rule.onNodeWithContentDescription("To you, 01:12:00, KN4CRD, $message", substring = true).assertIsDisplayed()
     }
 
     @Test fun compactReceiveWrapsTheFullMessageInPortrait() {

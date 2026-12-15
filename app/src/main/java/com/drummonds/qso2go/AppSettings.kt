@@ -20,7 +20,7 @@ data class AppSettings(
     val callsign: String = "",
     val grid: String = "",
     val gridFromLocation: Boolean = false,
-    val defaultInput: String = "Public SDR",
+    val defaultInput: String = SourcePolicy.MIC,
     val defaultBand: String = "20m",
     val defaultMode: String = "FT8",
     val nightMode: Boolean = false,
@@ -41,6 +41,7 @@ data class AppSettings(
     val js8Speeds: Set<String> = allJs8Speeds,
     val useLocalTime: Boolean = true,
     val waterfallCompact: Boolean = false,
+    val pskAutoCenter: Boolean = true,
 )
 
 object SettingsStore {
@@ -53,7 +54,7 @@ object SettingsStore {
             callsign = prefs.getString("callsign", defaults.callsign) ?: defaults.callsign,
             grid = prefs.getString("grid", defaults.grid) ?: defaults.grid,
             gridFromLocation = prefs.getBoolean("gridFromLocation", defaults.gridFromLocation),
-            defaultInput = prefs.getString("defaultInput", defaults.defaultInput) ?: defaults.defaultInput,
+            defaultInput = SourcePolicy.defaultSource(prefs.getString("defaultInputChoice", null), online = true),
             defaultBand = prefs.getString("defaultBand", defaults.defaultBand) ?: defaults.defaultBand,
             defaultMode = prefs.getString("defaultMode", defaults.defaultMode) ?: defaults.defaultMode,
             nightMode = prefs.getBoolean("nightMode", defaults.nightMode),
@@ -68,6 +69,7 @@ object SettingsStore {
             compactHistory = prefs.getBoolean("compactHistory", defaults.compactHistory),
             useLocalTime = prefs.getBoolean("useLocalTime", defaults.useLocalTime),
             waterfallCompact = prefs.getBoolean("waterfallCompact", defaults.waterfallCompact),
+            pskAutoCenter = prefs.getBoolean("pskAutoCenter", defaults.pskAutoCenter),
             groupByCallsign = prefs.getBoolean("groupByCallsign", defaults.groupByCallsign),
             js8Speeds = normalizeJs8Speeds(prefs.getStringSet("js8Speeds", null)),
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
@@ -82,7 +84,7 @@ object SettingsStore {
             .putString("callsign", settings.callsign)
             .putString("grid", settings.grid)
             .putBoolean("gridFromLocation", settings.gridFromLocation)
-            .putString("defaultInput", settings.defaultInput)
+            .putString("defaultInputChoice", settings.defaultInput)
             .putString("defaultBand", settings.defaultBand)
             .putString("defaultMode", settings.defaultMode)
             .putBoolean("nightMode", settings.nightMode)
@@ -97,6 +99,7 @@ object SettingsStore {
             .putBoolean("compactHistory", settings.compactHistory)
             .putBoolean("useLocalTime", settings.useLocalTime)
             .putBoolean("waterfallCompact", settings.waterfallCompact)
+            .putBoolean("pskAutoCenter", settings.pskAutoCenter)
             .putBoolean("groupByCallsign", settings.groupByCallsign)
             .putStringSet("js8Speeds", normalizeJs8Speeds(settings.js8Speeds))
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)

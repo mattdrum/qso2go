@@ -11,6 +11,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -27,7 +28,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -43,9 +43,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -56,7 +54,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -64,16 +61,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -84,11 +78,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -101,6 +93,10 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Handler
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import com.drummonds.qso2go.map.LatLon
+import com.drummonds.qso2go.map.gridCenter
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
@@ -124,6 +120,14 @@ class MainActivity : ComponentActivity() {
     private var listenThread: Thread? = null
     @Volatile private var stopListen = false
 
+    // The activity context is attached only after construction.
+    private val connectivity: ConnectivityMonitor by lazy { AndroidConnectivity(this) }
+    private var online by mutableStateOf(false)
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var setupDismissed by mutableStateOf(false)
+    private var callsignDraft by mutableStateOf("")
+    private var gridDraft by mutableStateOf("")
+    private var activeReceiverHost by mutableStateOf("")
     private var settings by mutableStateOf(AppSettings())
     private var showSettings by mutableStateOf(false)
     private var state by mutableStateOf(EarState.Idle)
@@ -143,7 +147,7 @@ class MainActivity : ComponentActivity() {
     private var healthNowMs by mutableStateOf(System.currentTimeMillis())
     private var showTunePicker by mutableStateOf(false)
     private var activeTab by mutableStateOf("Main")
-    private var inputSource by mutableStateOf("Public SDR")
+    private var inputSource by mutableStateOf(SourcePolicy.MIC)
     private var showSourcePicker by mutableStateOf(false)
     private var tuneSection by mutableStateOf("Band")
     private var confirmLog by mutableStateOf(false)
@@ -151,12 +155,10 @@ class MainActivity : ComponentActivity() {
     private var receiveQuery by mutableStateOf("")
     private var logQuery by mutableStateOf("")
     private var savedAdif by mutableStateOf("")
-    private val mainScroll = ScrollState(0)
     private val historyScroll = LazyListState()
     private val receiveScroll = LazyListState()
     private val logScroll = LazyListState()
     @Volatile private var tuneGeneration = 0
-    private var showTools by mutableStateOf(false)
     private var heard by mutableStateOf(emptyList<HeardDecode>())
     private var selectedHeard by mutableStateOf<HeardDecode?>(null)
     private var userLat: Double? = null
@@ -182,7 +184,7 @@ class MainActivity : ComponentActivity() {
     private val ft4Collector = Ft8SlotCollector(periodMs = 7_500, windowSamples = 114_000)
     private data class FtSlotContext(val tuning: Int, val receive: ReceiveContext, val date: String)
     private val ftContexts = mutableMapOf<Long, FtSlotContext>()
-    @Volatile private var decodeBusy = false
+    private var decodeBusy by mutableStateOf(false)
     private var mode by mutableStateOf("FT8")
     @Volatile private var textReceiver: TextModeReceiver? = null
     private var textReceiveToken: Any? = null
@@ -203,8 +205,8 @@ class MainActivity : ComponentActivity() {
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startListen()
-        else status = getString(R.string.status_mic_permission_denied)
+        if (!granted) status = getString(R.string.status_mic_permission_denied)
+        else if (inputSource == SourcePolicy.MIC && setupProblem() == null) startListen()
     }
 
     private val locationPermission = registerForActivityResult(
@@ -245,7 +247,10 @@ class MainActivity : ComponentActivity() {
         gridNote = getString(R.string.main_grid_hint)
         ReceiveSession.register(receiveController)
         settings = SettingsStore.load(this)
-        inputSource = settings.defaultInput
+        online = connectivity.isOnline()
+        inputSource = SourcePolicy.defaultSource(settings.defaultInput, online)
+        callsignDraft = settings.callsign
+        gridDraft = settings.grid
         band = settings.defaultBand
         mode = settings.defaultMode
         grid = settings.grid
@@ -264,11 +269,33 @@ class MainActivity : ComponentActivity() {
             dial = it
             parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
         }
-        if (intent.getBooleanExtra("sdr", false)) startSdr()
+        if (intent.getBooleanExtra("sdr", false) && online) {
+            inputSource = SourcePolicy.ONLINE_SDR
+            startReceive()
+        }
         refreshReceivers()
     }
 
+    override fun onStart() {
+        super.onStart()
+        val manager = getSystemService(ConnectivityManager::class.java)
+        networkCallback = manager?.registerOnlineCallback { available ->
+            mainHandler.post {
+                if (networkCallback != null) updateConnectivity(available)
+            }
+        }
+        updateConnectivity(connectivity.isOnline())
+    }
+
+    private fun updateConnectivity(available: Boolean) {
+        if (available == online) return
+        online = available
+        if (online && listings.isEmpty() && !receiversLoading) refreshReceivers()
+    }
+
     override fun onStop() {
+        networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        networkCallback = null
         // Receive is user-started and held by Qso2goListeningService; closing the UI is not Stop.
         super.onStop()
     }
@@ -304,10 +331,11 @@ class MainActivity : ComponentActivity() {
 
     private fun currentHealth(): HealthState = SourceHealth.evaluate(
         SourceHealthInput(
-            sourceChosen = inputSource == "Mic" || inputSource == "Public SDR",
-            isSdr = inputSource == "Public SDR",
+            sourceChosen = inputSource == "Mic" || inputSource == SourcePolicy.ONLINE_SDR,
+            isSdr = inputSource == SourcePolicy.ONLINE_SDR,
             running = state == EarState.Listening,
             phase = sdrPhase,
+            online = online,
             nowMs = healthNowMs,
             streamStartMs = streamStartMs,
             lastSampleMs = lastSampleMs,
@@ -325,6 +353,18 @@ class MainActivity : ComponentActivity() {
                 delay(1_000)
             }
         }
+        var ageNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(5_000)
+                ageNowMs = System.currentTimeMillis()
+            }
+        }
+        val showSetup = (!settings.firstRunDone || settings.callsign.isBlank()) && !setupDismissed
+        val receiverHost = activeReceiverHost.ifEmpty { selectedHost }
+        val receiveGrid = remember(inputSource, settings.grid, listings, receiverHost) {
+            ReceiveGridPolicy.resolve(inputSource, settings.grid, listings.firstOrNull { it.host == receiverHost })
+        }
         val health = currentHealth()
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         BackHandler(enabled = state != EarState.Idle && !showSettings) { moveTaskToBack(true) }
@@ -334,9 +374,12 @@ class MainActivity : ComponentActivity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         Qso2goTheme(settings.nightMode) {
-            CompositionLocalProvider(LocalUseLocalTime provides settings.useLocalTime) {
+            CompositionLocalProvider(
+                LocalUseLocalTime provides settings.useLocalTime,
+                LocalNowMs provides ageNowMs,
+            ) {
                 Scaffold(
-                    modifier = if (showSettings) Modifier.clearAndSetSemantics {} else Modifier,
+                    modifier = if (showSettings || showSetup) Modifier.clearAndSetSemantics {} else Modifier,
                     topBar = {
                         AppHeader(
                             settings, activeTab, band, mode, dial, state, sourceLabel, landscape,
@@ -346,6 +389,7 @@ class MainActivity : ComponentActivity() {
                             onToggleTime = { updateSettings(settings.copy(useLocalTime = !settings.useLocalTime)) },
                             onStop = { stopAll() },
                             health = health,
+                            onStatusClick = { activeTab = "Receive" },
                         )
                     },
                 ) { padding ->
@@ -353,97 +397,124 @@ class MainActivity : ComponentActivity() {
                         val tabState = rememberSaveableStateHolder()
                         tabState.SaveableStateProvider(activeTab) {
                             when (activeTab) {
-                                "Main" -> if (landscape) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { MainTab() }
-                                    }
-                                } else MainTab()
-                                "Receive" -> ReceiveTab(health)
+                                "Main" -> MainTab()
+                                "Receive" -> ReceiveTab(health, receiveGrid)
                                 "History" -> HistoryScreen(historyForContext(heard, band, mode), band, mode,
                                     historyQuery, { historyQuery = it }, settings, ::updateSettings, settings.callsign,
                                     remember(savedAdif) { parseWorkedCalls(savedAdif) }, selectedHeard,
                                     { selectedHeard = it }, historyScroll, onOpenSettings = { showSettings = true }) { DecodeLogBar() }
                                 "Log" -> LogTab()
-                                "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = grid.takeIf { it.length >= 4 }, myCall = settings.callsign)
+                                "Map" -> com.drummonds.qso2go.map.GridMapScreen(heard = heard, adif = savedAdif, myGrid = receiveGrid?.grid, myCall = settings.callsign)
                             }
                         }
                     }
                 }
-                if (showTunePicker) TunePickerWindow()
-                if (showReceivers) ReceiverPickerWindow()
+                if (showTunePicker) TuneSheet()
+                if (showReceivers) {
+                    val origin = receiverOrigin()
+                    ReceiverPicker(
+                        listings, receiversLoading, receiverNote, selectedHost, origin?.lat, origin?.lon,
+                        onChoose = { chooseReceiver(it); showReceivers = false },
+                        onAutomatic = {
+                            selectedHost = ""
+                            showReceivers = false
+                            if (state == EarState.Listening && inputSource == SourcePolicy.ONLINE_SDR) {
+                                nearestOpen(listings, origin?.lat, origin?.lon)?.let { chooseReceiver(it, automatic = true) }
+                            }
+                        },
+                        onRefresh = ::refreshReceivers,
+                        onDismiss = { showReceivers = false },
+                    )
+                }
                 if (showSourcePicker) SourcePicker()
                 if (confirmLog) ConfirmLogWindow()
-                if (showSettings) SettingsScreen(settings, ::updateSettings, ::askGrid) { showSettings = false }
+                if (showSettings) SettingsScreen(
+                    settings, ::updateSettings, ::askGrid, gpsNote = gridNote,
+                    diagnostics = DiagnosticsActions(
+                        ft4Visible = mode == "FT4",
+                        enabled = state == EarState.Idle && !decodeBusy,
+                        onSpeaker = ::playTone,
+                        onFt8Fixture = ::decodeFixture,
+                        onJs8Fixture = ::decodeJs8Fixture,
+                        onFt4Wav = { ft4WavLauncher.launch(arrayOf("audio/*", "application/octet-stream")) },
+                    ),
+                    onClose = { showSettings = false },
+                ) else if (showSetup) SetupScreen(
+                    callsign = callsignDraft, onCallsignChange = { callsignDraft = it },
+                    grid = gridDraft, onGridChange = { gridDraft = it },
+                    gpsNote = gridNote, onUpdateGps = ::askGrid,
+                    onDone = {
+                        if (SetupValidation.canFinish(callsignDraft, gridDraft)) {
+                            updateSettings(settings.copy(callsign = callsignDraft, grid = gridDraft, firstRunDone = true))
+                        }
+                    },
+                    onSkip = {
+                        setupDismissed = true
+                        updateSettings(settings.copy(firstRunDone = true))
+                    },
+                )
             }
         }
     }
 
+    private fun setupProblem() = ReceiveSetup.problem(
+        ReceiveSetupInput(inputSource, online, dial, band, mode, selectedHost, listings),
+    )
+
+    private fun startReceive() {
+        if (state != EarState.Idle || setupProblem() != null) return
+        activeTab = "Receive"
+        if (inputSource == SourcePolicy.MIC) askMic() else startSdr()
+    }
+
+    private val family get() = ModeFamilies.familyOf(mode) ?: ModeFamilies.all.first()
+
     @Composable
     private fun MainTab() {
-        Column(Modifier.fillMaxSize().verticalScroll(mainScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!settings.firstRunDone) FirstRunCard(settings.callsign, ::askGrid) { updateSettings(settings.copy(callsign = it, firstRunDone = true)) }
-            Text(stringResource(R.string.main_station_setup), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
-            Text(stringResource(R.string.main_input_source), Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(inputSourceLabel(inputSource))
-                    if (inputSource == "Public SDR") Text(listings.firstOrNull { it.host == selectedHost }?.name ?: stringResource(R.string.receiver_automatic), fontSize = 12.sp)
-                }
-                val sourceDescription = stringResource(R.string.source_choose)
-                Button(onClick = { showSourcePicker = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = sourceDescription }) { Text(stringResource(R.string.source_button)) }
-                val receiverDescription = stringResource(R.string.receiver_choose)
-                if (inputSource == "Public SDR") Button(onClick = { showReceivers = true }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = receiverDescription }) { Text(stringResource(R.string.listening_receiver)) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val bandDescription = stringResource(R.string.tune_choose_band, band)
-                Button(onClick = { tuneSection = "Band"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = bandDescription }) { Text(stringResource(R.string.tune_band_current, band), fontSize = 12.sp) }
-                val modeDescription = stringResource(R.string.tune_choose_mode, mode)
-                Button(onClick = { tuneSection = "Mode"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = modeDescription }) { Text(stringResource(R.string.tune_mode_current, mode), fontSize = 12.sp) }
-                val dialDescription = stringResource(R.string.tune_choose_dial)
-                Button(onClick = { tuneSection = "Dial"; showTunePicker = true }, Modifier.weight(1f).heightIn(min = MinTouch).semantics { contentDescription = dialDescription }) { Text(stringResource(R.string.tune_dials), fontSize = 12.sp) }
-            }
-            DialField(value = dial, onApply = {
-                dial = it; dialBanner = matchFrequency(it).banner
-                parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
-                retuneIfListening()
-            }, modifier = Modifier.fillMaxWidth())
-            Text(dialBanner, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { if (inputSource == "Mic") askMic() else startSdr() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && inputSource != "USB audio (unavailable)") { Text(stringResource(R.string.main_start_receive)) }
-                val stopDescription = stringResource(R.string.landscape_stop_receiving)
-                Button(onClick = { stopAll() }, modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = stopDescription }, enabled = state != EarState.Idle) { Text(stringResource(R.string.listening_stop)) }
-            }
-            Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.sp)
-            OutlinedTextField(value = grid, onValueChange = { updateGrid(it.uppercase().take(6)) }, label = { Text(stringResource(R.string.main_grid)) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { askGrid() }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.main_grid_gps)) }
-                Text(gridNote, Modifier.padding(start = 8.dp), fontSize = 12.sp)
-            }
-            TextButton(onClick = { showTools = !showTools }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(if (showTools) R.string.diag_hide else R.string.diag_show)) }
-            if (showTools) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { playTone() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle) { Text(stringResource(R.string.diag_speaker)) }
-                    Button(onClick = { decodeFixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text(stringResource(R.string.diag_ft8_fixture)) }
-                    Button(onClick = { decodeJs8Fixture() }, modifier = Modifier.heightIn(min = MinTouch), enabled = state == EarState.Idle && !decodeBusy) { Text(stringResource(R.string.diag_js8_fixture)) }
-                }
-                Text(stringResource(R.string.diag_fixture_notice), fontSize = 12.sp)
-                if (mode == "FT4") {
-                    Button(
-                        onClick = { ft4WavLauncher.launch(arrayOf("audio/*", "application/octet-stream")) },
-                        modifier = Modifier.heightIn(min = MinTouch),
-                        enabled = state == EarState.Idle && !decodeBusy,
-                    ) { Text(stringResource(R.string.diag_ft4_wav)) }
-                }
-            }
+        val receiverLabel = when {
+            inputSource != SourcePolicy.ONLINE_SDR -> stringResource(R.string.setup_tab_empty)
+            selectedHost.isNotEmpty() -> listings.firstOrNull { it.host == selectedHost }?.name ?: selectedHost
+            activeReceiverHost.isNotEmpty() -> stringResource(
+                R.string.receiver_automatic_active,
+                listings.firstOrNull { it.host == activeReceiverHost }?.name ?: activeReceiverHost,
+            )
+            else -> stringResource(R.string.rp_automatic)
         }
+        val openMode = { tuneSection = "Mode"; showTunePicker = true }
+        StationSetupTab(
+            StationSetupModel(
+                sourceKey = inputSource, onlineAvailable = online, receiverLabel = receiverLabel,
+                band = band, family = family, mode = mode, js8Choice = ModeFamilies.js8ChoiceFor(settings.js8Speeds),
+                dial = dial, dialBanner = dialBanner, problem = setupProblem(),
+                listening = state != EarState.Idle, status = status,
+            ),
+            StationSetupActions(
+                onSource = { showSourcePicker = true },
+                onReceiver = { showReceivers = true },
+                onBand = { tuneSection = "Band"; showTunePicker = true },
+                onFamily = openMode, onMode = openMode,
+                onDialApply = {
+                    dial = it
+                    dialBanner = matchFrequency(it).banner
+                    val found = parseFrequency(it)?.let { hz -> bandNear(hz) }
+                    if (found != null && found != band) {
+                        band = found
+                        saveTuning()
+                    }
+                    retuneIfListening()
+                },
+                onDials = { tuneSection = "Dial"; showTunePicker = true },
+                onStart = ::startReceive,
+            ),
+            Modifier.fillMaxSize(),
+        )
     }
 
     @Composable
     private fun SourcePicker() {
         AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
             Column {
-                listOf("Mic", "Public SDR", "USB audio (unavailable)").forEach { source ->
+                SourcePolicy.all.forEach { source ->
                     Button(onClick = {
                         if (inputSource != source) {
                             if (state != EarState.Idle) stopAll()
@@ -452,15 +523,32 @@ class MainActivity : ComponentActivity() {
                             clearWaterfall()
                         }
                         showSourcePicker = false
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = source != "USB audio (unavailable)", colors = chipColors(inputSource == source)) { Text(inputSourceLabel(source)) }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = SourcePolicy.isSelectable(source, online), colors = chipColors(inputSource == source)) { Text(inputSourceLabel(source)) }
+                    if (source == SourcePolicy.ONLINE_SDR && !online) {
+                        Text(stringResource(R.string.source_offline_hint), fontSize = 12.sp)
+                    }
                 }
-                Text(stringResource(R.string.source_mic_capture_only), fontSize = 12.sp)
             }
         }, confirmButton = { TextButton(onClick = { showSourcePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) } })
     }
 
     @Composable
-    private fun ReceiveTab(health: HealthState) {
+    private fun ReceiveTab(health: HealthState, receiveGrid: ReceiveGrid?) {
+        val switchToMic: () -> Unit = {
+            stopAll()
+            inputSource = SourcePolicy.MIC
+            sdrPhase = SdrPhase.Idle
+            clearWaterfall()
+            askMic()
+        }
+        val banner: @Composable () -> Unit = {
+            SourceHealthBanner(
+                health, mode, onPickSource = { showSourcePicker = true },
+                onSwitchToMic = if (SourcePolicy.shouldOfferMicSwitch(inputSource, state == EarState.Listening, online)) {
+                    switchToMic
+                } else null,
+            )
+        }
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         var rxOnly by rememberSaveable { mutableStateOf(false) }
         val rxOffsetHz = settings.rxOffsetHz
@@ -494,7 +582,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 TextButton(
                     onClick = { updateSettings(settings.copy(waterfallCompact = expanded)) },
-                    modifier = Modifier.height(40.dp).semantics { contentDescription = waterfallDescription },
+                    modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = waterfallDescription },
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     Text(
@@ -516,7 +604,7 @@ class MainActivity : ComponentActivity() {
                         Modifier.weight(1f)
                             .clickable(role = Role.Button) { js8StatsExpanded = !js8StatsExpanded }
                             .semantics { contentDescription = description }
-                            .padding(vertical = 8.dp),
+                            .heightIn(min = MinTouch).padding(vertical = 14.dp),
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         maxLines = 1,
@@ -550,7 +638,7 @@ class MainActivity : ComponentActivity() {
                             .testTag("waterfall-no-signal"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!connecting || inputSource == "Public SDR") {
+                        if (!connecting || inputSource == SourcePolicy.ONLINE_SDR) {
                             Text(
                                 stringResource(if (connecting) R.string.waterfall_connecting else R.string.waterfall_no_signal),
                                 color = Color.White,
@@ -559,11 +647,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (expanded && state == EarState.Idle) {
+                if (state == EarState.Idle) {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (!landscape) Text(stringResource(R.string.receive_not_receiving))
+                        if (expanded && !landscape) Text(stringResource(R.string.receive_not_receiving))
                         Button(
-                            onClick = { if (inputSource == "Mic") askMic() else startSdr() },
+                            onClick = ::startReceive,
+                            enabled = setupProblem() == null,
                             modifier = Modifier.heightIn(min = MinTouch),
                         ) { Text(stringResource(R.string.main_start_receive)) }
                     }
@@ -582,6 +671,10 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (receiveGrid != null) {
+                val label = if (receiveGrid.fromReceiver) R.string.rx_grid_receiver else R.string.rx_grid_station
+                Text(stringResource(label, displayGrid(receiveGrid.grid)), fontSize = 11.sp, lineHeight = 14.sp)
+            }
             if (inputSource == "Mic" && !textMode && !supportsWidebandReceive(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
@@ -595,7 +688,7 @@ class MainActivity : ComponentActivity() {
         if (landscape) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    SourceHealthBanner(health, mode) { showSourcePicker = true }
+                    banner()
                     waterfallControls()
                     receiveStatus()
                     waterfallPanel(
@@ -613,7 +706,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SourceHealthBanner(health, mode) { showSourcePicker = true }
+            banner()
             waterfallControls()
             receiveStatus()
             waterfallPanel(Modifier.height(waterfallHeightDp(expanded, landscape).dp))
@@ -650,6 +743,15 @@ class MainActivity : ComponentActivity() {
             fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 17.sp)
         if (mode == "PSK31") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = settings.pskAutoCenter,
+                    onClick = {
+                        updateSettings(settings.copy(pskAutoCenter = !settings.pskAutoCenter))
+                        textReceiver?.configure(textDecoderSettings())
+                    },
+                    label = { Text(stringResource(R.string.text_autocenter)) },
+                    modifier = Modifier.heightIn(min = MinTouch),
+                )
                 listOf(TextDecoderMode.BPSK31, TextDecoderMode.QPSK31, TextDecoderMode.BPSK63).forEach { submode ->
                     FilterChip(selected = pskSubmode == submode, onClick = {
                         if (pskSubmode != submode) {
@@ -764,101 +866,104 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun TunePickerWindow() {
-        var query by remember { mutableStateOf("") }
-        val sectionLabel = stringResource(when (tuneSection) {
-            "Band" -> R.string.tune_band
-            "Mode" -> R.string.decode_mode
-            else -> R.string.tune_dial
-        })
-        AlertDialog(onDismissRequest = { showTunePicker = false }, title = { Text(stringResource(R.string.tune_choose, sectionLabel)) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(stringResource(R.string.tune_search, sectionLabel)) }, singleLine = true)
-                LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
-                    when (tuneSection) {
-                        "Band" -> items(bands().filter { it.contains(query, true) }) { name ->
-                            Button(onClick = { pickBand(name); showTunePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), colors = chipColors(name == band)) { Text(name) }
-                        }
-                        "Mode" -> items(modesOn(band).filter { it.contains(query, true) }) { candidate ->
-                            Button(onClick = { pickMode(candidate); showTunePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), colors = chipColors(candidate == mode)) { Text(candidate) }
-                        }
-                        else -> items(dialsFor(band, mode).filter { it.label.contains(query, true) }) { tune ->
-                            Button(onClick = { showTune(tune); showTunePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), colors = chipColors(mhzText(tune.dialHz) == dial)) { Text(tune.label, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+    private fun TuneSheet() {
+        val dismiss = { showTunePicker = false }
+        when (tuneSection) {
+            "Band" -> PickerList(
+                title = stringResource(R.string.tune_band), items = bands(), selected = band,
+                label = { it }, onPick = { pickBand(it); dismiss() }, onDismiss = dismiss,
+            )
+            "Mode" -> ModeSheet(dismiss)
+            else -> {
+                val tunes = tunesOn(band)
+                PickerList(
+                    title = stringResource(R.string.tune_dials), items = tunes,
+                    selected = tunes.firstOrNull { it.mode == mode && mhzText(it.dialHz) == dial },
+                    label = { it.label }, onPick = { showTune(it); saveTuning(); dismiss() }, onDismiss = dismiss,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ModeSheet(dismiss: () -> Unit) {
+        val families = ModeFamilies.available(band)
+        val current = family
+        val js8 = current.id == "JS8"
+        val choices = when {
+            js8 -> ModeFamilies.js8Choices
+            ModeFamilies.showsModePicker(current, band) -> ModeFamilies.modesIn(current, band)
+            else -> emptyList()
+        }
+        val selection = if (js8) ModeFamilies.js8ChoiceFor(settings.js8Speeds) else mode
+        val count = families.size + choices.size + (if (choices.isEmpty()) 0 else 1)
+        val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
+        PickerSheet(stringResource(R.string.mode_family_heading), dismiss) {
+            ScrollHintList(count, Modifier.heightIn(max = maxHeight)) {
+                items(families) { candidate ->
+                    val hint = when (candidate.id) {
+                        "JS8" -> stringResource(R.string.mode_speed_count, allJs8Speeds.size)
+                        else -> ModeFamilies.modesIn(candidate, band).joinToString(" · ")
+                    }
+                    ModeRow(candidate.label, hint, candidate == current) {
+                        pickMode(ModeFamilies.modeAfterFamilyChange(candidate, band))
+                        if (candidate.id != "JS8" && !ModeFamilies.showsModePicker(candidate, band)) dismiss()
+                    }
+                }
+                if (choices.isNotEmpty()) {
+                    item {
+                        androidx.compose.material3.HorizontalDivider()
+                        Text(
+                            stringResource(if (js8) R.string.mode_js8_heading else R.string.mode_heading),
+                            Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    items(choices) { candidate ->
+                        val hint = if (js8 && candidate == ModeFamilies.js8Choices.first()) {
+                            stringResource(R.string.mode_default)
+                        } else ""
+                        ModeRow(candidate, hint, candidate == selection) {
+                            if (js8) updateSettings(settings.copy(js8Speeds = ModeFamilies.js8SpeedsFor(candidate)))
+                            else pickMode(candidate)
+                            dismiss()
                         }
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showTunePicker = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) } })
+        }
     }
 
     @Composable
-    private fun ReceiverPickerWindow() {
-        var query by remember { mutableStateOf("") }
-        val available = filterReceivers(listings.filter { it.open }, query)
-        val order = listOf("Northwest USA", "Northeast USA", "Southwest USA", "Southeast USA", "Central USA")
-        val groups = available.groupBy(::receiverRegion).toList().sortedWith(
-            compareBy<Pair<String, List<KiwiListing>>> { order.indexOf(it.first).let { index -> if (index < 0) Int.MAX_VALUE else index } }
-                .thenBy { it.first },
-        )
-        AlertDialog(
-            onDismissRequest = { showReceivers = false },
-            title = { Text(stringResource(R.string.receiver_title, available.size)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (receiversLoading) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
-                            Text(receiverNote, color = Color(0xFF9AA6AE), fontSize = 12.sp)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text(stringResource(R.string.receiver_search)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
-                        groups.forEach { (region, rows) ->
-                            item(key = "region-$region") { Text(region, color = Color(0xFFE0A100), fontSize = 12.sp) }
-                            items(rows, key = { it.host }) { row ->
-                                val km = if (userLat != null && userLon != null && row.lat != null && row.lon != null) {
-                                    stringResource(R.string.receiver_distance, distanceKm(userLat!!, userLon!!, row.lat, row.lon).toInt())
-                                } else ""
-                                Button(
-                                    onClick = { chooseReceiver(row); showReceivers = false },
-                                    colors = chipColors(row.host == selectedHost),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).heightIn(min = MinTouch),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.receiver_listing, row.name, row.users, row.usersMax, km),
-                                        fontSize = 13.sp,
-                                        maxLines = 2,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { refreshReceivers() }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.receiver_refresh)) }
-                    Button(onClick = { showReceivers = false }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.settings_close)) }
-                }
-            },
-        )
+    private fun ModeRow(label: String, hint: String, picked: Boolean, onPick: () -> Unit) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .background(if (picked) colors.primary.copy(alpha = 0.14f) else Color.Transparent)
+                .semantics { selected = picked }
+                .clickable(role = Role.Button, onClick = onPick)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(1f), fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal)
+            Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    private fun saveTuning() {
+        updateSettings(settings.copy(defaultBand = band, defaultMode = mode))
     }
 
     private fun pickBand(name: String) {
         band = name
         applyPrimaryDial()
+        saveTuning()
     }
 
     private fun pickMode(name: String) {
         mode = name
         applyPrimaryDial()
+        saveTuning()
     }
 
     private fun applyPrimaryDial() {
@@ -991,7 +1096,9 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun textDecoderSettings() = TextDecoderSettings(textCarrierHz, textAfc, textSquelch)
+    private fun textDecoderSettings() = TextDecoderSettings(
+        textCarrierHz, textAfc, textSquelch, autoCenter = mode == "PSK31" && settings.pskAutoCenter,
+    )
 
     private fun setTextCarrier(hz: Double) {
         val carrier = hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
@@ -1021,9 +1128,13 @@ class MainActivity : ComponentActivity() {
         textReceiveToken = token
         textReceiver = TextModeReceiver(context, sampleRate, textDecoderSettings(),
             engineFactory = { hz -> NativeTextDecoderEngine(decoderMode, sampleRate, hz) },
+            autoCenterFactory = { rate -> PskAutoCenter(rate) },
         ) { snapshot, lines ->
             mainHandler.post {
                 if (textReceiveToken != token) return@post
+                if (mode == "PSK31" && settings.pskAutoCenter && abs(snapshot.carrierHz - pskCarrierHz) > 0.5) {
+                    pskCarrierHz = snapshot.carrierHz
+                }
                 textSnapshot = snapshot
                 if (lines.isNotEmpty()) {
                     addReceivedDecodes(lines)
@@ -1082,17 +1193,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun receiverOrigin(): LatLon? {
+        val lat = userLat
+        val lon = userLon
+        return if (lat != null && lon != null) LatLon(lat, lon) else gridCenter(settings.grid)
+    }
+
     private fun refreshReceivers() {
+        if (!online || receiversLoading) return
         receiversLoading = true
         receiverNote = getString(R.string.receiver_reading_directory)
         Thread {
             val lookup = KiwiClient.loadLive()
             val live = lookup.listings
-            val nearest = nearestOpen(live, userLat, userLon)
             mainHandler.post {
                 receiversLoading = false
                 listings = live
-                if (selectedHost.isEmpty()) selectedHost = nearest?.host ?: ""
+                val origin = receiverOrigin()
+                val nearest = nearestOpen(live, origin?.lat, origin?.lon)
                 val usa = live.count { it.country == "USA" }
                 receiverNote = when {
                     live.isEmpty() && lookup.directoryPages == 0 ->
@@ -1101,7 +1219,7 @@ class MainActivity : ComponentActivity() {
                         getString(R.string.receiver_status_no_reply, lookup.seeds)
                     live.isEmpty() ->
                         getString(R.string.receiver_status_no_api, lookup.statusReplies)
-                    userLat == null -> getString(R.string.receiver_default_no_fix, usa, live.size)
+                    origin == null -> getString(R.string.receiver_default_no_fix, usa, live.size)
                     nearest == null -> getString(R.string.receiver_no_open_slot, usa, live.size)
                     else -> getString(R.string.receiver_nearest_open, usa, live.size)
                 }
@@ -1109,34 +1227,22 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun chooseReceiver(row: KiwiListing) {
+    private fun chooseReceiver(row: KiwiListing, automatic: Boolean = false) {
         if (!row.open) return
-        selectedHost = row.host
-        inputSource = "Public SDR"
+        if (!automatic) selectedHost = row.host
+        inputSource = SourcePolicy.ONLINE_SDR
+        if (setupProblem() != null) return
         val plan = receiverSelectionPlan(state, kiwi != null)
-        if (plan.stopCurrent) {
-            synchronized(sdrLock) {
-                sdrGen++
-                kiwi?.stop()
-                kiwi = null
-                resetFtCollectors()
-                js8Collectors.forEach { it.window.reset() }
-            }
-            stopListenNow()
-            stopPlayback()
-        }
+        if (plan.stopCurrent) stopAll()
         if (plan.startSelected) {
+            askNotificationPermission()
             state = EarState.Listening
-            status = getString(R.string.status_connecting, row.name)
             connectSdr(row)
-        } else if (plan.stopCurrent) {
-            sdrPhase = SdrPhase.Idle
-            clearWaterfall()
         }
     }
 
     private fun startSdr() {
-        if (state != EarState.Idle) return
+        if (!online || state != EarState.Idle) return
         askNotificationPermission()
         val hz = parseFrequency(dial)
         if (hz == null) {
@@ -1154,19 +1260,19 @@ class MainActivity : ComponentActivity() {
         Thread {
             val lookup = if (listings.isEmpty()) KiwiClient.loadLive() else KiwiLookup(listings, 0, listings.size, listings.size)
             val live = lookup.listings
-            val chosen = live.firstOrNull { it.host == selectedHost && it.open }
-                ?: nearestOpen(live, userLat, userLon)
             if (gen != sdrGen) return@Thread
             mainHandler.post {
                 if (gen != sdrGen) return@post
                 listings = live
-                if (chosen == null) {
+                val origin = receiverOrigin()
+                val chosen = if (selectedHost.isEmpty()) nearestOpen(live, origin?.lat, origin?.lon)
+                    else live.firstOrNull { it.host == selectedHost && it.open }
+                if (chosen == null || setupProblem() != null) {
                     status = getString(R.string.status_no_public_receiver)
                     state = EarState.Idle
                     sdrPhase = SdrPhase.Failed
                     return@post
                 }
-                selectedHost = chosen.host
                 connectSdr(chosen)
             }
         }.start()
@@ -1179,6 +1285,7 @@ class MainActivity : ComponentActivity() {
 
     private fun connectSdr(listing: KiwiListing, reconnecting: Boolean = false) {
         val hz = parseFrequency(dial) ?: return
+        activeReceiverHost = listing.host
         sdrPhase = SdrPhase.Connecting
         clearWaterfall()
         resetSourceTimestamps()
@@ -1249,6 +1356,7 @@ class MainActivity : ComponentActivity() {
                     val delay = reconnectPolicy.delayFor(attempt)
                     if (userStopped || !settings.autoReconnect || (!hadAudio && !looksLikeDrop) || delay == null) {
                         Qso2goListeningService.stop(this)
+                        activeReceiverHost = ""
                         state = EarState.Idle
                         sdrPhase = SdrPhase.Failed
                         status = reason
@@ -1264,17 +1372,23 @@ class MainActivity : ComponentActivity() {
                     val retryGen = sdrGen
                     val retry = Runnable {
                         if (userStopped || retryGen != sdrGen || reconnectAttempt != attempt) return@Runnable
+                        // Keep the mic switch available without attempting an offline connection.
+                        if (settings.autoReconnect && !connectivity.isOnline()) {
+                            pendingReconnect?.let { mainHandler.postDelayed(it, 10_000L) }
+                            return@Runnable
+                        }
                         pendingReconnect = null
-                        val next = listings.firstOrNull { it.host == selectedHost }
-                            ?: nearestOpen(listings, userLat, userLon)
+                        val origin = receiverOrigin()
+                        val next = if (selectedHost.isEmpty()) nearestOpen(listings, origin?.lat, origin?.lon)
+                            else listings.firstOrNull { it.host == selectedHost && it.open }
                         if (!settings.autoReconnect || next == null || parseFrequency(dial) == null) {
                             Qso2goListeningService.stop(this)
+                            activeReceiverHost = ""
                             state = EarState.Idle
                             sdrPhase = SdrPhase.Failed
                             status = reason
                             return@Runnable
                         }
-                        selectedHost = next.host
                         connectSdr(next, reconnecting = true)
                     }
                     pendingReconnect = retry
@@ -1495,7 +1609,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateSettings(updated: AppSettings) {
-        if (settings.grid != updated.grid) grid = updated.grid
+        if (settings.grid != updated.grid) {
+            grid = updated.grid
+            gridDraft = updated.grid
+        }
+        if (settings.callsign != updated.callsign) callsignDraft = updated.callsign
         synchronized(sdrLock) {
             for (collector in js8Collectors) {
                 if (collector.speed !in updated.js8Speeds) {
@@ -1509,7 +1627,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateGrid(value: String) {
-        grid = value
+        gridDraft = value
         if ((value.isEmpty() || isValidGrid(value)) && value != settings.grid) {
             updateSettings(settings.copy(grid = value))
         }
@@ -1787,6 +1905,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopAll() {
+        activeReceiverHost = ""
         userStopped = true
         pendingReconnect?.let { mainHandler.removeCallbacks(it) }
         pendingReconnect = null

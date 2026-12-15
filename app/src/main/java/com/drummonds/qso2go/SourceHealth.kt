@@ -2,7 +2,7 @@
 package com.drummonds.qso2go
 
 enum class SdrPhase { Idle, Checking, Connecting, Streaming, Reconnecting, Failed }
-enum class HealthState { Healthy, NoSource, Checking, Connecting, NoReceiver, Dropped, NoAudio, NoDecodes }
+enum class HealthState { Healthy, NoSource, NoInternet, Checking, Connecting, NoReceiver, Dropped, NoAudio, NoDecodes }
 enum class HeaderStatus { Idle, Playing, Listening, Connecting, NoSignal }
 
 data class SourceHealthInput(
@@ -16,6 +16,7 @@ data class SourceHealthInput(
     val lastNonFlatMs: Long,
     val lastDecodeMs: Long,
     val cycleMs: Long?,
+    val online: Boolean = true,
 )
 
 object SourceHealth {
@@ -25,6 +26,7 @@ object SourceHealth {
 
     fun evaluate(i: SourceHealthInput): HealthState {
         if (!i.sourceChosen) return HealthState.NoSource
+        if (i.isSdr && !i.online && (i.running || i.phase != SdrPhase.Idle)) return HealthState.NoInternet
         when (i.phase) {
             SdrPhase.Failed -> return if (i.isSdr) HealthState.NoReceiver else HealthState.NoAudio
             SdrPhase.Checking -> return HealthState.Checking
@@ -46,7 +48,7 @@ object SourceHealth {
         !listening -> HeaderStatus.Idle
         health == HealthState.Checking || health == HealthState.Connecting || health == HealthState.Dropped ->
             HeaderStatus.Connecting
-        health == HealthState.NoReceiver || health == HealthState.NoAudio -> HeaderStatus.NoSignal
+        health == HealthState.NoInternet || health == HealthState.NoReceiver || health == HealthState.NoAudio -> HeaderStatus.NoSignal
         else -> HeaderStatus.Listening
     }
 
@@ -59,7 +61,7 @@ object SourceHealth {
 
     fun isSignalLost(health: HealthState): Boolean = when (health) {
         HealthState.Checking, HealthState.Connecting, HealthState.NoReceiver,
-        HealthState.Dropped, HealthState.NoAudio -> true
+        HealthState.Dropped, HealthState.NoAudio, HealthState.NoInternet -> true
         HealthState.Healthy, HealthState.NoSource, HealthState.NoDecodes -> false
     }
 }

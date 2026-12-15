@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -17,6 +20,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class CombinedShotsTest {
     init { System.setProperty("roborazzi.test.record", "true") }
+
+    init {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.save(context, AppSettings(callsign = "K4MBD", grid = "EM86", firstRunDone = true))
+    }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 

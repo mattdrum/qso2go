@@ -22,6 +22,21 @@ class SourceHealthTest {
         assertEquals(HealthState.NoSource, SourceHealth.evaluate(input.copy(sourceChosen = false, phase = SdrPhase.Failed)))
     }
 
+    @Test fun offlineSdrReportsNoInternetWhenRunningOrAttemptingConnection() {
+        val offline = input.copy(online = false)
+        assertEquals(HealthState.NoInternet, SourceHealth.evaluate(offline))
+        assertEquals(HealthState.NoInternet, SourceHealth.evaluate(offline.copy(phase = SdrPhase.Idle)))
+        val checking = offline.copy(running = false, phase = SdrPhase.Checking)
+        assertEquals(HealthState.NoInternet, SourceHealth.evaluate(checking))
+        assertEquals(HealthState.NoSource, SourceHealth.evaluate(checking.copy(sourceChosen = false)))
+    }
+
+    @Test fun offlineMicAndIdleSdrStayHealthy() {
+        val offline = input.copy(online = false, phase = SdrPhase.Idle)
+        assertEquals(HealthState.Healthy, SourceHealth.evaluate(offline.copy(isSdr = false)))
+        assertEquals(HealthState.Healthy, SourceHealth.evaluate(offline.copy(running = false)))
+    }
+
     @Test fun checkingReceivers() {
         assertEquals(HealthState.Checking, SourceHealth.evaluate(input.copy(phase = SdrPhase.Checking)))
     }
@@ -103,6 +118,7 @@ class SourceHealthTest {
             HealthState.NoSource to HeaderStatus.Listening,
             HealthState.Checking to HeaderStatus.Connecting,
             HealthState.Connecting to HeaderStatus.Connecting,
+            HealthState.NoInternet to HeaderStatus.NoSignal,
             HealthState.NoReceiver to HeaderStatus.NoSignal,
             HealthState.Dropped to HeaderStatus.Connecting,
             HealthState.NoAudio to HeaderStatus.NoSignal,
@@ -128,7 +144,7 @@ class SourceHealthTest {
     @Test fun waterfallOverlayMapping() {
         val signalLost = setOf(
             HealthState.Checking, HealthState.Connecting, HealthState.NoReceiver,
-            HealthState.Dropped, HealthState.NoAudio,
+            HealthState.Dropped, HealthState.NoAudio, HealthState.NoInternet,
         )
         HealthState.values().forEach { health ->
             assertEquals(health in signalLost, SourceHealth.isSignalLost(health))
