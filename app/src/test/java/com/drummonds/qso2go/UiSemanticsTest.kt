@@ -34,6 +34,8 @@ class UiSemanticsTest {
     init {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SettingsStore.save(context, AppSettings(callsign = "K4MBD", grid = "EM86", firstRunDone = true))
+        // Robolectric reuses the process between test classes; start each test with an empty session.
+        MainActivity.sessionHeard = emptyList()
     }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
