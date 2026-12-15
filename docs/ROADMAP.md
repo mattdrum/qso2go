@@ -596,6 +596,8 @@ Receive only. Digital voice TX belongs to Phase 8 and needs a licensed vocoder o
   - Heartbeat (@HB) with replies, AUTO reply to directed queries, saved and canned messages, and the full speed selection.
   - Band activity and call activity views, a per-callsign conversation view, and the message inbox with store-and-forward.
   - Spotting and grid reporting when the operator enables them; verify each command and behavior against the JS8Call-improved source before shipping.
+- **TX entry point on Receive (Matthew 2026-12-14):** a TX button on the Receive filter row (beside the search icon and "To me") opens a popup sheet with the message entry, the phrase picker, the TX offset, Enable TX and Halt. The waterfall shows the dashed TX offset line.
+- **Reply from a decode (Matthew 2026-12-14):** tapping or long-pressing a received message opens reply actions for that station: in FT8/FT4, start the standard sequence with them (Tx1 or the reply to their CQ/report, as WSJT-X does on double-click); in JS8, reply directed, query (SNR?, GRID?, INFO?), or open the conversation; in CW/PSK, fill `<CALL>` into the macros. Choosing a reply sets the TX offset to that signal (or keeps your own offset if the operator prefers, as the WSJT-X "Hold Tx Freq" option does) but never keys TX unless TX is already enabled.
 - Each skimmer and receive engine exposes a target offset (the selected signal), so TX can reply on that frequency without new receive code.
 
 **Phase 9: Stretch (S to L each)**
