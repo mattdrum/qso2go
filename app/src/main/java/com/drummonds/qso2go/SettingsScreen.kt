@@ -63,6 +63,9 @@ fun SettingsScreen(
     diagnostics: DiagnosticsActions?,
     onClose: () -> Unit,
     online: Boolean = true,
+    usbProfile: UsbProfile? = null,
+    usbName: String? = null,
+    onUsbChange: (UsbDeviceSettings) -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     val context = LocalContext.current
@@ -118,7 +121,7 @@ fun SettingsScreen(
                     onChange(settings.copy(defaultMode = it))
                 }
 
-                UsbSdrSettings(settings, onChange)
+                UsbSdrSettings(usbProfile, usbName, onUsbChange)
 
                 SettingsHeading(stringResource(R.string.settings_display))
                 SettingsSwitch(stringResource(R.string.settings_night_mode), settings.nightMode) {
@@ -217,12 +220,12 @@ internal fun CallsignField(value: String, error: String? = null, onChange: (Stri
 }
 
 @Composable
-private fun SettingsHeading(title: String) {
+internal fun SettingsHeading(title: String) {
     Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
-private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
@@ -235,7 +238,7 @@ private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) 
 }
 
 @Composable
-private fun SettingsChoice(label: String, value: String, choices: List<String>, onChange: (String) -> Unit) {
+internal fun SettingsChoice(label: String, value: String, choices: List<String>, onChange: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = choices.isNotEmpty()) {
         Text(stringResource(R.string.settings_choice, label, value))
@@ -324,76 +327,3 @@ private fun DiagnosticsSection(actions: DiagnosticsActions) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun UsbSdrSettings(settings: AppSettings, onChange: (AppSettings) -> Unit) {
-    SettingsHeading(stringResource(R.string.settings_input_usb_sdr))
-    val auto = settings.usbGainTenthsDb < 0
-    SettingsSwitch(stringResource(R.string.settings_usb_auto), auto) {
-        onChange(settings.copy(usbGainTenthsDb = if (it) -1 else 0))
-    }
-    if (!auto) {
-        var gain by rememberSaveable { mutableStateOf((settings.usbGainTenthsDb / 10.0).toString()) }
-        fun tenths(text: String): Int? = text.toBigDecimalOrNull()?.takeIf { it.scale() in 0..1 }
-            ?.movePointRight(1)?.takeIf { it.signum() >= 0 && it <= 500.toBigDecimal() }?.toInt()
-        OutlinedTextField(
-            value = gain,
-            onValueChange = { text ->
-                gain = text
-                tenths(text)?.let { onChange(settings.copy(usbGainTenthsDb = it)) }
-            },
-            label = { Text(stringResource(R.string.settings_usb_gain)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            isError = tenths(gain) == null,
-        )
-    }
-    var ppm by rememberSaveable { mutableStateOf(settings.usbPpm.toString()) }
-    OutlinedTextField(
-        value = ppm,
-        onValueChange = { text ->
-            ppm = text
-            text.toIntOrNull()?.let { onChange(settings.copy(usbPpm = it)) }
-        },
-        label = { Text(stringResource(R.string.settings_usb_ppm)) },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        isError = ppm.toIntOrNull() == null,
-    )
-    SettingsSwitch(stringResource(R.string.settings_usb_bias), settings.usbBiasTee) {
-        onChange(settings.copy(usbBiasTee = it))
-    }
-    val ports = listOf(stringResource(R.string.settings_usb_default_port), "A", "B", "C")
-    SettingsChoice(
-        stringResource(R.string.settings_usb_antenna),
-        ports[settings.usbAntenna],
-        ports,
-    ) { onChange(settings.copy(usbAntenna = ports.indexOf(it))) }
-    val off = stringResource(R.string.settings_usb_off)
-    val q = stringResource(R.string.settings_usb_q)
-    SettingsChoice(
-        stringResource(R.string.settings_usb_direct),
-        if (settings.usbDirectSampling == 2) q else off,
-        listOf(off, q),
-    ) { onChange(settings.copy(usbDirectSampling = if (it == q) 2 else 0)) }
-
-    var offset by rememberSaveable { mutableStateOf(settings.usbUpconverterMHz.toString()) }
-    fun setOffset(text: String) {
-        offset = text
-        parseUpconverterMHz(text)?.let { onChange(settings.copy(usbUpconverterMHz = it)) }
-    }
-    OutlinedTextField(
-        value = offset,
-        onValueChange = ::setOffset,
-        label = { Text(stringResource(R.string.settings_usb_offset)) },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        isError = parseUpconverterMHz(offset) == null,
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(onClick = { setOffset(HAM_IT_UP_OFFSET_MHZ.toInt().toString()) }, modifier = Modifier.heightIn(min = MinTouch)) {
-            Text(stringResource(R.string.settings_usb_ham_it_up))
-        }
-        TextButton(onClick = { setOffset("0") }, modifier = Modifier.heightIn(min = MinTouch).widthIn(min = MinTouch)) { Text(stringResource(R.string.settings_usb_none)) }
-    }
-}

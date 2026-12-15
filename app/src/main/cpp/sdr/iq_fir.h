@@ -3,7 +3,10 @@
 #include <math.h>
 
 #define PI 3.14159265358979323846
-enum { HB = 23 };
+// Early folds land near Nyquist. The last two halvings need a wider
+// protected band. Both lengths are 4n-1 for the stride-two symmetric FIR.
+enum { HB_EARLY = 23, HB = 43 };
+typedef struct { float early[HB_EARLY], late[HB]; } halfbands;
 typedef struct { float i, q; } sample;
 
 struct stage {
@@ -55,3 +58,17 @@ static inline sample filter(const sample *x, const float *h, int taps, int strid
     return y;
 }
 
+static inline void design_halfbands(halfbands *h)
+{
+    design(h->early, HB_EARLY, 0.25, 11);
+    design(h->late, HB, 0.25, 11);
+}
+
+static inline int halve(struct stage *st, const halfbands *h, int remaining, sample *x)
+{
+    int taps = remaining > 2 ? HB_EARLY : HB;
+    sample *p = push(st->history, &st->pos, taps, *x);
+    if ((st->odd ^= 1)) return 0;
+    *x = filter(p, remaining > 2 ? h->early : h->late, taps, 2);
+    return 1;
+}

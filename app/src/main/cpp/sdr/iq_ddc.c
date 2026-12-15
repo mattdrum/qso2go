@@ -5,13 +5,14 @@
 #include <string.h>
 
 #include "iq_fir.h"
-enum { AUDIO = 12000, LP = 127, MAX_STAGES = 8 };
+enum { AUDIO = 12000, LP = 319, MAX_STAGES = 8 };
 struct iq_ddc {
     uint32_t rate;
     unsigned stages;
     double step_i, step_q, osc_i, osc_q;
     unsigned ticks, quarter;
-    float half[HB], low[LP];
+    halfbands half;
+    float low[LP];
     struct stage stage[MAX_STAGES];
     sample history[2 * LP];
     unsigned pos;
@@ -54,8 +55,8 @@ iq_ddc *iq_ddc_create(uint32_t in_rate, double shift_hz)
     d->rate = in_rate;
     d->stages = k;
     d->agc = 1;
-    design(d->half, HB, 0.25, 6);
-    design(d->low, LP, 2850.0 / AUDIO, 8);
+    design_halfbands(&d->half);
+    design(d->low, LP, 2850.0 / AUDIO, 11);
     iq_ddc_set_shift(d, shift_hz);
     iq_ddc_reset(d);
     return d;
@@ -99,13 +100,7 @@ size_t iq_ddc_process(iq_ddc *d, const float *iq, size_t n_complex,
 
         unsigned k;
         for (k = 0; k < d->stages; ++k) {
-            struct stage *st = &d->stage[k];
-            sample *p = push(st->history, &st->pos, HB, x);
-            st->odd ^= 1;
-            if (st->odd)
-                break;
-            // All odd taps except the center are zero.
-            x = filter(p, d->half, HB, 2);
+            if (!halve(&d->stage[k], &d->half, d->stages - k, &x)) break;
         }
         if (k != d->stages)
             continue;

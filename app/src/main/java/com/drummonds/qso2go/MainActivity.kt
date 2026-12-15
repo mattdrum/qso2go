@@ -186,10 +186,23 @@ class MainActivity : ComponentActivity() {
     private var usbSdr: UsbSdrController.Opened? = null
     private val usbWorker = Executors.newSingleThreadExecutor()
     private val usbController by lazy { UsbSdrController(this) }
+    private val usbProfiles get() = usbController.profiles
+    private var endedUsb: Pair<String, String>? = null
     private var usbStart by mutableStateOf(UsbStartState.Missing)
     private val usbDevices = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            usbStart = usbController.startState()
+            @Suppress("DEPRECATION")
+            val removed = if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED)
+                intent.getParcelableExtra<android.hardware.usb.UsbDevice>(UsbManager.EXTRA_DEVICE)?.deviceName else null
+            if (removed != null) {
+                val model = usbSdr?.takeIf { it.path == removed }?.info?.model
+                    ?: endedUsb?.takeIf { it.first == removed }?.second
+                if (model != null) {
+                    endedUsb = null
+                    failUsbSdr(getString(R.string.usb_unplugged, model))
+                }
+            }
+            usbStart = usbController.startState(removed)
         }
     }
     private val isSdrInput get() = inputSource == SourcePolicy.ONLINE_SDR || inputSource == SourcePolicy.USB_SDR
@@ -341,7 +354,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             setIntent(intent)
             usbStart = usbController.startState()
-            if (usbSdr == null && !(inputSource == SourcePolicy.USB_SDR && sdrPhase == SdrPhase.Connecting)) {
+            if (state == EarState.Idle && inputSource != SourcePolicy.USB_SDR) {
                 selectSource(SourcePolicy.USB_SDR)
             }
         }
@@ -492,6 +505,8 @@ class MainActivity : ComponentActivity() {
                 if (confirmLog) ConfirmLogWindow()
                 if (showSettings) SettingsScreen(
                     settings, ::updateSettings, ::askGrid, gpsNote = gridNote, online = online,
+                    usbProfile = usbProfiles.profile, usbName = usbProfiles.selected?.label,
+                    onUsbChange = ::updateUsbSettings,
                     diagnostics = DiagnosticsActions(
                         ft4Visible = mode == "FT4",
                         enabled = state == EarState.Idle && !decodeBusy,
@@ -538,6 +553,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MainTab() {
         val receiverLabel = when {
+            inputSource == SourcePolicy.USB_SDR -> usbProfiles.selected?.label ?: stringResource(R.string.setup_tab_empty)
             inputSource != SourcePolicy.ONLINE_SDR -> stringResource(R.string.setup_tab_empty)
             selectedHost.isNotEmpty() -> listings.firstOrNull { it.host == selectedHost }?.name ?: selectedHost
             activeReceiverHost.isNotEmpty() -> stringResource(
@@ -581,6 +597,7 @@ class MainActivity : ComponentActivity() {
         if (state != EarState.Idle) stopAll()
         inputSource = source
         listen.source = listenSource(inputSource)
+        endedUsb = null
         usbError = null
         sourceLabel = getString(when (source) {
             SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
@@ -597,6 +614,24 @@ class MainActivity : ComponentActivity() {
         AlertDialog(modifier = pickerBounds().testTag("source-picker"), onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SourcePolicy.all.forEach { source ->
+                    if (source == SourcePolicy.USB_SDR && usbProfiles.devices.isNotEmpty()) {
+                        Text(inputSourceLabel(source))
+                        usbProfiles.devices.forEach { item ->
+                            val chosen = inputSource == source && usbProfiles.selected?.path == item.path
+                            Button(onClick = {
+                                if (!chosen) {
+                                    selectSource(source)
+                                    usbProfiles.select(item)
+                                    usbStart = usbController.startState()
+                                    sourceLabel = item.model
+                                }
+                                showSourcePicker = false
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), colors = chipColors(chosen)) {
+                                Text(if (item.permitted) item.label else item.label + " · " + stringResource(R.string.usb_permission))
+                            }
+                        }
+                        return@forEach
+                    }
                     Button(onClick = {
                         if (inputSource != source) selectSource(source)
                         showSourcePicker = false
@@ -740,7 +775,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val receiveStatus: @Composable () -> Unit = {
-            Text(
+            if (health != HealthState.UsbFailed || status != usbError) Text(
                 status,
                 Modifier.semantics {
                     heading()
@@ -1345,6 +1380,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateUsbSettings(next: UsbDeviceSettings) {
+        val old = usbProfiles.profile?.settings ?: return
+        val active = usbSdr
+        if (active != null && !active.applyLive(old, next)) {
+            android.widget.Toast.makeText(this, UsbSdrNative.lastError(), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        usbProfiles.update(next)
+    }
+
     private fun startUsbSdr() {
         if (state != EarState.Idle) return
         listen.source = listenSource(inputSource)
@@ -1358,6 +1403,8 @@ class MainActivity : ComponentActivity() {
         sdrPhase = SdrPhase.Connecting
         clearWaterfall()
         resetSourceTimestamps()
+        endedUsb = null
+        usbError = null
         sourceLabel = getString(R.string.settings_input_usb_sdr)
         status = getString(R.string.status_connecting, sourceLabel)
         if (!UsbSdrNative.available) return failUsbSdr(getString(R.string.status_usb_unavailable))
@@ -1402,7 +1449,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun tuneUsbSdr(opened: UsbSdrController.Opened, dialHz: Long): Int {
-        val tuning = usbSdrTuning(dialHz, settings.usbUpconverterMHz)
+        val tuning = usbSdrTuning(dialHz, opened.settings.upconverterMHz,
+            if (opened.settings.ifBandwidth < 600000) 50000L else USB_SDR_IF_OFFSET_HZ)
         return UsbSdrNative.tune(opened.handle, tuning.hardwareCenterHz, tuning.shiftHz)
     }
 
@@ -1411,14 +1459,13 @@ class MainActivity : ComponentActivity() {
         listen.source = listenSource(inputSource)
         // The dial may have changed while waiting for permission or opening the device.
         val hz = parseFrequency(dial) ?: return failUsbSdr(getString(R.string.status_set_dial))
-        val result = UsbSdrNative.configure(
-            opened.handle, settings.usbGainTenthsDb, settings.usbPpm, settings.usbBiasTee,
-            settings.usbDirectSampling, settings.usbAntenna,
-        )
-        if (result < 0) {
+        if (!usbController.connected(opened, settings)) {
+            return failUsbSdr(getString(R.string.usb_unplugged, opened.info.model))
+        }
+        if (!opened.configure()) {
             return failUsbSdr(getString(R.string.status_usb_setup_failed, UsbSdrNative.lastError()))
         }
-        if (tuneUsbSdr(opened, hz) < 0) {
+        if (tuneUsbSdr(opened, hz) < 0 || !opened.afterTune()) {
             return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
         }
         resetSdrAudio()
@@ -1429,7 +1476,12 @@ class MainActivity : ComponentActivity() {
             override fun onAudio(pcm: ShortArray) = audio.accept(12_000, pcm)
 
             override fun onStopped(reason: String) {
-                mainHandler.post { if (gen == sdrGen) failUsbSdr(reason) }
+                mainHandler.post {
+                    if (gen == sdrGen) {
+                        endedUsb = opened.path to opened.info.model
+                        failUsbSdr(reason)
+                    }
+                }
             }
         }
         if (UsbSdrNative.start(opened.handle, sink) < 0) {

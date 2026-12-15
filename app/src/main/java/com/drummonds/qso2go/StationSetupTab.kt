@@ -110,13 +110,13 @@ fun StationSetupTab(model: StationSetupModel, actions: StationSetupActions, modi
                     SetupSelect(
                         label = stringResource(R.string.listening_receiver),
                         value = when {
-                            !onlineSdr -> stringResource(R.string.setup_tab_empty)
+                            !onlineSdr && model.sourceKey != SourcePolicy.USB_SDR -> stringResource(R.string.setup_tab_empty)
                             model.receiverLabel.isBlank() -> stringResource(R.string.setup_tab_automatic)
                             else -> model.receiverLabel
                         },
                         description = stringResource(R.string.receiver_choose),
-                        onClick = actions.onReceiver,
-                        enabled = onlineSdr,
+                        onClick = actions.onReceiver.takeIf { onlineSdr } ?: actions.onSource,
+                        enabled = onlineSdr || model.sourceKey == SourcePolicy.USB_SDR,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }

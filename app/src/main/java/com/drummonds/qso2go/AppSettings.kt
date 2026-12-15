@@ -145,3 +145,8 @@ internal fun isValidGrid(value: String): Boolean =
 
 internal fun isAddressedToStation(item: HeardDecode, callsign: String): Boolean =
     isDirectedToMe(item, callsign)
+
+internal fun AppSettings.migrateUsb() = UsbDeviceSettings(
+    gainTenthsDb = usbGainTenthsDb, ppm = usbPpm, biasTee = usbBiasTee, antenna = usbAntenna,
+    directSampling = usbDirectSampling, upconverterMHz = usbUpconverterMHz,
+)
