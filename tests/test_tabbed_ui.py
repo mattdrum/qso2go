@@ -80,7 +80,10 @@ class TabbedUiTest(unittest.TestCase):
     def test_live_tuning_command_is_observable_and_not_decoder_gated(self):
         s = (ROOT / 'app/src/main/java/com/drummonds/qso2go/KiwiClient.kt').read_text()
         self.assertIn('onText("SDR queued: $command")', s)
-        self.assertIn('java.util.Locale.US', s)
+        # the command text (Locale.US formatting) lives in the shared KiwiTune definition
+        tune = (ROOT / 'app/src/main/java/com/drummonds/qso2go/listen/ListenMode.kt').read_text()
+        self.assertIn('Locale.US', tune)
+        self.assertIn('kiwiTune.command(khz)', s)
 
     def test_old_receiver_pcm_and_retune_settling_are_guarded(self):
         s = ACTIVITY

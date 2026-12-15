@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import com.drummonds.qso2go.listen.ListenSourceKind
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -184,6 +185,7 @@ class MainActivity : ComponentActivity() {
     private val ftContexts = mutableMapOf<Long, FtSlotContext>()
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
+    private val listen by lazy { ListenController(this) }
     private val sstv = SstvController(this)
     @Volatile private var textReceiver: TextModeReceiver? = null
     private var textReceiveToken: Any? = null
@@ -240,13 +242,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        status = getString(R.string.status_idle)
+        status = getString(R.string.listen_idle)
         sourceLabel = getString(R.string.source_mic_not_opened)
         receiverNote = getString(R.string.receiver_initial)
         gridNote = getString(R.string.main_grid_hint)
         ReceiveSession.register(receiveController)
         settings = SettingsStore.load(this)
         inputSource = settings.defaultInput
+        listen.source = listenSource(inputSource)
+        listen.onKiwiTune = { kiwi?.setTune(it) }
         band = settings.defaultBand
         mode = settings.defaultMode
         grid = settings.grid
@@ -277,6 +281,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         ReceiveSession.unregister(receiveController)
         if (!isChangingConfigurations && state != EarState.Idle) stopAll()
+        listen.release()
         super.onDestroy()
     }
 
@@ -449,6 +454,7 @@ class MainActivity : ComponentActivity() {
                         if (inputSource != source) {
                             if (state != EarState.Idle) stopAll()
                             inputSource = source
+                            listen.source = listenSource(source)
                             sdrPhase = SdrPhase.Idle
                             clearWaterfall()
                         }
@@ -488,6 +494,9 @@ class MainActivity : ComponentActivity() {
         val waterfallDescription = stringResource(
             if (expanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand,
         )
+        var showListen by remember { mutableStateOf(false) }
+        if (showListen) ListenSheet(listen) { showListen = false }
+        val dismissed = rememberDismissedSuggestions()
         val waterfallControls: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth(),
@@ -504,6 +513,7 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
+                ListenChip(listen) { showListen = true }
                 if (!textMode && !imageMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
@@ -584,6 +594,7 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (listen.decodersPaused) Text(stringResource(R.string.listen_paused, listen.mode.label), fontSize = 12.sp, maxLines = 1)
             if (inputSource == "Mic" && !micDecodes(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
@@ -605,6 +616,7 @@ class MainActivity : ComponentActivity() {
                         else Modifier.height(waterfallHeightDp(expanded, landscape).dp),
                     )
                     BandStrip(band, dial)
+                    ModeSuggestionChip(dial, mode, dismissed, ::pickMode)
                 }
                 Column(Modifier.weight(1f)) {
                     decoderAvailability()
@@ -620,6 +632,7 @@ class MainActivity : ComponentActivity() {
             receiveStatus()
             waterfallPanel(Modifier.height(waterfallHeightDp(expanded, landscape).dp))
             BandStrip(band, dial)
+            ModeSuggestionChip(dial, mode, dismissed, ::pickMode)
             if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
             Box(Modifier.weight(1f)) { if (imageMode) sstv.Pane() else DecodeList(visible, false) }
@@ -1117,6 +1130,7 @@ class MainActivity : ComponentActivity() {
         if (!row.open) return
         selectedHost = row.host
         inputSource = "Public SDR"
+        listen.source = ListenSourceKind.KIWI
         val plan = receiverSelectionPlan(state, kiwi != null)
         if (plan.stopCurrent) {
             synchronized(sdrLock) {
@@ -1141,6 +1155,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startSdr() {
         if (state != EarState.Idle) return
+        listen.source = ListenSourceKind.KIWI
         askNotificationPermission()
         val hz = parseFrequency(dial)
         if (hz == null) {
@@ -1285,7 +1300,7 @@ class MainActivity : ComponentActivity() {
                     mainHandler.postDelayed(retry, delay)
                 }
             },
-        ).also { it.start(listing, dialKhz(hz)) }
+        ).also { it.setTune(listen.currentTune); it.start(listing, dialKhz(hz)) }
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int, receivedAtMs: Long) {
@@ -1299,6 +1314,12 @@ class MainActivity : ComponentActivity() {
             js8Collectors.forEach { it.window.reset() }
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)), connectionGen)
+        listen.feedAudio(pcm, pcm.size, rate, cwCarrierHz)
+        if (listen.decodersPaused) {
+            resetFtCollectors()
+            js8Collectors.forEach { it.window.reset() }
+            return
+        }
         val twelve = decodeResampler.push(pcm)
         if (supportsSstvReceive(mode)) {
             if (receivedAtMs >= collectAfterMs) sstv.feed(twelve)
@@ -1573,6 +1594,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startListen() {
+        listen.source = ListenSourceKind.MIC
         askNotificationPermission()
         stopPlayback()
         val opened = openMic()
@@ -1593,7 +1615,7 @@ class MainActivity : ComponentActivity() {
         lastSampleMs = now
         lastNonFlatMs = now
         lastDecodeMs = 0L
-        status = getString(R.string.status_listening)
+        status = getString(R.string.listen_mic_status)
         recorder.startRecording()
         Qso2goListeningService.start(this, "Mic", dial)
         restartTextReceiver(SAMPLE_RATE)
@@ -1629,6 +1651,7 @@ class MainActivity : ComponentActivity() {
                 receiver?.feed(buf, n)
                 synchronized(sdrLock) {
                     if (gen == sdrGen) {
+                        listen.feedAudio(buf, n, SAMPLE_RATE, cwCarrierHz)
                         noteSamples(level, receivedAtMs)
                         if (supportsSstvReceive(mode)) {
                             sstv.feed(resampler.push(buf.copyOf(n)))
@@ -1797,6 +1820,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopAll() {
+        listen.stop()
         userStopped = true
         pendingReconnect?.let { mainHandler.removeCallbacks(it) }
         pendingReconnect = null
@@ -1811,7 +1835,7 @@ class MainActivity : ComponentActivity() {
         stopListenNow()
         stopPlayback()
         state = EarState.Idle
-        status = getString(R.string.status_idle)
+        status = getString(R.string.listen_idle)
         sdrPhase = SdrPhase.Idle
         clearWaterfall()
         resetSourceTimestamps()
