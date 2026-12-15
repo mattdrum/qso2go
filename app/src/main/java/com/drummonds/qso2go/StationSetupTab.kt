@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,80 +80,84 @@ class StationSetupActions(
 fun StationSetupTab(model: StationSetupModel, actions: StationSetupActions, modifier: Modifier = Modifier) {
     val focus = LocalFocusManager.current
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 720.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        val wide = rememberLayoutMode() == LayoutMode.Wide
+        FormColumns(
+            if (wide) Modifier else Modifier.widthIn(max = 720.dp),
+            spacing = if (wide) 5.dp else 10.dp,
+            verticalPadding = if (wide) 6.dp else 12.dp,
+            first = {
+                Text(
+                    stringResource(R.string.main_station_setup),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                SetupSection(stringResource(R.string.main_input_source))
+                val onlineSdr = model.sourceKey == SourcePolicy.ONLINE_SDR
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SetupSelect(
+                        label = stringResource(R.string.source_button),
+                        value = stringResource(when (model.sourceKey) {
+                            SourcePolicy.MIC -> R.string.setup_tab_mic
+                            SourcePolicy.ONLINE_SDR -> R.string.setup_tab_online
+                            SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
+                            SourcePolicy.USB -> R.string.source_usb_unavailable
+                            else -> R.string.setup_tab_empty
+                        }),
+                        description = stringResource(R.string.source_choose),
+                        onClick = actions.onSource,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    SetupSelect(
+                        label = stringResource(R.string.listening_receiver),
+                        value = when {
+                            !onlineSdr -> stringResource(R.string.setup_tab_empty)
+                            model.receiverLabel.isBlank() -> stringResource(R.string.setup_tab_automatic)
+                            else -> model.receiverLabel
+                        },
+                        description = stringResource(R.string.receiver_choose),
+                        onClick = actions.onReceiver,
+                        enabled = onlineSdr,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+                SetupCaption(
+                    stringResource(if (model.onlineAvailable) R.string.setup_tab_source_hint else R.string.setup_tab_offline),
+                    error = !model.onlineAvailable,
+                )
+                SetupSection(stringResource(R.string.setup_tab_band_mode))
+                SetupSelect(
+                    label = stringResource(R.string.tune_band),
+                    value = model.band,
+                    description = stringResource(R.string.tune_choose_band, model.band),
+                    onClick = actions.onBand,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SetupSelect(
+                        label = stringResource(R.string.setup_tab_family),
+                        value = model.family.label,
+                        description = stringResource(R.string.setup_tab_choose_family),
+                        onClick = actions.onFamily,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    val js8 = model.family.id == "JS8"
+                    val canPick = js8 || ModeFamilies.showsModePicker(model.family, model.band)
+                    SetupSelect(
+                        label = stringResource(if (js8) R.string.setup_tab_speed else R.string.decode_mode),
+                        value = when {
+                            js8 -> model.js8Choice
+                            canPick -> model.mode
+                            else -> ModeFamilies.defaultModeFor(model.family, model.band)
+                        },
+                        description = stringResource(if (js8) R.string.setup_tab_choose_speed else R.string.setup_tab_choose_mode),
+                        onClick = actions.onMode,
+                        enabled = canPick,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            },
         ) {
-            Text(
-                stringResource(R.string.main_station_setup),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            SetupSection(stringResource(R.string.main_input_source))
-            val onlineSdr = model.sourceKey == SourcePolicy.ONLINE_SDR
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SetupSelect(
-                    label = stringResource(R.string.source_button),
-                    value = stringResource(when (model.sourceKey) {
-                        SourcePolicy.MIC -> R.string.setup_tab_mic
-                        SourcePolicy.ONLINE_SDR -> R.string.setup_tab_online
-                        SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
-                        SourcePolicy.USB -> R.string.source_usb_unavailable
-                        else -> R.string.setup_tab_empty
-                    }),
-                    description = stringResource(R.string.source_choose),
-                    onClick = actions.onSource,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                SetupSelect(
-                    label = stringResource(R.string.listening_receiver),
-                    value = when {
-                        !onlineSdr -> stringResource(R.string.setup_tab_empty)
-                        model.receiverLabel.isBlank() -> stringResource(R.string.setup_tab_automatic)
-                        else -> model.receiverLabel
-                    },
-                    description = stringResource(R.string.receiver_choose),
-                    onClick = actions.onReceiver,
-                    enabled = onlineSdr,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-            SetupCaption(
-                stringResource(if (model.onlineAvailable) R.string.setup_tab_source_hint else R.string.setup_tab_offline),
-                error = !model.onlineAvailable,
-            )
-            SetupSection(stringResource(R.string.setup_tab_band_mode))
-            SetupSelect(
-                label = stringResource(R.string.tune_band),
-                value = model.band,
-                description = stringResource(R.string.tune_choose_band, model.band),
-                onClick = actions.onBand,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SetupSelect(
-                    label = stringResource(R.string.setup_tab_family),
-                    value = model.family.label,
-                    description = stringResource(R.string.setup_tab_choose_family),
-                    onClick = actions.onFamily,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                val js8 = model.family.id == "JS8"
-                val canPick = js8 || ModeFamilies.showsModePicker(model.family, model.band)
-                SetupSelect(
-                    label = stringResource(if (js8) R.string.setup_tab_speed else R.string.decode_mode),
-                    value = when {
-                        js8 -> model.js8Choice
-                        canPick -> model.mode
-                        else -> ModeFamilies.defaultModeFor(model.family, model.band)
-                    },
-                    description = stringResource(if (js8) R.string.setup_tab_choose_speed else R.string.setup_tab_choose_mode),
-                    onClick = actions.onMode,
-                    enabled = canPick,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
+            if (wide) SetupSection(stringResource(R.string.tune_dial))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SetupDial(model.dial, actions.onDialApply, Modifier.weight(1f))
                 val description = stringResource(R.string.tune_choose_dial)
@@ -163,11 +166,15 @@ fun StationSetupTab(model: StationSetupModel, actions: StationSetupActions, modi
                     modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
                 ) { Text(stringResource(R.string.tune_dials)) }
             }
-            SetupCaption(model.dialBanner)
+            val tune = if (wide) tuneFor(model.mode, model.band) else null
+            val explanation = if (tune != null && tune.banner == model.dialBanner) {
+                tune.shortBanner
+            } else model.dialBanner
+            SetupCaption(explanation)
             Button(
                 onClick = { focus.clearFocus(); actions.onStart() },
                 enabled = model.problem == null && !model.listening,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 52.dp),
             ) { Text(stringResource(R.string.main_start_receive), style = MaterialTheme.typography.titleMedium) }
             val hint = when (model.problem) {
                 SetupProblem.UsbMissing -> R.string.setup_usb_missing

@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -46,6 +45,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -387,7 +389,7 @@ class MainActivity : ComponentActivity() {
     )
 
     @Composable
-    private fun Screen() {
+    internal fun Screen() {
         LaunchedEffect(Unit) {
             while (true) {
                 healthNowMs = System.currentTimeMillis()
@@ -407,7 +409,7 @@ class MainActivity : ComponentActivity() {
             ReceiveGridPolicy.resolve(inputSource, settings.grid, listings.firstOrNull { it.host == receiverHost })
         }
         val health = currentHealth()
-        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val landscape = rememberLayoutMode() == LayoutMode.Wide
         BackHandler(enabled = state != EarState.Idle && !showSettings) { moveTaskToBack(true) }
         val keepScreenOn = state != EarState.Idle && settings.keepScreenOn
         LaunchedEffect(keepScreenOn) {
@@ -434,7 +436,11 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                 ) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = 16.dp)) {
+                    val listBounds = if (landscape && (activeTab == "History" || activeTab == "Log")) {
+                        Modifier.wrapContentWidth().widthIn(max = 800.dp)
+                    } else Modifier
+                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                        .padding(horizontal = if (landscape && activeTab == "Map") 0.dp else 16.dp).then(listBounds)) {
                         val tabState = rememberSaveableStateHolder()
                         tabState.SaveableStateProvider(activeTab) {
                             when (activeTab) {
@@ -571,8 +577,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun SourcePicker() {
-        AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
-            Column {
+        AlertDialog(modifier = pickerBounds().testTag("source-picker"), onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 SourcePolicy.all.forEach { source ->
                     Button(onClick = {
                         if (inputSource != source) selectSource(source)
@@ -603,8 +609,10 @@ class MainActivity : ComponentActivity() {
                 } else null,
             )
         }
-        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        var rxOnly by rememberSaveable { mutableStateOf(false) }
+        val landscape = rememberLayoutMode() == LayoutMode.Wide
+        val textMode = supportsTextReceive(mode)
+        val filterOn = !textMode && settings.rxFilterOn
+        val toggleFilter = { updateSettings(settings.copy(rxFilterOn = !settings.rxFilterOn)) }
         val rxOffsetHz = settings.rxOffsetHz
         val entries = remember(heard, band, mode, dial) { decodesForContext(heard, band, mode, dial) }
         val markers = remember(entries, settings.callsign) {
@@ -617,9 +625,8 @@ class MainActivity : ComponentActivity() {
                 .take(30)
                 .toList()
         }
-        val textMode = supportsTextReceive(mode)
-        val visible = remember(entries, rxOnly, rxOffsetHz) {
-            if (rxOnly && !textMode) entries.filter { item ->
+        val visible = remember(entries, filterOn, rxOffsetHz) {
+            if (filterOn) entries.filter { item ->
                 item.audioHz?.let { it in (rxOffsetHz - 100)..(rxOffsetHz + 100) } == true
             } else entries
         }
@@ -634,7 +641,7 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(
+                if (!landscape) TextButton(
                     onClick = { updateSettings(settings.copy(waterfallCompact = expanded)) },
                     modifier = Modifier.heightIn(min = MinTouch).semantics { contentDescription = waterfallDescription },
                     contentPadding = PaddingValues(horizontal = 8.dp),
@@ -644,7 +651,7 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
-                if (!textMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
+                if (!textMode) RxFilterChip(filterOn, toggleFilter)
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
                         Js8Stats.compactSummary(settings.js8Speeds)
@@ -680,7 +687,10 @@ class MainActivity : ComponentActivity() {
                 WaterfallView(
                     waterfall.bitmap, waterfallTick, rxOffsetHz, markers, LocalNight.current,
                     state == EarState.Listening,
-                    onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
+                    showRxOffset = filterOn,
+                    onSetOffset = {
+                        if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it))
+                    },
                     textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
                         textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
                     modifier = Modifier.fillMaxSize(),
@@ -739,22 +749,37 @@ class MainActivity : ComponentActivity() {
                 Text(stringResource(R.string.receive_decoder_unavailable, mode), color = MaterialTheme.colorScheme.primary)
             }
         }
+        // Move the same composition so filter and selection state survive pane changes.
+        val results = remember {
+            movableContentOf<List<HeardDecode>> { rows -> DecodeList(rows, false) }
+        }
         if (landscape) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(0.45f)) {
                     banner()
-                    waterfallControls()
-                    receiveStatus()
-                    waterfallPanel(
-                        if (expanded) Modifier.weight(1f)
-                        else Modifier.height(waterfallHeightDp(expanded, landscape).dp),
-                    )
+                    if (textMode || mode == "JS8") {
+                        if (!textMode) waterfallControls()
+                        receiveStatus()
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RxFilterChip(filterOn, toggleFilter)
+                            Column(Modifier.weight(1f)) { receiveStatus() }
+                        }
+                    }
+                    waterfallPanel(Modifier.weight(1f).heightIn(min = 120.dp))
                     BandStrip(band, dial)
                 }
-                Column(Modifier.weight(1f)) {
-                    decoderAvailability()
-                    if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.45f)
-                    Box(Modifier.weight(1f)) { DecodeList(visible, false) }
+                Column(Modifier.weight(0.55f).fillMaxSize()) {
+                    val replacement = LocalReceiveRightPaneOverride.current
+                    if (replacement != null) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { replacement() }
+                    } else {
+                        if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
+                        decoderAvailability()
+                        Box(Modifier.weight(1f)) { results(visible) }
+                    }
+                    ReceiveTxBarSlot()
                 }
             }
             return
@@ -767,7 +792,11 @@ class MainActivity : ComponentActivity() {
             BandStrip(band, dial)
             if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
-            Box(Modifier.weight(1f)) { DecodeList(visible, false) }
+            // Keep the outer column's 4 dp spacing away from the collapsed slot.
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f)) { results(visible) }
+                ReceiveTxBarSlot()
+            }
         }
     }
 
@@ -807,7 +836,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.heightIn(min = MinTouch),
                 )
                 listOf(TextDecoderMode.BPSK31, TextDecoderMode.QPSK31, TextDecoderMode.BPSK63).forEach { submode ->
-                    FilterChip(selected = pskSubmode == submode, onClick = {
+                    FilterChip(modifier = Modifier.heightIn(min = MinTouch), selected = pskSubmode == submode, onClick = {
                         if (pskSubmode != submode) {
                             pskSubmode = submode
                             restartTextReceiver()
@@ -820,11 +849,11 @@ class MainActivity : ComponentActivity() {
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { setTextCarrier(textCarrierHz - 10) }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.text_carrier_down)) }
             TextButton(onClick = { setTextCarrier(textCarrierHz + 10) }, modifier = Modifier.heightIn(min = MinTouch)) { Text(stringResource(R.string.text_carrier_up)) }
-            FilterChip(selected = textAfc, onClick = {
+            FilterChip(modifier = Modifier.heightIn(min = MinTouch), selected = textAfc, onClick = {
                 textAfc = !textAfc
                 textReceiver?.configure(textDecoderSettings())
             }, label = { Text(stringResource(if (textAfc) R.string.text_afc_on else R.string.text_afc_off)) })
-            FilterChip(selected = textSquelch, onClick = {
+            FilterChip(modifier = Modifier.heightIn(min = MinTouch), selected = textSquelch, onClick = {
                 textSquelch = !textSquelch
                 textReceiver?.configure(textDecoderSettings())
             }, label = { Text(stringResource(if (textSquelch) R.string.text_squelch_on else R.string.text_squelch_off)) })
@@ -870,9 +899,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ConfirmLogWindow() {
-        var date by remember { mutableStateOf("") }
-        var time by remember { mutableStateOf("") }
-        var confirmedGrid by remember { mutableStateOf("") }
+        var date by rememberSaveable { mutableStateOf("") }
+        var time by rememberSaveable { mutableStateOf("") }
+        var confirmedGrid by rememberSaveable { mutableStateOf("") }
         val item = selectedHeard ?: return
         var deviceUtcMillis by remember { mutableStateOf(System.currentTimeMillis()) }
         androidx.compose.runtime.DisposableEffect(Unit) {
@@ -890,7 +919,7 @@ class MainActivity : ComponentActivity() {
         val validTime = Regex("\\d{2}:\\d{2}:\\d{2}").matches(time) && runCatching { java.time.LocalTime.parse(time) }.isSuccess
         val normalizedGrid = confirmedGrid.trim().uppercase()
         val validGrid = normalizedGrid.isEmpty() || Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2})?").matches(normalizedGrid)
-        AlertDialog(onDismissRequest = { confirmLog = false }, title = { Text(stringResource(R.string.confirm_title)) }, text = {
+        AlertDialog(modifier = pickerBounds().testTag("confirm-log"), onDismissRequest = { confirmLog = false }, title = { Text(stringResource(R.string.confirm_title)) }, text = {
             Column(Modifier.verticalScroll(remember { ScrollState(0) }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.confirm_warning))
                 Text(stringResource(R.string.confirm_contact, displayHeardCall(item.callsign, item.mode), item.band.orEmpty(), item.mode.orEmpty(), item.dialMhz.orEmpty()))
@@ -951,9 +980,10 @@ class MainActivity : ComponentActivity() {
         }
         val selection = if (js8) ModeFamilies.js8ChoiceFor(settings.js8Speeds) else mode
         val count = families.size + choices.size + (if (choices.isEmpty()) 0 else 1)
-        val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
+        val bounds = if (rememberLayoutMode() == LayoutMode.Wide) Modifier
+            else Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp)
         PickerSheet(stringResource(R.string.mode_family_heading), dismiss) {
-            ScrollHintList(count, Modifier.heightIn(max = maxHeight)) {
+            ScrollHintList(count, bounds) {
                 items(families) { candidate ->
                     val hint = when (candidate.id) {
                         "JS8" -> stringResource(R.string.mode_speed_count, allJs8Speeds.size)

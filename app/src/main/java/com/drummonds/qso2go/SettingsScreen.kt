@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -73,74 +71,75 @@ fun SettingsScreen(
     }
     var gridDraft by rememberSaveable(settings.grid) { mutableStateOf(settings.grid) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier.statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.settings_title),
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.settings_close))
+        FormColumns(
+            Modifier.statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 16.dp),
+            spacing = 8.dp, verticalPadding = 16.dp,
+            first = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.settings_title),
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.settings_close))
+                    }
                 }
-            }
-            SettingsHeading(stringResource(R.string.settings_station))
-            CallsignField(settings.callsign) { onChange(settings.copy(callsign = it)) }
-            GridWithGps(
-                grid = gridDraft,
-                onGridChange = {
-                    gridDraft = it
-                    if (it.isEmpty() || isValidGrid(it)) onChange(settings.copy(grid = it))
-                },
-                gpsNote = gpsNote,
-                onUpdateGps = onUseLocation,
-            )
-            SettingsSwitch(stringResource(R.string.settings_startup_gps), settings.gridFromLocation) {
-                onChange(settings.copy(gridFromLocation = it))
-            }
+                SettingsHeading(stringResource(R.string.settings_station))
+                CallsignField(settings.callsign) { onChange(settings.copy(callsign = it)) }
+                GridWithGps(
+                    grid = gridDraft,
+                    onGridChange = {
+                        gridDraft = it
+                        if (it.isEmpty() || isValidGrid(it)) onChange(settings.copy(grid = it))
+                    },
+                    gpsNote = gpsNote,
+                    onUpdateGps = onUseLocation,
+                )
+                SettingsSwitch(stringResource(R.string.settings_startup_gps), settings.gridFromLocation) {
+                    onChange(settings.copy(gridFromLocation = it))
+                }
 
-            SettingsHeading(stringResource(R.string.settings_receive_defaults))
-            val inputs = SourcePolicy.all.filter { SourcePolicy.isSelectable(it, online) }
-            val labels = inputs.map { inputSourceLabel(it) }
-            SettingsChoice(
-                stringResource(R.string.settings_default_input),
-                inputSourceLabel(settings.defaultInput),
-                labels,
-            ) { onChange(settings.copy(defaultInput = inputs[labels.indexOf(it)])) }
-            SettingsChoice(stringResource(R.string.settings_default_band), settings.defaultBand, bands()) { band ->
-                val modes = modesOn(band)
-                val mode = settings.defaultMode.takeIf { it in modes } ?: modes.firstOrNull() ?: settings.defaultMode
-                onChange(settings.copy(defaultBand = band, defaultMode = mode))
-            }
-            SettingsChoice(stringResource(R.string.settings_default_mode), settings.defaultMode, modesOn(settings.defaultBand)) {
-                onChange(settings.copy(defaultMode = it))
-            }
+                SettingsHeading(stringResource(R.string.settings_receive_defaults))
+                val inputs = SourcePolicy.all.filter { SourcePolicy.isSelectable(it, online) }
+                val labels = inputs.map { inputSourceLabel(it) }
+                SettingsChoice(
+                    stringResource(R.string.settings_default_input),
+                    inputSourceLabel(settings.defaultInput),
+                    labels,
+                ) { onChange(settings.copy(defaultInput = inputs[labels.indexOf(it)])) }
+                SettingsChoice(stringResource(R.string.settings_default_band), settings.defaultBand, bands()) { band ->
+                    val modes = modesOn(band)
+                    val mode = settings.defaultMode.takeIf { it in modes } ?: modes.firstOrNull() ?: settings.defaultMode
+                    onChange(settings.copy(defaultBand = band, defaultMode = mode))
+                }
+                SettingsChoice(stringResource(R.string.settings_default_mode), settings.defaultMode, modesOn(settings.defaultBand)) {
+                    onChange(settings.copy(defaultMode = it))
+                }
 
-            UsbSdrSettings(settings, onChange)
+                UsbSdrSettings(settings, onChange)
 
-            SettingsHeading(stringResource(R.string.settings_display))
-            SettingsSwitch(stringResource(R.string.settings_night_mode), settings.nightMode) {
-                onChange(settings.copy(nightMode = it))
-            }
-            SettingsSwitch(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn) {
-                onChange(settings.copy(keepScreenOn = it))
-            }
-            SettingsSwitch(stringResource(R.string.settings_compact_history), settings.compactHistory) {
-                onChange(settings.copy(compactHistory = it))
-            }
-            SettingsSwitch(stringResource(R.string.settings_group_history), settings.groupByCallsign) {
-                onChange(settings.copy(groupByCallsign = it))
-            }
-
+                SettingsHeading(stringResource(R.string.settings_display))
+                SettingsSwitch(stringResource(R.string.settings_night_mode), settings.nightMode) {
+                    onChange(settings.copy(nightMode = it))
+                }
+                SettingsSwitch(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn) {
+                    onChange(settings.copy(keepScreenOn = it))
+                }
+                SettingsSwitch(stringResource(R.string.settings_compact_history), settings.compactHistory) {
+                    onChange(settings.copy(compactHistory = it))
+                }
+                SettingsSwitch(stringResource(R.string.settings_group_history), settings.groupByCallsign) {
+                    onChange(settings.copy(groupByCallsign = it))
+                }
+            },
+        ) {
             SettingsHeading(stringResource(R.string.settings_js8))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (speed in allJs8Speeds) {
                     val selected = speed in settings.js8Speeds
                     FilterChip(
+                        modifier = Modifier.heightIn(min = 48.dp),
                         selected = selected,
                         enabled = !selected || settings.js8Speeds.size > 1,
                         onClick = { onChange(settings.copy(js8Speeds = toggleJs8Speed(settings.js8Speeds, speed))) },
@@ -180,9 +179,10 @@ fun SettingsScreen(
             }
 
             SettingsHeading(stringResource(R.string.settings_history_limit))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (limit in listOf(100, 250, 500, 1000)) {
                     FilterChip(
+                        modifier = Modifier.heightIn(min = 48.dp),
                         selected = limit == settings.historyLimit,
                         onClick = { onChange(settings.copy(historyLimit = limit)) },
                         label = { Text(stringResource(R.string.settings_limit_option, limit)) },
@@ -232,7 +232,7 @@ private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) 
 
 @Composable
 private fun SettingsChoice(label: String, value: String, choices: List<String>, onChange: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = choices.isNotEmpty()) {
         Text(stringResource(R.string.settings_choice, label, value))
     }

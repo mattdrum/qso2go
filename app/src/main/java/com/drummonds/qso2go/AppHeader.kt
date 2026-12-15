@@ -68,7 +68,7 @@ internal fun AppHeader(
     dial: String,
     state: EarState,
     sourceLabel: String,
-    landscape: Boolean,
+    wide: Boolean,
     onTab: (String) -> Unit,
     onNightToggle: () -> Unit,
     onSettings: () -> Unit,
@@ -178,7 +178,7 @@ internal fun AppHeader(
                 HeaderStatus.Connecting -> colors.tertiary
                 HeaderStatus.NoSignal -> colors.error
             },
-            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
     val stop: @Composable () -> Unit = {
@@ -205,14 +205,14 @@ internal fun AppHeader(
         ) {
             menu()
             station(Modifier.weight(1f))
-            if (landscape) {
+            if (wide) {
                 tuning(Modifier.weight(1.3f))
                 if (active) source(Modifier.weight(0.8f))
             }
             clockAndState()
-            if (landscape && active) stop()
+            if (wide && active) stop()
         }
-        if (!landscape) {
+        if (!wide) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val sourceWidth = maxWidth * 0.4f
                 Row(

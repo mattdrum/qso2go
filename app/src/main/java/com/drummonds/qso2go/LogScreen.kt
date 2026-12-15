@@ -65,6 +65,7 @@ fun LogScreen(
     var rawAdif by rememberSaveable { mutableStateOf(false) }
     var editingIndex by remember(stored) { mutableStateOf<Int?>(null) }
 
+    val wide = rememberLayoutMode() == LayoutMode.Wide
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -77,13 +78,33 @@ fun LogScreen(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(top = 12.dp).semantics { heading() },
                 )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQuery,
-                    label = { Text(stringResource(R.string.log_search)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
+                val search: @Composable (Modifier) -> Unit = { bounds ->
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        label = { Text(stringResource(R.string.log_search)) },
+                        modifier = bounds,
+                        singleLine = true,
+                    )
+                }
+                val rawToggle: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = LogTouchSize)
+                            .toggleable(value = rawAdif, role = Role.Checkbox) { rawAdif = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = rawAdif, onCheckedChange = null)
+                        Text(stringResource(R.string.log_raw))
+                    }
+                }
+                if (wide) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        search(Modifier.weight(1f))
+                        rawToggle()
+                    }
+                } else search(Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onShare, Modifier.weight(1f).heightIn(min = LogTouchSize)) {
                         Text(stringResource(R.string.log_share))
@@ -96,16 +117,7 @@ fun LogScreen(
                 if (hasLegacy) {
                     Text(stringResource(R.string.log_legacy_warning), style = MaterialTheme.typography.bodySmall)
                 }
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = LogTouchSize)
-                        .toggleable(value = rawAdif, role = Role.Checkbox) { rawAdif = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Checkbox(checked = rawAdif, onCheckedChange = null)
-                    Text(stringResource(R.string.log_raw))
-                }
+                if (!wide) rawToggle()
                 if (rows.isEmpty()) {
                     Text(stringResource(if (query.isBlank()) R.string.log_empty else R.string.log_no_matches))
                 }
@@ -216,6 +228,7 @@ private fun EditQsoDialog(
 
     if (confirmDelete) {
         AlertDialog(
+            modifier = pickerBounds(),
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.log_delete_confirm)) },
             confirmButton = {
@@ -229,6 +242,7 @@ private fun EditQsoDialog(
         )
     } else {
         AlertDialog(
+            modifier = pickerBounds(),
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.log_edit)) },
             text = {

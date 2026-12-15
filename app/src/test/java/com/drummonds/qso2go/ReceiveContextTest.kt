@@ -8,9 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiveContextTest {
-    @Test fun waterfallHeightUsesCompactStripInBothOrientations() {
+    @Test fun compactStripOnlyAppliesToPortrait() {
         assertEquals(56, waterfallHeightDp(expanded = false, landscape = false))
-        assertEquals(56, waterfallHeightDp(expanded = false, landscape = true))
+        assertEquals(0, waterfallHeightDp(expanded = false, landscape = true))
     }
 
     @Test fun expandedWaterfallHasFixedPortraitHeightAndFillsLandscape() {

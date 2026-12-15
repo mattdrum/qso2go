@@ -2,6 +2,8 @@
 package com.drummonds.qso2go
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +41,7 @@ fun SetupScreen(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.statusBarsPadding().navigationBarsPadding().displayCutoutPadding().imePadding()
+                .then(if (rememberLayoutMode() == LayoutMode.Wide) Modifier.wrapContentWidth().widthIn(max = 520.dp) else Modifier)
                 .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

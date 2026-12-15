@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drummonds.qso2go.HeardDecode
 import com.drummonds.qso2go.R
+import com.drummonds.qso2go.LayoutMode
+import com.drummonds.qso2go.rememberLayoutMode
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -248,7 +250,8 @@ fun GridMapScreen(
     val fieldLabelSize = remember(measurer) { measurer.measure("AA", FieldText, softWrap = false).size }
     val stats = model.stats
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
-        val detailsHeight = maxHeight * 0.42f
+        val wide = rememberLayoutMode() == LayoutMode.Wide
+        val details = Modifier.fillMaxWidth(if (wide) 0.52f else 1f).heightIn(max = maxHeight * 0.42f)
         Canvas(
             Modifier.fillMaxSize()
                 .onSizeChanged { viewport = it }
@@ -381,15 +384,15 @@ fun GridMapScreen(
             }
         }
 
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (selected != null) {
                 StationDetails(
-                    selected, dial, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    selected, dial, model.myPosition, details,
                     backToGrid = sheetGrid != null,
                 ) { selectedCall = null }
             } else if (sheetGrid != null) {
                 GridDetails(
-                    sheetGrid, entries, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    sheetGrid, entries, model.myPosition, details,
                     close = { selectedGrid = null },
                     select = { selectedCall = it.call },
                 )
@@ -414,7 +417,7 @@ private fun <T> MapPicker(
             selected = expanded,
             onClick = { expanded = true },
             label = { Text(caption, fontSize = 12.sp) },
-            modifier = Modifier.semantics { contentDescription = caption },
+            modifier = Modifier.heightIn(min = MapTouch).semantics { contentDescription = caption },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (choice in choices) {
@@ -437,7 +440,7 @@ private fun MapToggle(
 ) {
     FilterChip(
         selected = enabled, onClick = toggle, label = { Text(label, fontSize = 12.sp) },
-        modifier = modifier.semantics { contentDescription = description },
+        modifier = modifier.heightIn(min = MapTouch).semantics { contentDescription = description },
     )
 }
 
@@ -519,7 +522,7 @@ private fun GridDetails(
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 for (entry in entries) {
                     val station = entry.station
-                    val rowModifier = if (station != null) Modifier.clickable { select(station) } else Modifier
+                    val rowModifier = if (station != null) Modifier.heightIn(min = MapTouch).clickable { select(station) } else Modifier
                     Column(rowModifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
