@@ -21,11 +21,13 @@ object UsbSdrNative {
     external fun open(kind: Int, fd: Int): Long
     external fun lastError(): String
     external fun deviceName(handle: Long): String
+    external fun setCorrection(handle: Long, dcRemoval: Boolean, iqBalance: Boolean): Int
     external fun tunerGains(handle: Long): IntArray
     external fun antennas(handle: Long): Array<String>
     external fun configure(
         handle: Long, gainTenthsDb: Int, ppm: Int, biasTee: Boolean, directSampling: Int, antenna: Int,
     ): Int
+    external fun setCorrection(handle: Long, dcRemoval: Boolean, iqBalance: Boolean): Int
     external fun tune(handle: Long, hardwareCenterHz: Long, shiftHz: Double): Int
     external fun setDemod(
         handle: Long, mode: Int, bandwidthHz: Int, cwPitchHz: Int, offsetHz: Double,

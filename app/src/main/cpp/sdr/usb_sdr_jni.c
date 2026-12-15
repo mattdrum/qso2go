@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "iq_ddc.h"
+#include "iq_correct.h"
 #include "iq_source.h"
 #include "iq_demod.h"
 #include <math.h>
@@ -15,6 +16,8 @@
 typedef struct {
     iq_source *source;
     iq_ddc *ddc;
+    iq_correct correction;
+    float corrected[2 * 32768];
     pthread_mutex_t control, dsp;
     double shift, offset;
     iq_demod *demod;
@@ -114,6 +117,8 @@ JNIEXPORT jlong JNICALL JNI_METHOD(open)(JNIEnv *env, jobject thiz, jint kind, j
     if (pthread_key_create(&r->attachment, detach))
         goto destroy_dsp;
     r->source = source;
+    // Both tuners deliver complex zero-centred IQ vulnerable to images.
+    iq_correct_init(&r->correction, source->ops->sample_rate(source), 1, 1);
     return (jlong)((uintptr_t)r >> 1);
 
 destroy_dsp:
@@ -182,6 +187,17 @@ JNIEXPORT jint JNICALL JNI_METHOD(configure)(JNIEnv *env, jobject thiz, jlong ha
     return rc;
 }
 
+JNIEXPORT jint JNICALL JNI_METHOD(setCorrection)(JNIEnv *env, jobject thiz, jlong handle,
+        jboolean dcRemoval, jboolean iqBalance)
+{
+    receiver *r = from_handle(handle);
+    if (!r) return -1;
+    pthread_mutex_lock(&r->dsp);
+    iq_correct_init(&r->correction, r->source->ops->sample_rate(r->source), dcRemoval, iqBalance);
+    pthread_mutex_unlock(&r->dsp);
+    return 0;
+}
+
 JNIEXPORT jint JNICALL JNI_METHOD(tune)(JNIEnv *env, jobject thiz, jlong handle,
                                         jlong center, jdouble shift)
 {
@@ -192,6 +208,8 @@ JNIEXPORT jint JNICALL JNI_METHOD(tune)(JNIEnv *env, jobject thiz, jlong handle,
     int rc = r->source->ops->set_center(r->source, center < 0 ? 0 : (uint64_t)center);
     if (rc == 0) {
         pthread_mutex_lock(&r->dsp);
+        iq_correct_init(&r->correction, r->source->ops->sample_rate(r->source),
+                        r->correction.dc, r->correction.balance);
         r->shift = shift;
         if (r->ddc)
             iq_ddc_set_shift(r->ddc, shift);
@@ -281,6 +299,8 @@ static void on_iq(void *user, const float *iq, size_t count)
     receiver *r = user;
     size_t cap = sizeof r->pcm / sizeof r->pcm[0];
     size_t limit = cap * (r->source->ops->sample_rate(r->source) / 12000);
+    size_t room = sizeof r->corrected / (2 * sizeof(float));
+    if (limit > room) limit = room;
     JNIEnv *env = callback_env(r);
     if (!env) return;
     while (count) {
@@ -289,9 +309,10 @@ static void on_iq(void *user, const float *iq, size_t count)
         jobject sink = NULL;
         jmethodID method = NULL;
         pthread_mutex_lock(&r->dsp);
-        size_t n = iq_ddc_process(r->ddc, iq, chunk, r->pcm, cap);
+        iq_correct_process(&r->correction, iq, r->corrected, chunk);
+        size_t n = iq_ddc_process(r->ddc, r->corrected, chunk, r->pcm, cap);
         if (r->demod && r->demod_sink) {
-            m = iq_demod_process(r->demod, iq, chunk, r->demod_pcm, 4 * cap);
+            m = iq_demod_process(r->demod, r->corrected, chunk, r->demod_pcm, 4 * cap);
             // Keep the callback target alive across a concurrent sink change.
             sink = (*env)->NewLocalRef(env, r->demod_sink);
             method = r->demod_audio;

@@ -43,6 +43,7 @@ struct iq_source_ops {
     int (*configure)(iq_source *, int gain_tenths /* <0 auto */, int ppm,
                      int bias_tee, int direct_sampling, int antenna);
     int (*set_center)(iq_source *, uint64_t hz);
+    int (*set_option)(iq_source *, const char *key, int on); // optional, NULL if unsupported
     int (*start)(iq_source *, iq_sink_fn, iq_stopped_fn, void *user);
     void (*stop)(iq_source *);
     void (*close)(iq_source *);
