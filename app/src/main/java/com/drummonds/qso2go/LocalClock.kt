@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -15,15 +16,14 @@ fun localClock(utc: String, utcDate: String?, zone: ZoneId = ZoneId.systemDefaul
     return DateTimeFormatter.ofPattern(pattern, java.util.Locale.US).format(shown)
 }
 
-private val arrivalClockFormat = DateTimeFormatter.ofPattern("HHmmss", java.util.Locale.ROOT)
+private val arrivalClockFormat = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
 internal fun receiveClock(utc: String, utcDate: String?, zone: ZoneId = ZoneId.systemDefault()): String? =
     localArrival(utc, utcDate, zone)?.format(arrivalClockFormat)
 
 private fun localArrival(utc: String, utcDate: String?, zone: ZoneId): java.time.ZonedDateTime? {
     val time = runCatching { LocalTime.parse(utc) }.getOrNull() ?: return null
-    val date = utcDate?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
-        ?: LocalDate.now(ZoneOffset.UTC)
+    val date = if (utcDate == null) LocalDate.now(ZoneOffset.UTC) else parseUtcDate(utcDate) ?: return null
     return date.atTime(time).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
 }
 
@@ -44,4 +44,24 @@ internal fun clockLabel(epochMs: Long, local: Boolean, zone: ZoneId = ZoneId.sys
 }
 
 internal fun decodeClock(utc: String, utcDate: String?, local: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
-    (if (local) receiveClock(utc, utcDate, zone) else null) ?: utc.replace(":", "")
+    receiveClock(utc, utcDate, if (local) zone else ZoneOffset.UTC) ?: utc
+
+private fun parseUtcDate(value: String): LocalDate? =
+    runCatching { LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
+
+internal fun decodeAgeLabel(utc: String, utcDate: String?, nowMs: Long): String {
+    val time = runCatching { LocalTime.parse(utc) }.getOrNull() ?: return ""
+    val now = Instant.ofEpochMilli(nowMs)
+    val date = if (utcDate == null) now.atOffset(ZoneOffset.UTC).toLocalDate() else parseUtcDate(utcDate) ?: return ""
+    val received = date.atTime(time).toInstant(ZoneOffset.UTC)
+    var seconds = Duration.between(received, now).seconds
+    // Undated decodes just before midnight can look almost a day ahead.
+    if (utcDate == null && seconds < -60) seconds += 86_400
+    return when {
+        seconds < 0 -> ""
+        seconds < 60 -> "${seconds}s"
+        seconds < 3_600 -> "${seconds / 60}m"
+        seconds < 86_400 -> "${seconds / 3_600}h"
+        else -> "${seconds / 86_400}d"
+    }
+}

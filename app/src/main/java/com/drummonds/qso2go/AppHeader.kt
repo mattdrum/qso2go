@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,13 +68,14 @@ internal fun AppHeader(
     dial: String,
     state: EarState,
     sourceLabel: String,
-    landscape: Boolean,
+    wide: Boolean,
     onTab: (String) -> Unit,
     onNightToggle: () -> Unit,
     onSettings: () -> Unit,
     onToggleTime: () -> Unit,
     onStop: () -> Unit,
     health: HealthState = HealthState.Healthy,
+    onStatusClick: () -> Unit = {},
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -151,6 +155,7 @@ internal fun AppHeader(
         Text(sourceLabel, modifier, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val clockAndState: @Composable () -> Unit = {
+        val openReceive = stringResource(R.string.header_status_open_receive)
         StatusClock(local = settings.useLocalTime, onToggle = onToggleTime)
         Text(
             stringResource(when (headerStatus) {
@@ -160,7 +165,12 @@ internal fun AppHeader(
                 HeaderStatus.Connecting -> R.string.header_connecting
                 HeaderStatus.NoSignal -> R.string.header_no_signal
             }),
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.clickable(role = Role.Button, onClick = onStatusClick)
+                .minimumInteractiveComponentSize()
+                .semantics {
+                    contentDescription = openReceive
+                    liveRegion = LiveRegionMode.Polite
+                },
             color = when (headerStatus) {
                 HeaderStatus.Listening -> if (LocalNight.current) colors.onSurface else Color(0xFF4CD964)
                 HeaderStatus.Playing -> colors.primary
@@ -168,14 +178,14 @@ internal fun AppHeader(
                 HeaderStatus.Connecting -> colors.tertiary
                 HeaderStatus.NoSignal -> colors.error
             },
-            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
     val stop: @Composable () -> Unit = {
         val description = stringResource(R.string.landscape_stop_receiving)
         Button(
             onClick = onStop,
-            modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = description },
+            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
             contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
             Text(stringResource(R.string.listening_stop), maxLines = 1)
@@ -195,14 +205,14 @@ internal fun AppHeader(
         ) {
             menu()
             station(Modifier.weight(1f))
-            if (landscape) {
+            if (wide) {
                 tuning(Modifier.weight(1.3f))
                 if (active) source(Modifier.weight(0.8f))
             }
             clockAndState()
-            if (landscape && active) stop()
+            if (wide && active) stop()
         }
-        if (!landscape) {
+        if (!wide) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val sourceWidth = maxWidth * 0.4f
                 Row(

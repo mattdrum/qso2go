@@ -6,9 +6,7 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -19,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -58,13 +57,13 @@ data class TextCarrierOverlay(
 fun WaterfallView(
     bitmap: Bitmap,
     tick: Int,
-    rxOffsetHz: Int,
     markers: List<WaterfallMarker>,
     night: Boolean,
     listening: Boolean,
     onSetOffset: (Int) -> Unit,
     modifier: Modifier = Modifier,
     textCarrier: TextCarrierOverlay? = null,
+    txMarkerHz: Int? = null,
 ) {
     val image = remember(bitmap, tick) { bitmap.asImageBitmap() }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
@@ -74,25 +73,18 @@ fun WaterfallView(
     val setOffset by rememberUpdatedState(onSetOffset)
     val currentTextCarrier by rememberUpdatedState(textCarrier)
     val listeningLabel = stringResource(if (listening) R.string.waterfall_listening else R.string.waterfall_not_listening)
-    val description = stringResource(R.string.waterfall_description, WATERFALL_HZ, rxOffsetHz, listeningLabel)
+    val description = stringResource(R.string.waterfall_description, WATERFALL_HZ, listeningLabel)
     val carrierHz = textCarrier?.carrierHz
-    val rxLabel = if (carrierHz != null) stringResource(R.string.waterfall_text_carrier, carrierHz.roundToInt())
-        else stringResource(R.string.waterfall_rx_offset, rxOffsetHz)
-    val down = stringResource(if (carrierHz != null) R.string.waterfall_move_carrier_down else R.string.waterfall_move_rx_down)
-    val up = stringResource(if (carrierHz != null) R.string.waterfall_move_carrier_up else R.string.waterfall_move_rx_up)
+    val carrierLabel = carrierHz?.let { stringResource(R.string.waterfall_text_carrier, it.roundToInt()) }
+    val down = stringResource(R.string.waterfall_move_carrier_down)
+    val up = stringResource(R.string.waterfall_move_carrier_up)
     val scaleColor = if (night) Color(0xFFFFAAAA) else Color(0xFFC5D0D6)
     val scaleLabelColor = if (night) Color(0xFFC83A3A) else scaleColor
     val cursorColor = if (night) Color(0xFFFF8080) else Color(0xFF70E0FF)
+    val txColor = MaterialTheme.colorScheme.error
     val highlightColor = if (night) Color(0xFFFFB7B7) else Color(0xFFFFD166)
     val sortedMarkers = remember(markers) {
         markers.sortedWith(compareByDescending<WaterfallMarker> { it.highlight }.thenBy { it.hz })
-    }
-
-    fun changeOffset(hz: Float): Boolean {
-        val snapped = snapRxOffset(hz)
-        if (snapped == rxOffsetHz) return false
-        setOffset(snapped)
-        return true
     }
 
     Canvas(
@@ -112,7 +104,7 @@ fun WaterfallView(
             }
             .semantics {
                 contentDescription = description
-                stateDescription = rxLabel
+                if (carrierLabel != null) stateDescription = carrierLabel
                 if (carrierHz != null) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         carrierHz.toFloat().coerceIn(0f, WATERFALL_HZ.toFloat()), 0f..WATERFALL_HZ.toFloat(),
@@ -122,16 +114,6 @@ fun WaterfallView(
                     customActions = listOf(
                         CustomAccessibilityAction(down) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz - 50.0) }; true },
                         CustomAccessibilityAction(up) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz + 50.0) }; true },
-                    )
-                } else {
-                    progressBarRangeInfo = ProgressBarRangeInfo(
-                        rxOffsetHz.toFloat(), MIN_RX_HZ.toFloat()..MAX_RX_HZ.toFloat(),
-                        steps = (MAX_RX_HZ - MIN_RX_HZ) / RX_STEP_HZ - 1,
-                    )
-                    setProgress { changeOffset(it) }
-                    customActions = listOf(
-                        CustomAccessibilityAction(down) { changeOffset(rxOffsetHz - 50f) },
-                        CustomAccessibilityAction(up) { changeOffset(rxOffsetHz + 50f) },
                     )
                 }
             },
@@ -171,25 +153,35 @@ fun WaterfallView(
             }
         }
 
-        val rxBaseline = scaleTop - textDescent - 4.dp.toPx()
-        val showRxLabel = rxBaseline - textAscent >= 2.dp.toPx() &&
-            paint.measureText(rxLabel) + 2.dp.toPx() <= size.width
+        val carrierBaseline = scaleTop - textDescent - 4.dp.toPx()
+        val showCarrierLabel = carrierLabel != null && carrierBaseline - textAscent >= 2.dp.toPx() &&
+            paint.measureText(carrierLabel) + 2.dp.toPx() <= size.width
 
-        val cursorX = if (textCarrier != null) {
+        if (textCarrier != null && carrierLabel != null) {
             fun xHz(hz: Double) = size.width * (hz / WATERFALL_HZ).coerceIn(0.0, 1.0).toFloat()
             val left = xHz(textCarrier.carrierHz - textCarrier.halfBandwidthHz)
             val right = xHz(textCarrier.carrierHz + textCarrier.halfBandwidthHz)
             drawRect(cursorColor.copy(alpha = 0.23f), Offset(left, 0f), androidx.compose.ui.geometry.Size(right - left, scaleTop))
-            xHz(textCarrier.trackedHz)
-        } else {
-            xAt(rxOffsetHz)
+            val cursorX = xHz(textCarrier.trackedHz)
+            drawLine(cursorColor, Offset(cursorX, 0f), Offset(cursorX, scaleTop), 1.dp.toPx())
+            if (showCarrierLabel) label(carrierLabel, cursorX, carrierBaseline, cursorColor)
         }
-        drawLine(cursorColor, Offset(cursorX, 0f), Offset(cursorX, scaleTop), 1.dp.toPx())
-        if (showRxLabel) label(rxLabel, cursorX, rxBaseline, cursorColor)
 
         val markerTick = 6.dp.toPx()
         val labelGap = 4.dp.toPx()
-        val markerLabelBottom = if (showRxLabel) rxBaseline - textAscent - labelGap else scaleTop
+        var markerLabelBottom = if (showCarrierLabel) carrierBaseline - textAscent - labelGap else scaleTop
+        // TX is not built yet. Reserve a separate label lane above the carrier when supplied.
+        if (txMarkerHz != null && txMarkerHz in 0..WATERFALL_HZ.toInt()) {
+            val x = xAt(txMarkerHz).coerceAtMost(size.width - 1f)
+            drawLine(txColor, Offset(x, 0f), Offset(x, scaleTop), 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+            val txLabel = "TX $txMarkerHz Hz"
+            val baseline = markerLabelBottom - textDescent
+            if (baseline - textAscent >= 1.dp.toPx() && paint.measureText(txLabel) <= size.width) {
+                label(txLabel, x, baseline, txColor)
+                markerLabelBottom = baseline - textAscent - labelGap
+            }
+        }
         val lanes = List(2) { mutableListOf<ClosedFloatingPointRange<Float>>() }
         for (marker in sortedMarkers) {
             if (marker.hz !in 0..WATERFALL_HZ.toInt()) continue
@@ -210,15 +202,4 @@ fun WaterfallView(
             label(marker.label, x, baseline, color)
         }
     }
-}
-
-@Composable
-internal fun RxFilterChip(selected: Boolean, onClick: () -> Unit) {
-    val description = stringResource(R.string.receive_rx_filter_description)
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(stringResource(R.string.receive_rx_filter), fontSize = 12.sp) },
-        modifier = Modifier.height(32.dp).semantics { contentDescription = description },
-    )
 }

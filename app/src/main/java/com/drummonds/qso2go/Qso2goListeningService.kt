@@ -11,18 +11,53 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
 /** Keeps an already user-started receive session eligible to run off-screen. */
 class Qso2goListeningService : Service() {
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QSO2Go:receive")
+            .apply { setReferenceCounted(false) }
+    }
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun updateLocks(source: String, receiving: Boolean) {
+        if (receiving && !wakeLock.isHeld) wakeLock.acquire()
+        if (!receiving && wakeLock.isHeld) wakeLock.release()
+
+        if (needsWifiLock(source, receiving)) {
+            if (wifiLock == null) {
+                wifiLock = applicationContext.getSystemService(WifiManager::class.java)
+                    ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "QSO2Go:onlineSdr")
+                    ?.apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+            }
+        } else {
+            wifiLock?.release()
+            wifiLock = null
+        }
+    }
+
+    override fun onDestroy() {
+        updateLocks("", receiving = false)
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            updateLocks("", receiving = false)
             ReceiveSession.stop()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -32,12 +67,13 @@ class Qso2goListeningService : Service() {
         val dial = intent?.getStringExtra(EXTRA_DIAL) ?: ""
         val notification = notification(this, source, dial)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = if (source == "Mic") ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val type = if (source == SourcePolicy.MIC) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             startForeground(NOTIFICATION_ID, notification, type)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        updateLocks(source, receiving = true)
         return START_NOT_STICKY
     }
 
@@ -72,8 +108,8 @@ class Qso2goListeningService : Service() {
                 PendingIntent.FLAG_IMMUTABLE,
             )
             val sourceLabel = when (source) {
-                "Mic" -> context.getString(R.string.settings_input_mic)
-                "SDR" -> context.getString(R.string.source_sdr)
+                SourcePolicy.MIC -> context.getString(R.string.settings_input_mic)
+                SourcePolicy.ONLINE_SDR, SourcePolicy.USB_SDR -> context.getString(R.string.source_sdr)
                 else -> source
             }
             val detail = listOf(sourceLabel, dial).filter { it.isNotBlank() }.joinToString(context.getString(R.string.log_separator))

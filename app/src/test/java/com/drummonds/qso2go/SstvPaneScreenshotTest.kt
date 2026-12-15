@@ -114,7 +114,11 @@ class SstvPaneScreenshotTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class SstvReceiveScreenshotTest {
-    init { System.setProperty("roborazzi.test.record", "true") }
+    init {
+        System.setProperty("roborazzi.test.record", "true")
+        SettingsStore.save(ApplicationProvider.getApplicationContext<android.content.Context>(),
+            AppSettings(callsign = "K4MBD", grid = "EM86", firstRunDone = true))
+    }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun receiveScreen() = receive("receive")
@@ -131,7 +135,7 @@ class SstvReceiveScreenshotTest {
         rule.openTab("Receive")
         rule.onNodeWithTag("waterfall-panel").assertIsDisplayed()
         rule.onNodeWithTag("sstv-pane").assertIsDisplayed()
-        rule.onNodeWithText(rule.activity.getString(R.string.receive_search, "SSTV")).assertDoesNotExist()
+        rule.onNodeWithText(rule.activity.getString(R.string.decode_search)).assertDoesNotExist()
         rule.onRoot().captureRoboImage("build/outputs/ui-shots/sstv-$name.png")
     }
 }

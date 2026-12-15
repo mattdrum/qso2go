@@ -14,6 +14,71 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun screenOnWhileReceivingDefaultsOnAndIgnoresLegacyPreference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(AppSettings().keepScreenOnWhileReceiving)
+        assertTrue(SettingsStore.load(context).keepScreenOnWhileReceiving)
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("keepScreenOn", false).apply()
+        assertTrue(SettingsStore.load(context).keepScreenOnWhileReceiving)
+    }
+
+    @Test fun screenOnWhileReceivingRoundTripsBothChoices() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (choice in listOf(false, true)) {
+            SettingsStore.save(context, AppSettings(keepScreenOnWhileReceiving = choice))
+            assertEquals(choice, SettingsStore.load(context).keepScreenOnWhileReceiving)
+        }
+    }
+
+    @Test fun previewStaysUnsetUntilChosen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        SettingsStore.save(context, AppSettings(nightMode = true))
+        assertFalse(prefs.contains("showTxPreview"))
+        assertEquals(null, SettingsStore.load(context).showTxPreview)
+        for (choice in listOf(false, true)) {
+            SettingsStore.save(context, SettingsStore.load(context).copy(showTxPreview = choice))
+            assertEquals(choice, SettingsStore.load(context).showTxPreview)
+        }
+    }
+
+    @Test fun defaultsToMicAndPskAutoCenter() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (settings in listOf(AppSettings(), SettingsStore.load(context))) {
+            assertEquals("Mic", settings.defaultInput)
+            assertTrue(settings.pskAutoCenter)
+        }
+    }
+
+    @Test fun ignoresLegacyInputAndFallsBackForUnknownChoice() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        prefs.edit().remove("defaultInputChoice").putString("defaultInput", "Public SDR").apply()
+        assertEquals("Mic", SettingsStore.load(context).defaultInput)
+        prefs.edit().putString("defaultInputChoice", "unknown").apply()
+        assertEquals("Mic", SettingsStore.load(context).defaultInput)
+    }
+
+    @Test fun explicitSdrChoiceAndDisabledPskAutoCenterRoundTrip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.save(context, AppSettings(defaultInput = "Public SDR", pskAutoCenter = false))
+        val saved = SettingsStore.load(context)
+        assertEquals("Public SDR", saved.defaultInput)
+        assertFalse(saved.pskAutoCenter)
+    }
+
+    @Test fun usbSdrSettingsRoundTrip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(AppSettings(), SettingsStore.load(context))
+        val settings = AppSettings(
+            defaultInput = "USB SDR", usbGainTenthsDb = 257, usbPpm = -8,
+            usbBiasTee = true, usbAntenna = 3, usbDirectSampling = 2, usbUpconverterMHz = 125.0,
+        )
+        SettingsStore.save(context, settings)
+        assertEquals(settings, SettingsStore.load(context))
+    }
+
     @Test fun useLocalTimeDefaultsToTrueAndPersistsFalse() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val defaults = SettingsStore.load(context)
@@ -23,6 +88,21 @@ class AppSettingsTest {
         SettingsStore.save(context, defaults.copy(useLocalTime = false))
 
         assertFalse(SettingsStore.load(context).useLocalTime)
+    }
+
+    @Test fun rxFilterDefaultsOffAndPersistsIndependentlyOfOffset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaults = SettingsStore.load(context)
+        assertFalse(AppSettings().rxFilterOn)
+        assertFalse(defaults.rxFilterOn)
+
+        SettingsStore.save(context, defaults.copy(rxFilterOn = true, rxOffsetHz = 2200))
+        val enabled = SettingsStore.load(context)
+        assertTrue(enabled.rxFilterOn)
+        SettingsStore.save(context, enabled.copy(rxFilterOn = false))
+        val disabled = SettingsStore.load(context)
+        assertFalse(disabled.rxFilterOn)
+        assertEquals(2200, disabled.rxOffsetHz)
     }
 
     @Test fun waterfallCompactDefaultsToFalseAndPersistsTrue() {

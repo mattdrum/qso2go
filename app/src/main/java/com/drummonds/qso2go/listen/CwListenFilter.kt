@@ -14,7 +14,7 @@ class CwListenFilter(sampleRate: Int) {
     private val rate = sampleRate.toDouble()
     private val down = Oscillator()
     private val up = Oscillator()
-    private val filters = Array(2) { LowPass(adjacentRejection = true) }
+    private val filters = Array(2) { LowPass() }
     private var carrier = 700.0
     private var width = DEFAULT_CW_WIDTH.toDouble()
     private var pitch = CW_PITCH_HZ.toDouble()

@@ -60,3 +60,16 @@ class CwListenFilterTest {
         assertEquals(12000 / 32768.0, tone(y, rate, 600), 0.005)
     }
 }
+
+private fun tone(x: FloatArray, rate: Int, hz: Int, start: Int = x.size / 2, end: Int = x.size): Double {
+    var a = 0.0
+    var b = 0.0
+    for (k in start until end) {
+        val phase = 2 * PI * k * hz / rate
+        a += x[k] * cos(phase)
+        b += x[k] * sin(phase)
+    }
+    return 2 * sqrt(a * a + b * b) / (end - start)
+}
+
+private fun db(ratio: Double) = 20 * log10(ratio)

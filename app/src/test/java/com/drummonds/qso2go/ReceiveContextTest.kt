@@ -17,9 +17,9 @@ class ReceiveContextTest {
         assertEquals(null, SourceHealth.cycleMs("SSTV", null))
     }
 
-    @Test fun waterfallHeightUsesCompactStripInBothOrientations() {
+    @Test fun compactStripOnlyAppliesToPortrait() {
         assertEquals(56, waterfallHeightDp(expanded = false, landscape = false))
-        assertEquals(56, waterfallHeightDp(expanded = false, landscape = true))
+        assertEquals(0, waterfallHeightDp(expanded = false, landscape = true))
     }
 
     @Test fun expandedWaterfallHasFixedPortraitHeightAndFillsLandscape() {

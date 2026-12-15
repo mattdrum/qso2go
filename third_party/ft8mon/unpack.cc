@@ -9,10 +9,19 @@
 // turn bits into a 128-bit integer.
 // most significant bit first.
 //
-__int128
+// QSO2Go: 32-bit Android targets (armeabi-v7a) have no __int128. There un()
+// returns 64 bits (every caller but unpack_0_0 reads at most 58 bits) and
+// unpack_0_0 does its 71-bit base-42 conversion with 32-bit limbs.
+#if defined(__SIZEOF_INT128__)
+typedef __int128 un_t;
+#else
+typedef long long un_t;
+#endif
+
+un_t
 un(int a77[], int start, int len)
 {
-  __int128 x = 0;
+  un_t x = 0;
 
   assert(len < (int) sizeof(x)*8 && start >= 0 && start + len <= 77);
   for(int i = 0; i < len; i++){
@@ -325,12 +334,31 @@ unpack_0_0(int a77[])
 {
   // the 42 possible characters.
   const char *cc = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-./?";
-  __int128 x = un(a77, 0, 71);
   std::string msg = "0123456789123";
+#if defined(__SIZEOF_INT128__)
+  __int128 x = un(a77, 0, 71);
   for(int i = 0; i < 13; i++){
     msg[13-1-i] = cc[x % 42];
     x = x / 42;
   }
+#else
+  // 71 bits as three 32-bit limbs, most significant first.
+  unsigned int limb[3] = { 0, 0, 0 };
+  for(int i = 0; i < 71; i++){
+    limb[0] = (limb[0] << 1) | (limb[1] >> 31);
+    limb[1] = (limb[1] << 1) | (limb[2] >> 31);
+    limb[2] = (limb[2] << 1) | (unsigned int) a77[i];
+  }
+  for(int i = 0; i < 13; i++){
+    unsigned long long rem = 0;
+    for(int k = 0; k < 3; k++){
+      unsigned long long cur = (rem << 32) | limb[k];
+      limb[k] = (unsigned int) (cur / 42);
+      rem = cur % 42;
+    }
+    msg[13-1-i] = cc[rem];
+  }
+#endif
   return msg;
 }
 

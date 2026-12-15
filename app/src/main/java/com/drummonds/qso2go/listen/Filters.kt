@@ -25,7 +25,7 @@ internal class Oscillator {
 }
 
 /** Fourth-order maximally flat low-pass, bilinear transform with cutoff prewarping. */
-internal class LowPass(adjacentRejection: Boolean = false) {
+internal class LowPass {
     // Normalized analog section d * (1 + z*s²) / (s² + c*s + d).
     private class Section(val c: Double, val d: Double = 1.0, val z: Double = 0.0) {
         var b1 = 0.0
@@ -52,14 +52,12 @@ internal class LowPass(adjacentRejection: Boolean = false) {
         }
     }
 
-    // Standard Butterworth poles for IQ. For real CW audio use the stable
+    // For real CW audio use the stable
     // factors of (1 + 0.36*s²)² + 0.64²*s⁸. The finite zero at 5/3 of
     // cutoff improves adjacent rejection while retaining a flat center
     // (power error O(f⁸)) and half power at the requested cutoff.
-    private val first = if (adjacentRejection) Section(2.15837454555, 1.46749006833)
-        else Section(2 * cos(PI / 8))
-    private val second = if (adjacentRejection) Section(0.63709164222, 1.06474315140, 0.36)
-        else Section(2 * cos(3 * PI / 8))
+    private val first = Section(2.15837454555, 1.46749006833)
+    private val second = Section(0.63709164222, 1.06474315140, 0.36)
 
     fun tune(hz: Double, rate: Double) {
         require(hz > 0 && hz < rate / 2)

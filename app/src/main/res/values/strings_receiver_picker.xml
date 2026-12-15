@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rp_title">Online SDR receivers (%1$d open)</string>
+    <string name="rp_automatic">Automatic (nearest)</string>
+    <string name="rp_view_map">Map</string>
+    <string name="rp_view_list">List</string>
+    <string name="rp_search">Search receivers</string>
+    <string name="rp_refresh">Refresh</string>
+    <string name="rp_close">Close</string>
+    <string name="rp_loading">Loading receivers</string>
+    <string name="rp_no_receivers">No open receivers</string>
+    <string name="rp_no_matches">No matching receivers</string>
+    <string name="rp_no_locations">No locations available for these receivers</string>
+    <string name="rp_row_distance">%1$d km</string>
+    <string name="rp_row_users">%1$d/%2$d users</string>
+    <string name="rp_place">%1$s, %2$s</string>
+    <string name="rp_separator">" · "</string>
+    <string name="rp_map_caption">%1$s · %2$s</string>
+    <string name="rp_map_description">Map of %1$d open receivers. Use List to browse by name.</string>
+    <string name="rp_zoom_in">Zoom in</string>
+    <string name="rp_zoom_out">Zoom out</string>
+    <string name="rp_plus">+</string>
+    <string name="rp_minus">−</string>
+</resources>

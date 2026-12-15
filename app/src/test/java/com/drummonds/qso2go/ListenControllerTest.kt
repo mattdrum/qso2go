@@ -78,7 +78,7 @@ class ListenControllerTest {
                 mode = choice
                 assertEquals(if (availableOn(input, choice)) choice else before, mode)
                 enabled = true
-                assertEquals(input == KIWI && mode != USB, decodersPaused)
+                assertEquals(input != MIC && mode != USB && mode != CW, decodersPaused)
                 enabled = false
                 assertFalse(decodersPaused)
             }
@@ -142,21 +142,52 @@ class ListenControllerTest {
         assertTrue(sink.released)
     }
 
-    @Test fun syntheticIq() = with(controller) {
+    @Test fun sourceMapping() {
+        assertEquals(MIC, listenSource(SourcePolicy.MIC))
+        assertEquals(MIC, listenSource("unknown"))
+        assertEquals(KIWI, listenSource(SourcePolicy.ONLINE_SDR))
+        assertEquals(USB_IQ, listenSource(SourcePolicy.USB_SDR))
+    }
+
+    @Test fun usbRequests() = with(controller) {
+        val requests = mutableListOf<UsbDemodRequest?>()
+        onUsbDemod = { requests.add(it) }
         source = USB_IQ
+        assertNull(requests.single())
         enabled = true
-        for (choice in listOf(USB, NFM, WFM)) {
+        for (choice in ListenMode.entries) {
             mode = choice
-            val rate = if (choice == WFM) 240000 else 48000
-            fun phase(k: Int): Double {
-                val t = 2 * PI * 1000 * k / rate
-                return if (choice == USB) t else 2 * sin(t)
-            }
-            val n = rate / 5
-            feedIq(FloatArray(n) { cos(phase(it)).toFloat() }, FloatArray(n) { sin(phase(it)).toFloat() }, n, rate.toDouble())
-            assertEquals(if (choice == WFM) 48000 else 12000, sink.rate)
-            assertEquals(sink.rate / 5, sink.samples.size)
-            assertTrue(power(sink.samples, 1000) > 100 * power(sink.samples, 500))
+            val nativeMode = UsbDemodMode.valueOf(choice.name)
+            val bandwidth = if (choice == CW) 250 else nativeMode.defaultBandwidthHz
+            assertEquals(UsbDemodRequest(nativeMode, bandwidth, 600), requests.last())
         }
+        mode = CW
+        for (width in CW_WIDTHS) {
+            cwWidth = width
+            assertEquals(UsbDemodRequest(UsbDemodMode.CW, width, 600), requests.last())
+        }
+        enabled = false
+        assertNull(requests.last())
+    }
+
+    @Test fun onlyDemodulatedUsbAudioReachesPlayer() = with(controller) {
+        val pcm = ShortArray(4800) { (12000 * sin(2 * PI * 1000 * it / 48000)).toInt().toShort() }
+        source = USB_IQ
+        feedDemod(pcm, pcm.size)
+        enabled = true
+        mode = CW
+        feedAudio(pcm, pcm.size, 12000, 1000.0)
+        assertEquals(0, sink.rate)
+        feedDemod(pcm, 2400)
+        assertEquals(48000, sink.rate)
+        assertEquals(2400, sink.samples.size)
+        assertTrue(power(sink.samples, 1000) > 100 * power(sink.samples, 600))
+        stop()
+        feedDemod(pcm, pcm.size)
+        assertTrue(sink.stopped)
+        source = KIWI
+        enabled = true
+        feedDemod(pcm, pcm.size)
+        assertTrue(sink.stopped)
     }
 }

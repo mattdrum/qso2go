@@ -67,7 +67,14 @@ class ListenSheetScreenshotTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ListenReceiveScreenshotTest {
-    init { System.setProperty("roborazzi.test.record", "true") }
+    init {
+        System.setProperty("roborazzi.test.record", "true")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.save(context, AppSettings(
+            callsign = "K4MBD", grid = "EM86", firstRunDone = true, defaultInput = SourcePolicy.USB_SDR,
+        ))
+        context.getSharedPreferences("listen_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun receive() {

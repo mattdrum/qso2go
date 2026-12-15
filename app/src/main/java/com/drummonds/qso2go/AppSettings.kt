@@ -20,11 +20,17 @@ data class AppSettings(
     val callsign: String = "",
     val grid: String = "",
     val gridFromLocation: Boolean = false,
-    val defaultInput: String = "Public SDR",
+    val defaultInput: String = SourcePolicy.MIC,
+    val usbGainTenthsDb: Int = -1,
+    val usbPpm: Int = 0,
+    val usbBiasTee: Boolean = false,
+    val usbAntenna: Int = 0,
+    val usbDirectSampling: Int = 0,
+    val usbUpconverterMHz: Double = 0.0,
     val defaultBand: String = "20m",
     val defaultMode: String = "FT8",
     val nightMode: Boolean = false,
-    val keepScreenOn: Boolean = false,
+    val keepScreenOnWhileReceiving: Boolean = true,
     val autoReconnect: Boolean = true,
     val dropAlertSound: Boolean = true,
     val dropAlertVibrate: Boolean = true,
@@ -36,11 +42,14 @@ data class AppSettings(
     val js8HideAutoReplies: Boolean = true,
     val js8HideFragments: Boolean = true,
     val rxOffsetHz: Int = 1500,
+    val rxFilterOn: Boolean = false,
     val alertToMeSound: Boolean = false,
     val alertToMeVibrate: Boolean = false,
     val js8Speeds: Set<String> = allJs8Speeds,
     val useLocalTime: Boolean = true,
     val waterfallCompact: Boolean = false,
+    val pskAutoCenter: Boolean = true,
+    val showTxPreview: Boolean? = null,
 )
 
 object SettingsStore {
@@ -53,11 +62,18 @@ object SettingsStore {
             callsign = prefs.getString("callsign", defaults.callsign) ?: defaults.callsign,
             grid = prefs.getString("grid", defaults.grid) ?: defaults.grid,
             gridFromLocation = prefs.getBoolean("gridFromLocation", defaults.gridFromLocation),
-            defaultInput = prefs.getString("defaultInput", defaults.defaultInput) ?: defaults.defaultInput,
+            defaultInput = SourcePolicy.defaultSource(prefs.getString("defaultInputChoice", null), online = true),
+            usbGainTenthsDb = prefs.getInt("usbGainTenthsDb", defaults.usbGainTenthsDb),
+            usbPpm = prefs.getInt("usbPpm", defaults.usbPpm),
+            usbBiasTee = prefs.getBoolean("usbBiasTee", defaults.usbBiasTee),
+            usbAntenna = prefs.getInt("usbAntenna", defaults.usbAntenna).coerceIn(0, 3),
+            usbDirectSampling = prefs.getInt("usbDirectSampling", defaults.usbDirectSampling),
+            usbUpconverterMHz = parseUpconverterMHz(prefs.getString("usbUpconverterMHz", null).orEmpty())
+                ?: defaults.usbUpconverterMHz,
             defaultBand = prefs.getString("defaultBand", defaults.defaultBand) ?: defaults.defaultBand,
             defaultMode = prefs.getString("defaultMode", defaults.defaultMode) ?: defaults.defaultMode,
             nightMode = prefs.getBoolean("nightMode", defaults.nightMode),
-            keepScreenOn = prefs.getBoolean("keepScreenOn", defaults.keepScreenOn),
+            keepScreenOnWhileReceiving = prefs.getBoolean("keepScreenOnWhileReceiving", defaults.keepScreenOnWhileReceiving),
             autoReconnect = prefs.getBoolean("autoReconnect", defaults.autoReconnect),
             dropAlertSound = prefs.getBoolean("dropAlertSound", defaults.dropAlertSound),
             dropAlertVibrate = prefs.getBoolean("dropAlertVibrate", defaults.dropAlertVibrate),
@@ -68,12 +84,15 @@ object SettingsStore {
             compactHistory = prefs.getBoolean("compactHistory", defaults.compactHistory),
             useLocalTime = prefs.getBoolean("useLocalTime", defaults.useLocalTime),
             waterfallCompact = prefs.getBoolean("waterfallCompact", defaults.waterfallCompact),
+            pskAutoCenter = prefs.getBoolean("pskAutoCenter", defaults.pskAutoCenter),
             groupByCallsign = prefs.getBoolean("groupByCallsign", defaults.groupByCallsign),
             js8Speeds = normalizeJs8Speeds(prefs.getStringSet("js8Speeds", null)),
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
             js8HideAutoReplies = prefs.getBoolean("js8HideAutoReplies", defaults.js8HideAutoReplies),
             js8HideFragments = prefs.getBoolean("js8HideFragments", defaults.js8HideFragments),
+            showTxPreview = if (prefs.contains("showTxPreview")) prefs.getBoolean("showTxPreview", false) else null,
             rxOffsetHz = prefs.getInt("rxOffsetHz", defaults.rxOffsetHz).coerceIn(100, 2900),
+            rxFilterOn = prefs.getBoolean("rxFilterOn", defaults.rxFilterOn),
         )
     }
 
@@ -82,11 +101,17 @@ object SettingsStore {
             .putString("callsign", settings.callsign)
             .putString("grid", settings.grid)
             .putBoolean("gridFromLocation", settings.gridFromLocation)
-            .putString("defaultInput", settings.defaultInput)
+            .putString("defaultInputChoice", settings.defaultInput)
+            .putInt("usbGainTenthsDb", settings.usbGainTenthsDb)
+            .putInt("usbPpm", settings.usbPpm)
+            .putBoolean("usbBiasTee", settings.usbBiasTee)
+            .putInt("usbAntenna", settings.usbAntenna)
+            .putInt("usbDirectSampling", settings.usbDirectSampling)
+            .putString("usbUpconverterMHz", settings.usbUpconverterMHz.toString())
             .putString("defaultBand", settings.defaultBand)
             .putString("defaultMode", settings.defaultMode)
             .putBoolean("nightMode", settings.nightMode)
-            .putBoolean("keepScreenOn", settings.keepScreenOn)
+            .putBoolean("keepScreenOnWhileReceiving", settings.keepScreenOnWhileReceiving)
             .putBoolean("autoReconnect", settings.autoReconnect)
             .putBoolean("dropAlertSound", settings.dropAlertSound)
             .putBoolean("dropAlertVibrate", settings.dropAlertVibrate)
@@ -97,12 +122,15 @@ object SettingsStore {
             .putBoolean("compactHistory", settings.compactHistory)
             .putBoolean("useLocalTime", settings.useLocalTime)
             .putBoolean("waterfallCompact", settings.waterfallCompact)
+            .putBoolean("pskAutoCenter", settings.pskAutoCenter)
             .putBoolean("groupByCallsign", settings.groupByCallsign)
             .putStringSet("js8Speeds", normalizeJs8Speeds(settings.js8Speeds))
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)
             .putBoolean("js8HideAutoReplies", settings.js8HideAutoReplies)
             .putBoolean("js8HideFragments", settings.js8HideFragments)
             .putInt("rxOffsetHz", settings.rxOffsetHz)
+            .putBoolean("rxFilterOn", settings.rxFilterOn)
+            .apply { settings.showTxPreview?.let { putBoolean("showTxPreview", it) } }
             .apply()
     }
 }

@@ -54,6 +54,16 @@ fun historyForContext(entries: List<HeardDecode>, band: String, mode: String): L
 fun decodesForContext(entries: List<HeardDecode>, band: String, mode: String, dialMhz: String): List<HeardDecode> =
     entries.filter { it.band == band && it.mode == mode && it.dialMhz == dialMhz }
 
+internal data class HeardLists(
+    val history: List<HeardDecode>,
+    val session: List<HeardDecode> = emptyList(),
+) {
+    fun receive(incoming: List<HeardDecode>, limit: Int) = HeardLists(
+        history = mergeHeardDecodes(history, incoming, limit),
+        session = mergeHeardDecodes(session, incoming, limit),
+    )
+}
+
 fun mergeHeardDecodes(
     existing: List<HeardDecode>,
     incoming: List<HeardDecode>,

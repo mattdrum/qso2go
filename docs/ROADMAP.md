@@ -3,11 +3,13 @@
 Status: draft, revised 2026-12-13 with Matthew's answers to the open questions and his decoder-quality requirement, then widened the same day to three equal input sources (plain audio, rig, SDRs), all modes and all bands on receive, analog listening modes, and voice transcription for accessibility (section 7). Written against master (2f21830) plus the unproven wip/0.6.12 branch and the README rewrite in 18a6b7b.
 
 **Name (2026-12-13):** the project and apps are now **QSO2Go**. QSO is a successful two-way contact; the app helps establish one across modes on a phone. Domains qso2go.com/.app/.radio looked unregistered and no app or repo used the name on 2026-12-13 (not a trademark search).
-Scope decisions (2026-12-13): QSO2Go grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). Listen-only stays the default. Transmit is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
+Scope decisions (2026-12-13): QSO2Go grows from an FT8/JS8 receive companion into a **general-coverage receiver plus digital-mode toolbox for hams on Android**. Receive covers all modes and all bands, and analog listening (SSB, AM, FM, CW by ear) as well as digital decoding. Three input sources are equal and first-class: plain audio, a rig with audio plus CAT, and SDRs (local USB and network). The goal is a full Android ham shack; transmit is built in stages and is opt-in (CAT/PTT plus USB audio; Bluetooth is a stretch goal).
 
 **Transmit rule (Matthew, 2026-12-13; replaces the earlier "only an explicit operator tap keys TX" rule):** transmit is off until the operator enables it. Beyond that, QSO2Go matches the desktop apps (WSJT-X, JS8Call, fldigi): auto-sequencing, JS8 auto-reply and heartbeat, CQ and WSPR beacons are available as **explicit opt-ins**, with the same behavior and safeguards those apps use (TX idle watchdog, Halt TX, TX enable as a separate state). A received decode alone never enables transmit: in WSJT-X and JS8Call, automated transmissions require the operator to have turned TX or AUTO on first, and their watchdog turns it back off when the operator has been idle (section 3.6).
 
 **Decoder quality is a top-level principle (Matthew, 2026-12-13): "decoders need to be fixed and robust."** A mode ships only when its decoder matches the desktop reference (WSJT-X, JS8Call, fldigi) on decode count and accuracy over a shared corpus of real on-air recordings, including weak, crowded-band, QSB and drift cases, not just synthetic fixtures. The harness that enforces this is Phase 1 work and blocks adding new modes (section 3.7).
+
+**Easy and open (Matthew, 2026-12-14):** QSO2Go should be easy enough for a new ham to pick up on a phone, and fully open source (GPL-3). Every feature is checked against both. The phone UI stays clean and uncluttered: advanced controls live in sheets, menus and Settings, not on the main screens. Other apps are a source of ideas only, taken from their public documentation, never their code, assets or text.
 
 How to read the evidence: a link means I opened that page or repo during this research. Anything marked **(unverified)** is my inference or recollection and needs a check before it drives a decision. Porting-difficulty ratings are my own estimates, not measurements. Mode physical-layer numbers that are not cited are standard published values I did not re-check, and none of them drives a decision here.
 
@@ -289,7 +291,7 @@ Keep the single 0 to 3000 Hz waterfall (1024 bins) as one shared FFT pipeline fe
 
 **What QSO2Go copies:**
 
-- **TX is a separate, visible state.** A transmit master switch (like JS8Call's TX monitor / WSJT-X Enable Tx) is off at every start and after a crash or restart. Enabling transmit is an explicit operator action. Listen-only is the default.
+- **TX is a separate, visible state.** A transmit master switch (like JS8Call's TX monitor / WSJT-X Enable Tx) is off at every start and after a crash or restart. Enabling transmit is an explicit operator action.
 - **A decode alone never enables TX.** A received decode can advance an already-enabled, operator-armed sequence (auto-sequencing, JS8 AUTO reply), exactly as the desktop apps do; it cannot turn TX on by itself. Double-tap-to-reply exists only if the operator turns on that option.
 - **Opt-in automation list:** FT8/FT4 auto-sequencing (ends with TX disabled at the end of each QSO, as WSJT-X does), JS8 AUTO replies and heartbeat (heartbeat off by default), repeated CQ, WSPR beacon. Each is off until enabled, and each shows clearly when it is armed.
 - **Idle TX watchdog:** configurable minutes, with a visible countdown; when it fires it stops TX and disarms auto-reply, heartbeat and CQ, as JS8Call does. Default values: start from the desktop defaults (WSJT-X 6 min, JS8Call 60 min) and let Matthew pick per mode.
@@ -587,6 +589,18 @@ Receive only. Digital voice TX belongs to Phase 8 and needs a licensed vocoder o
 - Transmit master switch, TxController, idle TX watchdog, Halt TX, opt-in automation as in 3.6; PTT drivers: CAT, RTS/DTR, VOX/none.
 - USB audio output, calibrated level, tune tone, dummy-load test mode; bench checks from the hardware matrix (6.1).
 - Order follows the receive order: FT8, JS8, CW, PSK31, then the rest. SDRs are receive-only inputs; transmitting goes through a rig.
+- **Phrase and macro picker (every mode, Matthew 2026-12-14):** a bottom-sheet picker of common phrases next to the message entry, so most transmissions are a tap or two instead of typing on a phone.
+  - FT8/FT4: the standard WSJT-X Tx1–Tx6 sequence (CQ, grid, report, R+report, RR73/RRR, 73), with free-text and the operator's own saved messages.
+  - CW, PSK, RTTY and other keyboard modes: fldigi-style macros with variables (`<MYCALL>`, `<CALL>`, `<RST>`, `<NAME>`, `<QTH>`, `<GRID>`, `<TIME>`), defaults for CQ, answer-CQ, exchange, brag, 73/SK and QRZ?, all editable and reorderable.
+  - Per-mode macro sets, import/export, and a "recent" row; selecting a skimmer or decode row fills `<CALL>` and sets the TX offset to that signal.
+- **JS8 full parity with JS8Call (Matthew 2026-12-14):** everything the JS8Call desktop app does, as opt-ins under 3.6.
+  - Directed messages and the standard commands (for example SNR?, INFO?, GRID?, STATUS?, HEARING?, QUERY MSGS, MSG, ACK, AGN?), @ALLCALL and group calls, and relaying through other stations.
+  - Heartbeat (@HB) with replies, AUTO reply to directed queries, saved and canned messages, and the full speed selection.
+  - Band activity and call activity views, a per-callsign conversation view, and the message inbox with store-and-forward.
+  - Spotting and grid reporting when the operator enables them; verify each command and behavior against the JS8Call-improved source before shipping.
+- **TX entry point on Receive (Matthew 2026-12-14):** a TX button on the Receive filter row (beside the search icon and "To me") opens a popup sheet with the message entry, the phrase picker, the TX offset, Enable TX and Halt. The waterfall shows the dashed TX offset line.
+- **Reply from a decode (Matthew 2026-12-14):** tapping or long-pressing a received message opens reply actions for that station: in FT8/FT4, start the standard sequence with them (Tx1 or the reply to their CQ/report, as WSJT-X does on double-click); in JS8, reply directed, query (SNR?, GRID?, INFO?), or open the conversation; in CW/PSK, fill `<CALL>` into the macros. Choosing a reply sets the TX offset to that signal (or keeps your own offset if the operator prefers, as the WSJT-X "Hold Tx Freq" option does) but never keys TX unless TX is already enabled.
+- Each skimmer and receive engine exposes a target offset (the selected signal), so TX can reply on that frequency without new receive code.
 
 **Phase 9: Stretch (S to L each)**
 - RX888 MKII on Android (4.7 spike first); WebSDR.org.
@@ -596,6 +610,16 @@ Receive only. Digital voice TX belongs to Phase 8 and needs a licensed vocoder o
 - Optional: map, full-band chart, PSK Reporter-style upload (all off by default).
 
 **Biggest risks:** (1) decoder parity with desktop references, including Fortran/MSHV route; (2) building a real on-air corpus with trustworthy ground truth; (3) SDR DSP load and CPU/thermal limits on the phone while decoders run; (4) SDRplay closed API and RX888 USB 3 / CPU demands; (5) speech transcription quality on noisy ham SSB; (6) scope creep: all modes, all bands, analog listening and accessibility is a large product, so keep the gates.
+
+**Receive-side additions (2026-12-14, from a review of qFT8's public manual; can land alongside any phase, none needs transmit)**
+Chosen because each one helps today's receive-only app and fits without cluttering the main screens. The full review, with the reasons and the items not chosen, is kept outside the repo.
+- **Heard-QSO log (M):** rebuild complete QSOs between other stations from decodes, shown as a view inside the Log tab.
+- **Recorder and playback (M):** save audio as WAV and IQ as SigMF, with crop and share. It also feeds the real-data test corpus and the decoder harness (3.7).
+- **Bundled demo clips (S):** short FT8, JS8, CW and PSK31 recordings in the app, so anyone can try the decoders without a radio. Use only recordings we have the right to ship.
+- **Thermal and battery handling (S):** lower decode effort when the phone gets hot, and a help screen for battery-optimization settings that stop background receive.
+- **Station list sheet (S):** per-callsign QSO state in a sheet or History view, not a new main tab.
+
+Later candidates from the same review, not scheduled: spots feed with tap-to-tune on a nearby public Kiwi; backups, settings export and profiles; a rig check wizard and CAT console; clock sync from decoded FT8 timing; logbook uploads (Wavelog/Cloudlog, QRZ, Club Log, then LoTW); WSJT-X UDP output; opt-in mode-detector labels on the waterfall; a space weather card from NOAA; POTA/SOTA support; LQ8 receive from its published spec (check the reference library's licence first). Any online service must use its official API and primary data sources.
 
 ### 6.1 Hardware support and test matrix (starting point, not a test plan)
 

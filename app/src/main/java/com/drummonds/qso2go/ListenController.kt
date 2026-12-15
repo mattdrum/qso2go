@@ -19,6 +19,7 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
     private var level by mutableStateOf(prefs.getFloat("volume", 0.7f).coerceIn(0f, 1f))
     private var input by mutableStateOf(ListenSourceKind.MIC)
     var mute by mutableStateOf(false)
+    var onUsbDemod: ((UsbDemodRequest?) -> Unit)? = null
     var onKiwiTune: ((KiwiTune) -> Unit)? = null
 
     var enabled: Boolean
@@ -27,20 +28,21 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
             if (active == value) return
             active = value
             if (!value) resetStream()
-            updateKiwi()
+            updateReceiver()
         }
 
     var source: ListenSourceKind
         get() = input
         @Synchronized set(value) {
             if (input == value && availableOn(value, mode)) return
+            if (input == ListenSourceKind.USB_IQ && input != value) onUsbDemod?.invoke(null)
             input = value
             if (!availableOn(value, mode)) {
                 mode = ListenMode.USB
                 return
             }
             resetStream()
-            updateKiwi()
+            updateReceiver()
         }
 
     var mode: ListenMode
@@ -50,7 +52,7 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
             selected = value
             prefs.edit().putString("mode", value.name).apply()
             resetStream()
-            updateKiwi()
+            updateReceiver()
         }
 
     var cwWidth: Int
@@ -59,8 +61,7 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
             if (value == width || value !in CW_WIDTHS) return
             width = value
             prefs.edit().putInt("width", value).apply()
-            demod = null
-            updateKiwi()
+            updateReceiver()
         }
 
     var volume: Float
@@ -72,28 +73,39 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
         }
 
     val decodersPaused: Boolean
-        get() = enabled && source == ListenSourceKind.KIWI && requiresDecodersPaused(mode)
+        get() = enabled && source != ListenSourceKind.MIC && requiresDecodersPaused(mode)
 
     // Keep the full USB passband for the local CW filter and digital decoders.
     internal val currentTune: KiwiTune
         get() = if (!enabled || mode == ListenMode.USB || mode == ListenMode.CW)
             KiwiTune("usb", 0, 3000) else checkNotNull(kiwiTune(mode))
 
-    private fun updateKiwi() {
+    private fun updateReceiver() {
         if (source == ListenSourceKind.KIWI) onKiwiTune?.invoke(currentTune)
+        refreshUsbDemod()
+    }
+
+    @Synchronized
+    fun refreshUsbDemod() {
+        if (source != ListenSourceKind.USB_IQ) return
+        val request = if (enabled) {
+            val nativeMode = UsbDemodMode.valueOf(mode.name)
+            val bandwidth = if (mode == ListenMode.CW) cwWidth else clampBandwidth(nativeMode, 0)
+            UsbDemodRequest(nativeMode, bandwidth, DEFAULT_CW_PITCH_HZ)
+        } else null
+        onUsbDemod?.invoke(request)
     }
 
     private var filter: CwListenFilter? = null
     private var filterRate = 0
     private var carrier = Double.NaN
     private var filterWidth = 0
-    private var demod: IqDemod? = null
     private var gain = ListenGain()
     private var gainRate = 12000
 
     @Synchronized
     fun feedAudio(pcm: ShortArray, n: Int, sampleRate: Int, cwCarrierHz: Double) {
-        if (!enabled || n == 0) return
+        if (!enabled || source == ListenSourceKind.USB_IQ || n == 0) return
         val audio = if (mode == ListenMode.CW) {
             if (filter == null || filterRate != sampleRate) {
                 filter = CwListenFilter(sampleRate)
@@ -111,15 +123,10 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
         output(audio, sampleRate)
     }
 
-    // The USB SDR branch will feed IQ here. No IQ source is wired in this activity yet.
     @Synchronized
-    fun feedIq(i: FloatArray, q: FloatArray, n: Int, sampleRate: Double) {
-        if (!enabled || n == 0 || (mode == ListenMode.WFM && sampleRate < 240000)) return
-        val receiver = demod?.takeIf { it.sampleRate == sampleRate } ?: IqDemod(sampleRate).also {
-            if (mode == ListenMode.CW) it.configure(mode, width.toDouble()) else it.configure(mode)
-            demod = it
-        }
-        output(receiver.process(i, q, n), receiver.audioRate)
+    fun feedDemod(pcm: ShortArray, n: Int) {
+        if (!enabled || source != ListenSourceKind.USB_IQ || n == 0) return
+        output(FloatArray(n) { pcm[it] / 32768f }, 48_000)
     }
 
     private fun output(audio: FloatArray, rate: Int) {
@@ -138,7 +145,6 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
 
     private fun resetStream() {
         filter = null
-        demod = null
         sink.stop()
     }
 
@@ -150,5 +156,9 @@ class ListenController(context: Context, private val sink: ListenSink = ListenPl
     }
 }
 
-internal fun listenSource(input: String) =
-    if (input == "Public SDR") ListenSourceKind.KIWI else ListenSourceKind.MIC
+internal fun listenSource(input: String) = when (input) {
+    SourcePolicy.ONLINE_SDR -> ListenSourceKind.KIWI
+    SourcePolicy.USB_SDR -> ListenSourceKind.USB_IQ
+    SourcePolicy.MIC -> ListenSourceKind.MIC
+    else -> ListenSourceKind.MIC
+}

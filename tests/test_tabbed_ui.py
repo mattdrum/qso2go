@@ -33,6 +33,18 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('name="receive_decoder_unavailable">%1$s decoder unavailable', STRINGS)
         self.assertIn('stringResource(R.string.receive_decoder_unavailable, mode)', s)
 
+    def test_receive_ignores_legacy_offset_filter_in_both_layouts(self):
+        receive = ACTIVITY.split('private fun ReceiveTab(')[1].split('private fun TextReceivePanel')[0]
+        waterfall = (PACKAGE / 'WaterfallView.kt').read_text()
+        self.assertNotIn('rxFilterOn', receive)
+        self.assertNotIn('RxFilterChip', SOURCE)
+        self.assertNotIn('Near offset', STRINGS)
+        self.assertNotIn('showRxOffset', waterfall)
+        self.assertNotIn('xAt(rxOffsetHz)', waterfall)
+        self.assertEqual(receive.count('results(entries)'), 2)
+        self.assertIn('settings.copy(rxOffsetHz = it)', receive)
+        self.assertIn('txMarkerHz', waterfall)
+
     def test_receive_reserves_space_for_output_at_large_font(self):
         s = ACTIVITY
         receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]
@@ -58,13 +70,23 @@ class TabbedUiTest(unittest.TestCase):
         startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
         self.assertIn('refreshReceivers()', startup)
         self.assertIn('name="listening_receiver">Receiver', STRINGS)
-        self.assertIn('Text(stringResource(R.string.listening_receiver))', s)
-        choose = s.split('Text(stringResource(R.string.listening_receiver))')[0].split('Button(')[-1]
+        tab = (PACKAGE / 'StationSetupTab.kt').read_text()
+        self.assertIn('stringResource(R.string.listening_receiver)', tab)
+        self.assertIn('onClick = actions.onReceiver', tab)
+        self.assertIn('onReceiver = { showReceivers = true }', s)
+        self.assertIn('onRefresh = ::refreshReceivers', s)
+        choose = s.split('private fun chooseReceiver(')[1].split('private fun startSdr()')[0]
         self.assertNotIn('refreshReceivers()', choose)
+        refresh = s.split('private fun refreshReceivers()')[1].split('private fun chooseReceiver(')[0]
+        self.assertNotIn('selectedHost =', refresh)
+        self.assertIn('activeReceiverHost = listing.host', s)
 
     def test_band_and_mode_changes_apply_table_primary_dial(self):
         s = ACTIVITY
-        picker = s.split('private fun TunePickerWindow()')[1].split('private fun ReceiverPickerWindow()')[0]
+        picker = s.split('private fun TuneSheet()')[1].split('private fun pickBand')[0]
+        self.assertIn('pickBand(it)', picker)
+        self.assertIn('pickMode(ModeFamilies.modeAfterFamilyChange(candidate, band))', picker)
+        self.assertIn('ModeFamilies.js8SpeedsFor(candidate)', picker)
         self.assertIn('pickMode(candidate)', picker)
         self.assertIn('tuneFor(mode, band)', s.split('private fun pickBand')[1].split('private fun showTune')[0])
         self.assertIn('dial = ""', s.split('private fun pickBand')[1].split('private fun showTune')[0])
@@ -104,7 +126,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('js8Speed = slot.speed', js8)
         self.assertIn('if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
-        self.assertNotIn('JS8 speed', SOURCE)
+        self.assertIn('ModeFamilies.js8ChoiceFor(settings.js8Speeds)', s)
         receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]
         # JS8 must never fall into the "decoder unavailable" branch: that guard now
         # lives in supportsWidebandReceive (FT8 + JS8) and supportsTextReceive (CW + PSK31).
@@ -165,10 +187,13 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('decodeJs8Slot(slot, captured.pcm, connectionGen,', js8)
         self.assertNotIn('if (!slot.collecting)', js8)
 
-        self.assertIn('val queryLabel = if (history) stringResource(R.string.history_search) else stringResource(R.string.receive_search, mode)', s)
-        self.assertIn('name="history_search">Search history · call, grid, band, mode, dial', STRINGS)
-        self.assertIn('name="receive_search">Search active %1$s decodes', STRINGS)
-        self.assertNotIn('Search active FT8 decodes', SOURCE)
+    def test_shared_decode_search(self):
+        screen = (PACKAGE / 'HistoryScreen.kt').read_text()
+        self.assertIn('DecodeResults(entries, mode, query,', ACTIVITY)
+        self.assertIn('DecodeResults(entries, mode, query,', screen)
+        self.assertIn('DecodeSearchRow(', screen.split('internal fun DecodeResults(')[1])
+        self.assertIn('name="decode_search">Search decodes', STRINGS)
+        self.assertIn('name="decode_clear_search">Clear search', STRINGS)
 
     def test_log_is_confirmed_without_manufactured_date(self):
         s = ACTIVITY
@@ -182,7 +207,6 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('LogScreen(', s.split('private fun LogTab()')[1].split('@Composable')[0])
         self.assertIn('stringResource(R.string.log_search)', screen)
         self.assertIn('name="log_search">Search saved ADIF', STRINGS)
-        self.assertIn('Search history', SOURCE)
 
     def test_mic_loop_feeds_every_wideband_mode_including_js8(self):
         # Root cause of "JS8 on the mic never decodes": the mic loop only fed FT8/FT4.

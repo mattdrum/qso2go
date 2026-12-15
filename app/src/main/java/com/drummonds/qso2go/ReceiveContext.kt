@@ -16,8 +16,8 @@ data class ReceiveContext(
 
 /** Returns the waterfall height in dp, or 0 to fill the available height. */
 fun waterfallHeightDp(expanded: Boolean, landscape: Boolean): Int = when {
-    !expanded -> 56
     landscape -> 0
+    !expanded -> 56
     else -> 160
 }
 

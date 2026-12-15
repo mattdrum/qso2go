@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drummonds.qso2go.HeardDecode
 import com.drummonds.qso2go.R
+import com.drummonds.qso2go.LayoutMode
+import com.drummonds.qso2go.rememberLayoutMode
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -80,10 +82,10 @@ import kotlinx.coroutines.launch
 
 internal val GridLabelsShown = SemanticsPropertyKey<Boolean>("GridLabelsShown")
 
-private val Ocean = Color(0xFF0A1622)
-private val Land = Color(0xFF2F3B46)
-private val Borders = Color(0xFF667685)
-private val StateLines = Color(0xFF46525E)
+internal val Ocean = Color(0xFF0A1622)
+internal val Land = Color(0xFF2F3B46)
+internal val Borders = Color(0xFF667685)
+internal val StateLines = Color(0xFF46525E)
 private val Panel = Color(0xE61A1F24)
 private val Qth = Color(GridTrackerColors.QTH)
 private val MapTouch = 48.dp
@@ -248,7 +250,8 @@ fun GridMapScreen(
     val fieldLabelSize = remember(measurer) { measurer.measure("AA", FieldText, softWrap = false).size }
     val stats = model.stats
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
-        val detailsHeight = maxHeight * 0.42f
+        val wide = rememberLayoutMode() == LayoutMode.Wide
+        val details = Modifier.fillMaxWidth(if (wide) 0.52f else 1f).heightIn(max = maxHeight * 0.42f)
         Canvas(
             Modifier.fillMaxSize()
                 .onSizeChanged { viewport = it }
@@ -375,21 +378,21 @@ fun GridMapScreen(
                 }
                 if (model.myPosition == null) {
                     Surface(color = Panel, shape = RoundedCornerShape(6.dp)) {
-                        Text("Set My grid on Main to draw paths and distances", Modifier.padding(8.dp), fontSize = 12.sp)
+                        Text("Set your grid in Settings to draw paths and distances", Modifier.padding(8.dp), fontSize = 12.sp)
                     }
                 }
             }
         }
 
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (selected != null) {
                 StationDetails(
-                    selected, dial, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    selected, dial, model.myPosition, details,
                     backToGrid = sheetGrid != null,
                 ) { selectedCall = null }
             } else if (sheetGrid != null) {
                 GridDetails(
-                    sheetGrid, entries, model.myPosition, Modifier.heightIn(max = detailsHeight),
+                    sheetGrid, entries, model.myPosition, details,
                     close = { selectedGrid = null },
                     select = { selectedCall = it.call },
                 )
@@ -414,7 +417,7 @@ private fun <T> MapPicker(
             selected = expanded,
             onClick = { expanded = true },
             label = { Text(caption, fontSize = 12.sp) },
-            modifier = Modifier.semantics { contentDescription = caption },
+            modifier = Modifier.heightIn(min = MapTouch).semantics { contentDescription = caption },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (choice in choices) {
@@ -437,7 +440,7 @@ private fun MapToggle(
 ) {
     FilterChip(
         selected = enabled, onClick = toggle, label = { Text(label, fontSize = 12.sp) },
-        modifier = modifier.semantics { contentDescription = description },
+        modifier = modifier.heightIn(min = MapTouch).semantics { contentDescription = description },
     )
 }
 
@@ -519,7 +522,7 @@ private fun GridDetails(
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 for (entry in entries) {
                     val station = entry.station
-                    val rowModifier = if (station != null) Modifier.clickable { select(station) } else Modifier
+                    val rowModifier = if (station != null) Modifier.heightIn(min = MapTouch).clickable { select(station) } else Modifier
                     Column(rowModifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -618,7 +621,7 @@ private fun StationDetails(
     }
 }
 
-private class Viewport(camera: MapCamera, size: Size) {
+internal class Viewport(camera: MapCamera, size: Size) {
     val scale = camera.worldPx.toFloat()
     val originX = size.width / 2 - camera.centerX * camera.worldPx
     val originY = size.height / 2 - camera.centerY * camera.worldPx
@@ -629,7 +632,7 @@ private class Viewport(camera: MapCamera, size: Size) {
     fun worldY(py: Float) = (py - originY) / scale
 }
 
-private inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -> Unit) {
+internal inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -> Unit) {
     for (copy in -1..1) {
         val left = viewport.x(copy.toDouble())
         if (left >= size.width || left + viewport.scale <= 0f) continue
@@ -640,7 +643,7 @@ private inline fun DrawScope.drawWorlds(viewport: Viewport, draw: DrawScope.() -
     }
 }
 
-private fun layerPath(layer: BasemapLayer) = Path().apply {
+internal fun layerPath(layer: BasemapLayer) = Path().apply {
     for (ring in layer.rings) {
         if (ring.size < 2) continue
         moveTo(Mercator.x(ring[0].toDouble()).toFloat(), Mercator.y(ring[1].toDouble()).toFloat())

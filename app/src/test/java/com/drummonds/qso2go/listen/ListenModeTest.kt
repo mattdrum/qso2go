@@ -23,7 +23,7 @@ class ListenModeTest {
 
     @Test fun sources() {
         for (mode in ListenMode.values()) {
-            assertEquals(mode != ListenMode.USB, requiresDecodersPaused(mode))
+            assertEquals(mode != ListenMode.USB && mode != ListenMode.CW, requiresDecodersPaused(mode))
             assertTrue(availableOn(ListenSourceKind.USB_IQ, mode))
             assertEquals(mode != ListenMode.WFM, availableOn(ListenSourceKind.KIWI, mode))
             assertEquals(mode in listOf(ListenMode.USB, ListenMode.CW), availableOn(ListenSourceKind.MIC, mode))

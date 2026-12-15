@@ -10,14 +10,12 @@ const val SSB_LOW_HZ = 300
 enum class ListenMode(
     val label: String,
     val defaultBandwidthHz: Int,
-    val deviationHz: Int = 0,
-    val audioLimitHz: Int = 0,
 ) {
     USB("USB", 2700),
     LSB("LSB", 2700),
     AM("AM", 9000),
-    NFM("NFM", 12500, 5000, 3000),
-    WFM("WFM", 180000, 75000, 15000),
+    NFM("NFM", 12500),
+    WFM("WFM", 180000),
     CW("CW", 500),
 }
 
@@ -37,7 +35,7 @@ fun kiwiTune(mode: ListenMode, widthHz: Int = mode.defaultBandwidthHz): KiwiTune
     ListenMode.CW -> KiwiTune("cw", CW_PITCH_HZ - widthHz / 2, CW_PITCH_HZ + widthHz / 2)
 }
 
-fun requiresDecodersPaused(mode: ListenMode) = mode != ListenMode.USB
+fun requiresDecodersPaused(mode: ListenMode) = mode != ListenMode.USB && mode != ListenMode.CW
 
 fun availableOn(source: ListenSourceKind, mode: ListenMode): Boolean = when (source) {
     ListenSourceKind.MIC -> mode == ListenMode.USB || mode == ListenMode.CW

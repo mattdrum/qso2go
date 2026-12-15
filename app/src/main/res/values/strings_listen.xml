@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="listen_idle">Idle.</string>
-    <string name="listen_mic_status">Mic active. 2.9 Hz bins.</string>
     <string name="listen_title">Listen</string>
     <string name="listen_active">Listen · %1$s</string>
     <string name="listen_paused">Decoders paused while listening in %1$s</string>

@@ -24,10 +24,10 @@ android {
         applicationId = "com.drummonds.qso2go"
         minSdk = 26
         targetSdk = 34
-        versionCode = 55
+        versionCode = 58
         versionName = "0.9.5"
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -48,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {

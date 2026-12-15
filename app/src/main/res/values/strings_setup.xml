@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_callsign_invalid">Enter a callsign like K4MBD</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_skip">Skip for now</string>
+    <string name="setup_update_gps">Update GPS</string>
+    <string name="setup_grid_hint">4 or 6 characters, like EM86 or EM86ab</string>
+    <string name="settings_input_online_sdr">Online SDR</string>
+    <string name="settings_startup_gps">Update grid from GPS at startup</string>
+    <string name="settings_diag_collapsed">▸</string>
+    <string name="settings_diag_expanded">▾</string>
+    <string name="settings_diag_tone">%1$s tone</string>
+    <string name="settings_diag_decode">Decode %1$s</string>
+    <string name="settings_diag_file">%1$s file…</string>
+</resources>

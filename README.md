@@ -6,6 +6,8 @@
 
 QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE).
 
+**Easy and open** is the guiding principle: simple enough for a new ham to use on a phone, with a clean screen and the advanced controls tucked away, and fully open source.
+
 > **Status:** 0.9.5 is an early debug test build. **Transmit and rig control are not implemented yet in the current builds**; today the app receives and decodes only. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
 
 ## Features
@@ -88,7 +90,9 @@ Each release lists the APK's SHA-256 so you can check your download.
 | Phone microphone | **Supported.** Decodes FT8, FT4, JS8 (all speeds), CW and PSK31. |
 | USB audio from a rig | Listed but **unavailable** in this build. |
 | Rig CAT (USB or Bluetooth) | Planned. |
-| USB SDRs (RTL-SDR, Airspy, SDRplay, HackRF, RX888) | Planned. |
+| USB SDRs over USB OTG: RTL-SDR (V3/V4 and other RTL2832U sticks) | **New, experimental.** Plug in with an OTG adapter, pick USB SDR. Gain, PPM, bias-T, direct sampling (V3 HF) and an upconverter offset with a Ham It Up preset. First on-phone hardware test pending. |
+| SDRplay RSPs (via libmirisdr-6) | **New, experimental.** Plug in with an OTG adapter, pick USB SDR. Grant USB permission again if the receiver restarts after loading firmware. Gain, bias-T and antenna port selection on supported boards. First on-phone hardware test pending. |
+| Airspy, HackRF, RX888 | Planned. |
 | Other network SDRs (OpenWebRX, rtl_tcp, SpyServer) | Planned. |
 
 ## Building from source
