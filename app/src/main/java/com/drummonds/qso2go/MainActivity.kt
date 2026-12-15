@@ -58,7 +58,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -113,9 +112,6 @@ private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
 private val MinTouch = 48.dp
 private var askedNotificationPermission = false
-
-/** feat/sstv can provide the SSTV image pane here while SSTV is active, replacing wide decodes. */
-internal val LocalReceiveRightPaneOverride = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 enum class EarState { Idle, Listening, Playing }
 
@@ -352,7 +348,7 @@ class MainActivity : ComponentActivity() {
     )
 
     @Composable
-    private fun Screen() {
+    internal fun Screen() {
         LaunchedEffect(Unit) {
             while (true) {
                 healthNowMs = System.currentTimeMillis()
@@ -560,7 +556,9 @@ class MainActivity : ComponentActivity() {
             )
         }
         val landscape = rememberLayoutMode() == LayoutMode.Wide
-        var rxOnly by rememberSaveable { mutableStateOf(false) }
+        val textMode = supportsTextReceive(mode)
+        val filterOn = !textMode && settings.rxFilterOn
+        val toggleFilter = { updateSettings(settings.copy(rxFilterOn = !settings.rxFilterOn)) }
         val rxOffsetHz = settings.rxOffsetHz
         val entries = remember(heard, band, mode, dial) { decodesForContext(heard, band, mode, dial) }
         val markers = remember(entries, settings.callsign) {
@@ -573,9 +571,8 @@ class MainActivity : ComponentActivity() {
                 .take(30)
                 .toList()
         }
-        val textMode = supportsTextReceive(mode)
-        val visible = remember(entries, rxOnly, rxOffsetHz) {
-            if (rxOnly && !textMode) entries.filter { item ->
+        val visible = remember(entries, filterOn, rxOffsetHz) {
+            if (filterOn) entries.filter { item ->
                 item.audioHz?.let { it in (rxOffsetHz - 100)..(rxOffsetHz + 100) } == true
             } else entries
         }
@@ -600,7 +597,7 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
-                if (!textMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
+                if (!textMode) RxFilterChip(filterOn, toggleFilter)
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
                         Js8Stats.compactSummary(settings.js8Speeds)
@@ -636,7 +633,10 @@ class MainActivity : ComponentActivity() {
                 WaterfallView(
                     waterfall.bitmap, waterfallTick, rxOffsetHz, markers, LocalNight.current,
                     state == EarState.Listening,
-                    onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
+                    showRxOffset = filterOn,
+                    onSetOffset = {
+                        if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it))
+                    },
                     textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
                         textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
                     modifier = Modifier.fillMaxSize(),
@@ -709,21 +709,23 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RxFilterChip(rxOnly) { rxOnly = !rxOnly }
+                            RxFilterChip(filterOn, toggleFilter)
                             Column(Modifier.weight(1f)) { receiveStatus() }
                         }
                     }
                     waterfallPanel(Modifier.weight(1f).heightIn(min = 120.dp))
                     BandStrip(band, dial)
                 }
-                Box(Modifier.weight(0.55f).fillMaxSize()) {
+                Column(Modifier.weight(0.55f).fillMaxSize()) {
                     val replacement = LocalReceiveRightPaneOverride.current
-                    if (replacement != null) replacement()
-                    else Column(Modifier.fillMaxSize()) {
+                    if (replacement != null) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { replacement() }
+                    } else {
                         if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
                         decoderAvailability()
                         Box(Modifier.weight(1f)) { results(visible) }
                     }
+                    ReceiveTxBarSlot()
                 }
             }
             return
@@ -736,7 +738,11 @@ class MainActivity : ComponentActivity() {
             BandStrip(band, dial)
             if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
-            Box(Modifier.weight(1f)) { results(visible) }
+            // Keep the outer column's 4 dp spacing away from the collapsed slot.
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f)) { results(visible) }
+                ReceiveTxBarSlot()
+            }
         }
     }
 

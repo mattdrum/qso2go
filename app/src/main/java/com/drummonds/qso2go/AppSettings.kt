@@ -36,6 +36,7 @@ data class AppSettings(
     val js8HideAutoReplies: Boolean = true,
     val js8HideFragments: Boolean = true,
     val rxOffsetHz: Int = 1500,
+    val rxFilterOn: Boolean = false,
     val alertToMeSound: Boolean = false,
     val alertToMeVibrate: Boolean = false,
     val js8Speeds: Set<String> = allJs8Speeds,
@@ -76,6 +77,7 @@ object SettingsStore {
             js8HideAutoReplies = prefs.getBoolean("js8HideAutoReplies", defaults.js8HideAutoReplies),
             js8HideFragments = prefs.getBoolean("js8HideFragments", defaults.js8HideFragments),
             rxOffsetHz = prefs.getInt("rxOffsetHz", defaults.rxOffsetHz).coerceIn(100, 2900),
+            rxFilterOn = prefs.getBoolean("rxFilterOn", defaults.rxFilterOn),
         )
     }
 
@@ -106,6 +108,7 @@ object SettingsStore {
             .putBoolean("js8HideAutoReplies", settings.js8HideAutoReplies)
             .putBoolean("js8HideFragments", settings.js8HideFragments)
             .putInt("rxOffsetHz", settings.rxOffsetHz)
+            .putBoolean("rxFilterOn", settings.rxFilterOn)
             .apply()
     }
 }

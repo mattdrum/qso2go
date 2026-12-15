@@ -50,6 +50,21 @@ class AppSettingsTest {
         assertFalse(SettingsStore.load(context).useLocalTime)
     }
 
+    @Test fun rxFilterDefaultsOffAndPersistsIndependentlyOfOffset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaults = SettingsStore.load(context)
+        assertFalse(AppSettings().rxFilterOn)
+        assertFalse(defaults.rxFilterOn)
+
+        SettingsStore.save(context, defaults.copy(rxFilterOn = true, rxOffsetHz = 2200))
+        val enabled = SettingsStore.load(context)
+        assertTrue(enabled.rxFilterOn)
+        SettingsStore.save(context, enabled.copy(rxFilterOn = false))
+        val disabled = SettingsStore.load(context)
+        assertFalse(disabled.rxFilterOn)
+        assertEquals(2200, disabled.rxOffsetHz)
+    }
+
     @Test fun waterfallCompactDefaultsToFalseAndPersistsTrue() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val defaults = SettingsStore.load(context)
