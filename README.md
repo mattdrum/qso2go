@@ -6,6 +6,8 @@
 
 QSO2Go is free software, licensed under the [GNU GPL v3 or later](LICENSE).
 
+**Easy and open** is the guiding principle: simple enough for a new ham to use on a phone, with a clean screen and the advanced controls tucked away, and fully open source.
+
 > **Status:** 0.9.5 is an early debug test build. **Transmit and rig control are not implemented yet in the current builds**; today the app receives and decodes only. It has been exercised by automated tests on a Linux host, but it has not yet had a full on-phone test pass. Expect rough edges and please report them.
 
 ## Features

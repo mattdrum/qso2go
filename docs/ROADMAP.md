@@ -9,6 +9,8 @@ Scope decisions (2026-12-13): QSO2Go grows from an FT8/JS8 receive companion int
 
 **Decoder quality is a top-level principle (Matthew, 2026-12-13): "decoders need to be fixed and robust."** A mode ships only when its decoder matches the desktop reference (WSJT-X, JS8Call, fldigi) on decode count and accuracy over a shared corpus of real on-air recordings, including weak, crowded-band, QSB and drift cases, not just synthetic fixtures. The harness that enforces this is Phase 1 work and blocks adding new modes (section 3.7).
 
+**Easy and open (Matthew, 2026-12-14):** QSO2Go should be easy enough for a new ham to pick up on a phone, and fully open source (GPL-3). Every feature is checked against both. The phone UI stays clean and uncluttered: advanced controls live in sheets, menus and Settings, not on the main screens. Other apps are a source of ideas only, taken from their public documentation, never their code, assets or text.
+
 How to read the evidence: a link means I opened that page or repo during this research. Anything marked **(unverified)** is my inference or recollection and needs a check before it drives a decision. Porting-difficulty ratings are my own estimates, not measurements. Mode physical-layer numbers that are not cited are standard published values I did not re-check, and none of them drives a decision here.
 
 ---
@@ -608,6 +610,16 @@ Receive only. Digital voice TX belongs to Phase 8 and needs a licensed vocoder o
 - Optional: map, full-band chart, PSK Reporter-style upload (all off by default).
 
 **Biggest risks:** (1) decoder parity with desktop references, including Fortran/MSHV route; (2) building a real on-air corpus with trustworthy ground truth; (3) SDR DSP load and CPU/thermal limits on the phone while decoders run; (4) SDRplay closed API and RX888 USB 3 / CPU demands; (5) speech transcription quality on noisy ham SSB; (6) scope creep: all modes, all bands, analog listening and accessibility is a large product, so keep the gates.
+
+**Receive-side additions (2026-12-14, from a review of qFT8's public manual; can land alongside any phase, none needs transmit)**
+Chosen because each one helps today's receive-only app and fits without cluttering the main screens. The full review, with the reasons and the items not chosen, is kept outside the repo.
+- **Heard-QSO log (M):** rebuild complete QSOs between other stations from decodes, shown as a view inside the Log tab.
+- **Recorder and playback (M):** save audio as WAV and IQ as SigMF, with crop and share. It also feeds the real-data test corpus and the decoder harness (3.7).
+- **Bundled demo clips (S):** short FT8, JS8, CW and PSK31 recordings in the app, so anyone can try the decoders without a radio. Use only recordings we have the right to ship.
+- **Thermal and battery handling (S):** lower decode effort when the phone gets hot, and a help screen for battery-optimization settings that stop background receive.
+- **Station list sheet (S):** per-callsign QSO state in a sheet or History view, not a new main tab.
+
+Later candidates from the same review, not scheduled: spots feed with tap-to-tune on a nearby public Kiwi; backups, settings export and profiles; a rig check wizard and CAT console; clock sync from decoded FT8 timing; logbook uploads (Wavelog/Cloudlog, QRZ, Club Log, then LoTW); WSJT-X UDP output; opt-in mode-detector labels on the waterfall; a space weather card from NOAA; POTA/SOTA support; LQ8 receive from its published spec (check the reference library's licence first). Any online service must use its official API and primary data sources.
 
 ### 6.1 Hardware support and test matrix (starting point, not a test plan)
 
