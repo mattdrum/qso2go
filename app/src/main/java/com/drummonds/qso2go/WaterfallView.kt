@@ -16,10 +16,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,6 +34,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +70,8 @@ fun WaterfallView(
     onSetOffset: (Int) -> Unit,
     modifier: Modifier = Modifier,
     textCarrier: TextCarrierOverlay? = null,
+    viewport: WaterfallViewport? = null,
+    onViewportChange: ((WaterfallViewport) -> Unit)? = null,
 ) {
     val image = remember(bitmap, tick) { bitmap.asImageBitmap() }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
@@ -97,24 +103,51 @@ fun WaterfallView(
         return true
     }
 
-    Canvas(
-        modifier.clipToBounds().background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures { point ->
-                    if (size.width > 0) {
-                        val overlay = currentTextCarrier
-                        if (overlay != null) {
-                            overlay.onSetCarrier(waterfallTapToHz(point.x, size.width.toFloat()))
-                        } else {
-                            val hz = (point.x / size.width * WATERFALL_HZ).roundToInt()
-                            setOffset(snapRxOffset(hz.toFloat()))
-                        }
+    val pill = if (viewport != null && viewport.isZoomed)
+        stringResource(R.string.waterfall_zoom_pill, viewport.rangeLabel(), viewport.zoomFactor.roundToInt())
+    else null
+    val zoomActions = if (viewport != null && onViewportChange != null) {
+        val center = (viewport.lo + viewport.hi) / 2
+        listOf(
+            CustomAccessibilityAction(stringResource(R.string.waterfall_zoom_in)) {
+                onViewportChange(viewport.zoomBy(2.0, center)); true
+            },
+            CustomAccessibilityAction(stringResource(R.string.waterfall_zoom_out)) {
+                onViewportChange(viewport.zoomBy(0.5, center)); true
+            },
+            CustomAccessibilityAction(stringResource(R.string.waterfall_reset_zoom)) {
+                onViewportChange(viewport.reset()); true
+            },
+        )
+    } else emptyList()
+    val gestures = if (viewport != null) {
+        waterfallPointer(viewport, onViewportChange ?: {}) { hz ->
+            val overlay = currentTextCarrier
+            if (overlay != null) overlay.onSetCarrier(hz) else setOffset(snapRxOffset(hz.toFloat()))
+        }
+    } else {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures { point ->
+                if (size.width > 0) {
+                    val overlay = currentTextCarrier
+                    if (overlay != null) {
+                        overlay.onSetCarrier(waterfallTapToHz(point.x, size.width.toFloat()))
+                    } else {
+                        val hz = (point.x / size.width * WATERFALL_HZ).roundToInt()
+                        setOffset(snapRxOffset(hz.toFloat()))
                     }
                 }
             }
+        }
+    }
+    Canvas(
+        modifier.clipToBounds().background(Color.Black).then(gestures)
             .semantics {
                 contentDescription = description
-                if (showLabel) stateDescription = rxLabel
+                if (pill != null) {
+                    text = AnnotatedString(pill)
+                    stateDescription = if (showLabel) "$rxLabel, $pill" else pill
+                } else if (showLabel) stateDescription = rxLabel
                 if (carrierHz != null) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         carrierHz.toFloat().coerceIn(0f, WATERFALL_HZ.toFloat()), 0f..WATERFALL_HZ.toFloat(),
@@ -124,7 +157,7 @@ fun WaterfallView(
                     customActions = listOf(
                         CustomAccessibilityAction(down) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz - 50.0) }; true },
                         CustomAccessibilityAction(up) { currentTextCarrier?.let { c -> c.onSetCarrier(carrierHz + 50.0) }; true },
-                    )
+                    ) + zoomActions
                 } else {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         rxOffsetHz.toFloat(), MIN_RX_HZ.toFloat()..MAX_RX_HZ.toFloat(),
@@ -134,7 +167,7 @@ fun WaterfallView(
                     customActions = listOf(
                         CustomAccessibilityAction(down) { changeOffset(rxOffsetHz - 50f) },
                         CustomAccessibilityAction(up) { changeOffset(rxOffsetHz + 50f) },
-                    )
+                    ) + zoomActions
                 }
             },
     ) {
@@ -148,9 +181,20 @@ fun WaterfallView(
         val scaleHeight = textAscent + textDescent + 8.dp.toPx()
         val showScale = size.height >= 2 * scaleHeight
         val scaleTop = if (showScale) size.height - scaleHeight else size.height
-        drawImage(image, dstSize = IntSize(size.width.roundToInt(), scaleTop.roundToInt()), colorFilter = nightFilter)
+        if (viewport == null) {
+            drawImage(image, dstSize = IntSize(size.width.roundToInt(), scaleTop.roundToInt()), colorFilter = nightFilter)
+        } else {
+            val start = viewport.hzToX(0.0, size.width)
+            val end = viewport.hzToX(WATERFALL_HZ.toDouble(), size.width)
+            withTransform({
+                clipRect(0f, 0f, size.width, scaleTop)
+                translate(left = start)
+                scale((end - start) / image.width, scaleTop / image.height, Offset.Zero)
+            }) { drawImage(image, colorFilter = nightFilter) }
+        }
 
-        fun xAt(hz: Int) = size.width * hz / WATERFALL_HZ
+        fun xAt(hz: Int) = viewport?.hzToX(hz.toDouble(), size.width) ?: (size.width * hz / WATERFALL_HZ)
+        fun visible(hz: Double) = viewport == null || hz in viewport.lo..viewport.hi
         fun label(text: String, center: Float, baseline: Float, color: Color) {
             val width = paint.measureText(text)
             val left = (center - width / 2f).coerceIn(0f, (size.width - width).coerceAtLeast(0f))
@@ -164,37 +208,69 @@ fun WaterfallView(
         }
 
         if (showScale) {
-            for (hz in 0..WATERFALL_HZ.toInt() step 100) {
+            val plan = viewport?.tickPlan(size.width, density)
+            var nextLabel = 0f
+            for (hz in plan?.ticks ?: (0..WATERFALL_HZ.toInt() step 100)) {
                 val x = xAt(hz).coerceAtMost(size.width - 1f)
-                val major = hz % 500 == 0
+                val major = hz % (plan?.labelStepHz ?: 500) == 0
                 val tickLength = (if (major) 5 else 3).dp.toPx()
                 drawLine(scaleColor, Offset(x, scaleTop), Offset(x, scaleTop + tickLength))
-                if (major) label(hz.toString(), x, scaleBaseline, scaleLabelColor)
+                if (major) {
+                    val value = hz.toString()
+                    val width = paint.measureText(value)
+                    val left = (x - width / 2).coerceIn(0f, (size.width - width).coerceAtLeast(0f))
+                    if (plan == null || left >= nextLabel) {
+                        label(value, x, scaleBaseline, scaleLabelColor)
+                        nextLabel = left + width + 4.dp.toPx()
+                    }
+                }
             }
         }
 
         val rxBaseline = scaleTop - textDescent - 4.dp.toPx()
-        val showRxLabel = showLabel && rxBaseline - textAscent >= 2.dp.toPx() &&
+        val cursorVisible = visible(textCarrier?.trackedHz ?: rxOffsetHz.toDouble())
+        val carrierVisible = carrierHz == null || visible(carrierHz)
+        val showRxLabel = showLabel && cursorVisible && carrierVisible && rxBaseline - textAscent >= 2.dp.toPx() &&
             paint.measureText(rxLabel) + 2.dp.toPx() <= size.width
 
         val cursorX = if (textCarrier != null) {
-            fun xHz(hz: Double) = size.width * (hz / WATERFALL_HZ).coerceIn(0.0, 1.0).toFloat()
+            fun xHz(hz: Double) = viewport?.hzToX(hz, size.width)
+                ?: size.width * (hz / WATERFALL_HZ).coerceIn(0.0, 1.0).toFloat()
             val left = xHz(textCarrier.carrierHz - textCarrier.halfBandwidthHz)
             val right = xHz(textCarrier.carrierHz + textCarrier.halfBandwidthHz)
-            drawRect(cursorColor.copy(alpha = 0.23f), Offset(left, 0f), androidx.compose.ui.geometry.Size(right - left, scaleTop))
+            if (carrierVisible) {
+                drawRect(cursorColor.copy(alpha = 0.23f), Offset(left, 0f), Size(right - left, scaleTop))
+            }
             xHz(textCarrier.trackedHz)
         } else {
             xAt(rxOffsetHz)
         }
-        drawLine(cursorColor, Offset(cursorX, 0f), Offset(cursorX, scaleTop), 1.dp.toPx())
-        if (showRxLabel) label(rxLabel, cursorX, rxBaseline, cursorColor)
-
+        if (cursorVisible) drawLine(cursorColor, Offset(cursorX, 0f), Offset(cursorX, scaleTop), 1.dp.toPx())
         val markerTick = 6.dp.toPx()
         val labelGap = 4.dp.toPx()
         val markerLabelBottom = if (showRxLabel) rxBaseline - textAscent - labelGap else scaleTop
         val lanes = List(2) { mutableListOf<ClosedFloatingPointRange<Float>>() }
+        var labelX = cursorX
+        if (pill != null) {
+            val pad = 5.dp.toPx()
+            val right = size.width - labelGap
+            val left = right - paint.measureText(pill) - 2 * pad
+            val bottom = labelGap + textAscent + textDescent + pad
+            paint.style = Paint.Style.FILL
+            paint.color = Color.Black.copy(alpha = 0.68f).toArgb()
+            nativeCanvas.drawRoundRect(left, labelGap, right, bottom, bottom / 2, bottom / 2, paint)
+            paint.color = scaleColor.toArgb()
+            nativeCanvas.drawText(pill, left + pad, labelGap + pad / 2 + textAscent, paint)
+            lanes[0].add(left..right)
+            // In the compact strip the carrier label can share the pill's row.
+            if (showRxLabel && rxBaseline - textAscent < bottom + labelGap) {
+                labelX = minOf(cursorX, left - labelGap - paint.measureText(rxLabel) / 2)
+            }
+        }
+        if (showRxLabel) label(rxLabel, labelX, rxBaseline, cursorColor)
         for (marker in sortedMarkers) {
-            if (marker.hz !in 0..WATERFALL_HZ.toInt()) continue
+            if (viewport == null && marker.hz !in 0..WATERFALL_HZ.toInt()) continue
+            if (!visible(marker.hz.toDouble())) continue
             val x = xAt(marker.hz).coerceAtMost(size.width - 1f)
             val color = if (marker.highlight) highlightColor else scaleColor
             drawLine(color, Offset(x, 0f), Offset(x, minOf(markerTick, scaleTop)), 2.dp.toPx())

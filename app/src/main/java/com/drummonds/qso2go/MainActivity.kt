@@ -196,6 +196,8 @@ class MainActivity : ComponentActivity() {
     private val cwTarget get() = ChannelTarget(SkimMode.CW, cwCarrierHz)
     private var textReceiveToken: Any? = null
     private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
+    private var cwViewport by mutableStateOf<WaterfallViewport?>(null)
+    private val cwLimits get() = cwZoomLimits(parseFrequency(dial) ?: 0L, iq = null)
     private var cwCarrierHz by mutableStateOf(700.0)
     private var pskCarrierHz by mutableStateOf(1000.0)
     private var pskSubmode by mutableStateOf(TextDecoderMode.BPSK31)
@@ -630,11 +632,20 @@ class MainActivity : ComponentActivity() {
         }
         val waterfallPanel: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier.fillMaxWidth().testTag("waterfall-panel")) {
+                val viewport = if (textMode && mode == "CW") {
+                    val limits = cwLimits
+                    val window = cwViewport?.withLimits(limits.start, limits.endInclusive)
+                        ?: WaterfallViewport.full(limits.start, limits.endInclusive)
+                    LaunchedEffect(limits) { cwViewport = window }
+                    window
+                } else null
                 WaterfallView(
                     waterfall.bitmap, waterfallTick, rxOffsetHz,
                     if (cwSkimActive) markers + skimSnapshot.activeMarkers(cwTarget) else markers, LocalNight.current,
                     state == EarState.Listening,
                     onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
+                    viewport = viewport,
+                    onViewportChange = if (viewport != null) ({ cwViewport = it }) else null,
                     textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
                         textDecoderMode.bandwidthHz / 2, ::tuneFromWaterfall, showLabel = !cwSkimActive) else null,
                     modifier = Modifier.fillMaxSize(),
@@ -1117,7 +1128,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun setTextCarrier(hz: Double) {
-        val carrier = hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
+        val carrier = if (mode == "CW") clampToLimits(hz, cwLimits) else hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
         if (mode == "CW") cwCarrierHz = carrier else pskCarrierHz = carrier
         textReceiver?.configure(textDecoderSettings(), retune = true)
         textSnapshot = textSnapshot?.copy(carrierHz = carrier)
