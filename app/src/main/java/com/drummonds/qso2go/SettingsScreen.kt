@@ -282,6 +282,12 @@ private fun UsbSdrSettings(settings: AppSettings, onChange: (AppSettings) -> Uni
     SettingsSwitch(stringResource(R.string.settings_usb_bias), settings.usbBiasTee) {
         onChange(settings.copy(usbBiasTee = it))
     }
+    val ports = listOf(stringResource(R.string.settings_usb_default_port), "A", "B", "C")
+    SettingsChoice(
+        stringResource(R.string.settings_usb_antenna),
+        ports[settings.usbAntenna],
+        ports,
+    ) { onChange(settings.copy(usbAntenna = ports.indexOf(it))) }
     val off = stringResource(R.string.settings_usb_off)
     val q = stringResource(R.string.settings_usb_q)
     SettingsChoice(

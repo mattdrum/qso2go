@@ -284,7 +284,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             setIntent(intent)
-            if (usbSdr == null) selectSource("USB SDR")
+            if (usbSdr == null && !(inputSource == "USB SDR" && sdrPhase == SdrPhase.Connecting)) {
+                selectSource("USB SDR")
+            }
         }
     }
 
@@ -1182,25 +1184,38 @@ class MainActivity : ComponentActivity() {
         status = getString(R.string.status_connecting, sourceLabel)
         if (!UsbSdrNative.available) return failUsbSdr(getString(R.string.status_usb_unavailable))
         val device = usbController.findDevice() ?: return failUsbSdr(getString(R.string.status_usb_missing))
+        openUsbSdr(device, gen, 1)
+    }
+
+    private fun openUsbSdr(device: android.hardware.usb.UsbDevice, gen: Int, attempt: Int) {
         usbController.requestPermission(device) { granted ->
             if (gen != sdrGen) return@requestPermission
             if (!granted) return@requestPermission failUsbSdr(getString(R.string.status_usb_denied))
-            askNotificationPermission()
+            if (attempt == 1) askNotificationPermission()
             usbWorker.execute {
                 if (gen != sdrGen) return@execute
-                val opened = usbController.open(device)
+                val result = usbController.open(device)
+                val next = if (result is UsbSdrController.Reopen && attempt < 3) {
+                    usbController.awaitReboot(device, result) { gen == sdrGen }
+                } else null
                 if (gen != sdrGen) {
-                    opened?.let(usbController::close)
+                    if (result is UsbSdrController.Opened) usbController.close(result)
                     return@execute
                 }
-                val error = usbController.lastError
                 mainHandler.post {
                     if (gen != sdrGen) {
-                        opened?.let(usbController::close)
-                    } else if (opened == null) {
-                        failUsbSdr(getString(R.string.status_usb_open_failed, error))
-                    } else {
-                        connectUsbSdr(opened, gen)
+                        if (result is UsbSdrController.Opened) usbController.close(result)
+                        return@post
+                    }
+                    when (result) {
+                        is UsbSdrController.Opened -> connectUsbSdr(result, gen)
+                        is UsbSdrController.Failed ->
+                            failUsbSdr(getString(R.string.status_usb_open_failed, result.reason))
+                        is UsbSdrController.Reopen -> when {
+                            next != null -> openUsbSdr(next, gen, attempt + 1)
+                            attempt >= 3 -> failUsbSdr(getString(R.string.status_usb_reboot_limit))
+                            else -> failUsbSdr(getString(R.string.status_usb_reboot_timeout))
+                        }
                     }
                 }
             }
@@ -1218,7 +1233,7 @@ class MainActivity : ComponentActivity() {
         val hz = parseFrequency(dial) ?: return failUsbSdr(getString(R.string.status_set_dial))
         val result = UsbSdrNative.configure(
             opened.handle, settings.usbGainTenthsDb, settings.usbPpm, settings.usbBiasTee,
-            settings.usbDirectSampling, 0,
+            settings.usbDirectSampling, settings.usbAntenna,
         )
         if (result < 0 || tuneUsbSdr(opened, hz) < 0) {
             return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))

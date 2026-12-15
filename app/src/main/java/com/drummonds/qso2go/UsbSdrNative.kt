@@ -6,6 +6,10 @@ interface UsbSdrSink {
     fun onStopped(reason: String)
 }
 
+interface UsbSdrDemodSink {
+    fun onDemodAudio(pcm: ShortArray) // 48 kHz mono
+}
+
 object UsbSdrNative {
     val available: Boolean = runCatching { System.loadLibrary("qso2gosdr") }.isSuccess
 
@@ -18,10 +22,15 @@ object UsbSdrNative {
     external fun lastError(): String
     external fun deviceName(handle: Long): String
     external fun tunerGains(handle: Long): IntArray
+    external fun antennas(handle: Long): Array<String>
     external fun configure(
         handle: Long, gainTenthsDb: Int, ppm: Int, biasTee: Boolean, directSampling: Int, antenna: Int,
     ): Int
     external fun tune(handle: Long, hardwareCenterHz: Long, shiftHz: Double): Int
+    external fun setDemod(
+        handle: Long, mode: Int, bandwidthHz: Int, cwPitchHz: Int, offsetHz: Double,
+    ): Int
+    external fun setDemodSink(handle: Long, sink: UsbSdrDemodSink?): Int
     external fun start(handle: Long, sink: UsbSdrSink): Int
     external fun stop(handle: Long)
     external fun close(handle: Long)

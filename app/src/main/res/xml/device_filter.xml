@@ -85,4 +85,13 @@
     <usb-device vendor-id="8013" product-id="53894" />
     <!-- PROlectrix DV107669 -->
     <usb-device vendor-id="8013" product-id="55299" />
+    <!-- SDRplay RSPs -->
+    <usb-device vendor-id="7671" product-id="9472" />
+    <usb-device vendor-id="7671" product-id="12288" />
+    <usb-device vendor-id="7671" product-id="12304" />
+    <usb-device vendor-id="7671" product-id="12320" />
+    <usb-device vendor-id="7671" product-id="12336" />
+    <usb-device vendor-id="7671" product-id="12352" />
+    <usb-device vendor-id="7671" product-id="12368" />
+    <usb-device vendor-id="7671" product-id="12384" />
 </resources>

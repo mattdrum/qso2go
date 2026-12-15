@@ -61,7 +61,12 @@ internal val knownRtlSdrIds: List<Pair<Int, Int>> = listOf(
 )
 
 internal fun usbSdrKindFor(vendorId: Int, productId: Int): Int? =
-    if ((vendorId to productId) in knownRtlSdrIds) UsbSdrNative.KIND_RTLSDR else null
+    when {
+        vendorId == 0x1df7 && (productId == 0x2500 || productId in 0x3000..0x3060 step 0x10) ->
+            UsbSdrNative.KIND_SDRPLAY
+        (vendorId to productId) in knownRtlSdrIds -> UsbSdrNative.KIND_RTLSDR
+        else -> null
+    }
 
 const val HAM_IT_UP_OFFSET_MHZ = 125.0
 const val USB_SDR_IF_OFFSET_HZ = 200_000L
@@ -79,13 +84,14 @@ internal fun parseUpconverterMHz(text: String): Double? =
 private const val USB_PERMISSION = "com.drummonds.qso2go.USB_PERMISSION"
 
 class UsbSdrController(private val context: Context) {
-    class Opened(val connection: UsbDeviceConnection, val handle: Long, val name: String)
+    sealed interface OpenResult
+    class Opened(val connection: UsbDeviceConnection, val handle: Long, val name: String) : OpenResult
+    class Failed(val reason: String) : OpenResult
+    class Reopen(val otherDevices: Set<String>) : OpenResult
 
     private val manager = context.getSystemService(UsbManager::class.java)
     private var permissionReceiver: BroadcastReceiver? = null
     private var requestId = 0
-    var lastError: String = ""
-        private set
 
     fun findDevice(): UsbDevice? = manager?.deviceList?.values?.firstOrNull {
         usbSdrKindFor(it.vendorId, it.productId) != null
@@ -122,27 +128,41 @@ class UsbSdrController(private val context: Context) {
         }
     }
 
-    fun open(device: UsbDevice): Opened? {
-        if (!UsbSdrNative.available) {
-            lastError = context.getString(R.string.status_usb_unavailable)
-            return null
-        }
-        lastError = context.getString(R.string.status_usb_missing)
-        val kind = usbSdrKindFor(device.vendorId, device.productId) ?: return null
+    fun open(device: UsbDevice): OpenResult {
+        if (!UsbSdrNative.available) return Failed(context.getString(R.string.status_usb_unavailable))
+        val missing = Failed(context.getString(R.string.status_usb_missing))
+        val kind = usbSdrKindFor(device.vendorId, device.productId) ?: return missing
         val connection = try {
             manager?.openDevice(device)
         } catch (_: SecurityException) {
-            lastError = context.getString(R.string.status_usb_denied)
-            null
-        } ?: return null
+            return Failed(context.getString(R.string.status_usb_denied))
+        } ?: return missing
+        val others = if (kind == UsbSdrNative.KIND_SDRPLAY) {
+            manager.deviceList.keys - device.deviceName
+        } else emptySet()
         val handle = UsbSdrNative.open(kind, connection.fileDescriptor)
         if (handle <= 0) {
-            lastError = UsbSdrNative.lastError()
             connection.close()
-            return null
+            return if (handle == UsbSdrNative.OPEN_REOPEN) Reopen(others) else Failed(UsbSdrNative.lastError())
         }
-        lastError = ""
         return Opened(connection, handle, UsbSdrNative.deviceName(handle))
+    }
+
+    // Worker thread only. The ROM can enumerate with a different product ID.
+    fun awaitReboot(previous: UsbDevice, reboot: Reopen, active: () -> Boolean): UsbDevice? {
+        var detached = false
+        repeat(40) {
+            Thread.sleep(250)
+            if (!active()) return null
+            val devices = manager?.deviceList ?: return null
+            if (previous.deviceName !in devices) detached = true
+            devices.values.firstOrNull {
+                it.deviceName !in reboot.otherDevices &&
+                    (detached || it.deviceName != previous.deviceName || it.productId != previous.productId) &&
+                    usbSdrKindFor(it.vendorId, it.productId) == UsbSdrNative.KIND_SDRPLAY
+            }?.let { return it }
+        }
+        return null
     }
 
     fun close(opened: Opened) {

@@ -24,6 +24,7 @@ data class AppSettings(
     val usbGainTenthsDb: Int = -1,
     val usbPpm: Int = 0,
     val usbBiasTee: Boolean = false,
+    val usbAntenna: Int = 0,
     val usbDirectSampling: Int = 0,
     val usbUpconverterMHz: Double = 0.0,
     val defaultBand: String = "20m",
@@ -62,6 +63,7 @@ object SettingsStore {
             usbGainTenthsDb = prefs.getInt("usbGainTenthsDb", defaults.usbGainTenthsDb),
             usbPpm = prefs.getInt("usbPpm", defaults.usbPpm),
             usbBiasTee = prefs.getBoolean("usbBiasTee", defaults.usbBiasTee),
+            usbAntenna = prefs.getInt("usbAntenna", defaults.usbAntenna).coerceIn(0, 3),
             usbDirectSampling = prefs.getInt("usbDirectSampling", defaults.usbDirectSampling),
             usbUpconverterMHz = parseUpconverterMHz(prefs.getString("usbUpconverterMHz", null).orEmpty())
                 ?: defaults.usbUpconverterMHz,
@@ -97,6 +99,7 @@ object SettingsStore {
             .putInt("usbGainTenthsDb", settings.usbGainTenthsDb)
             .putInt("usbPpm", settings.usbPpm)
             .putBoolean("usbBiasTee", settings.usbBiasTee)
+            .putInt("usbAntenna", settings.usbAntenna)
             .putInt("usbDirectSampling", settings.usbDirectSampling)
             .putString("usbUpconverterMHz", settings.usbUpconverterMHz.toString())
             .putString("defaultBand", settings.defaultBand)

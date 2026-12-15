@@ -42,6 +42,10 @@
     <string name="settings_receive_defaults">Receive defaults</string>
     <string name="settings_default_input">Default input</string>
     <string name="settings_input_usb_sdr">USB SDR</string>
+    <string name="settings_usb_antenna">SDRplay antenna port</string>
+    <string name="settings_usb_default_port">Default</string>
+    <string name="status_usb_reboot_limit">SDRplay firmware still restarting after three open attempts</string>
+    <string name="status_usb_reboot_timeout">SDRplay did not reconnect within 10 seconds. Unplug it and try again.</string>
     <string name="settings_usb_auto">Automatic gain</string>
     <string name="settings_usb_gain">Gain (0–50 dB)</string>
     <string name="settings_usb_ppm">PPM correction</string>

@@ -18,6 +18,7 @@ struct iq_source_ops {
     const char *(*name)(iq_source *);
     uint32_t (*sample_rate)(iq_source *);
     int (*gains)(iq_source *, int *out, int max);
+    const char *(*antenna)(iq_source *, int index); // zero-based, NULL at end
     int (*configure)(iq_source *, int gain_tenths /* <0 auto */, int ppm,
                      int bias_tee, int direct_sampling, int antenna);
     int (*set_center)(iq_source *, uint64_t hz);
@@ -27,5 +28,7 @@ struct iq_source_ops {
 };
 
 iq_source *rtlsdr_source_open_fd(int fd, char *err, size_t errlen);
+
+iq_source *mirisdr_source_open_fd(int fd, int *reopen, char *err, size_t errlen);
 
 #endif

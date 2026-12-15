@@ -12,6 +12,11 @@ import org.junit.Test
 class UsbSdrTest {
     @Test fun recognizesOnlySupportedDevices() {
         assertEquals(UsbSdrNative.KIND_RTLSDR, usbSdrKindFor(0x0bda, 0x2838))
+        for (pid in listOf(0x2500, 0x3000, 0x3010, 0x3020, 0x3030, 0x3040, 0x3050, 0x3060)) {
+            assertEquals(UsbSdrNative.KIND_SDRPLAY, usbSdrKindFor(0x1df7, pid))
+        }
+        assertNull(usbSdrKindFor(0x1df7, 0x3001))
+        assertNull(usbSdrKindFor(0x1df7, 0x3070))
         assertNull(usbSdrKindFor(0x1234, 0x5678))
     }
 

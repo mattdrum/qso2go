@@ -110,11 +110,20 @@ target_compile_definitions(rtlsdr PUBLIC rtlsdr_STATIC PRIVATE DETACH_KERNEL_DRI
 target_compile_options(rtlsdr PRIVATE -O2 -w)
 target_link_libraries(rtlsdr PRIVATE usb-1.0)
 
+set(MIRISDR ${CMAKE_SOURCE_DIR}/../../../../third_party/libmirisdr-6)
+add_library(mirisdr STATIC ${MIRISDR}/src/libmirisdr.c)
+target_include_directories(mirisdr PUBLIC ${MIRISDR}/include PRIVATE ${MIRISDR}/src)
+target_compile_definitions(mirisdr PUBLIC mirisdr_STATIC)
+target_compile_options(mirisdr PRIVATE -O2 -w)
+target_link_libraries(mirisdr PRIVATE usb-1.0)
+
 add_library(qso2gosdr SHARED
+    sdr/mirisdr_source.c
     sdr/iq_ddc.c
+    sdr/iq_demod.c
     sdr/rtlsdr_source.c
     sdr/usb_sdr_jni.c
 )
 target_compile_options(qso2gosdr PRIVATE -O2)
-target_link_libraries(qso2gosdr PRIVATE rtlsdr usb-1.0 log m Threads::Threads)
+target_link_libraries(qso2gosdr PRIVATE rtlsdr mirisdr usb-1.0 log m Threads::Threads)
 target_link_options(qso2gosdr PRIVATE "-Wl,-z,max-page-size=16384")
