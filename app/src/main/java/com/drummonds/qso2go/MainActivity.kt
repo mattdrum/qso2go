@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
     private var receiverNote by mutableStateOf("")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
+    private var usbError by mutableStateOf<String?>(null)
     private var usbSdr: UsbSdrController.Opened? = null
     private val usbWorker = Executors.newSingleThreadExecutor()
     private val usbController by lazy { UsbSdrController(this) }
@@ -376,6 +377,7 @@ class MainActivity : ComponentActivity() {
         SourceHealthInput(
             sourceChosen = inputSource == SourcePolicy.MIC || isSdrInput,
             isSdr = isSdrInput,
+            isUsb = inputSource == SourcePolicy.USB_SDR,
             running = state == EarState.Listening,
             phase = sdrPhase,
             online = online,
@@ -565,6 +567,7 @@ class MainActivity : ComponentActivity() {
     private fun selectSource(source: String) {
         if (state != EarState.Idle) stopAll()
         inputSource = source
+        usbError = null
         sourceLabel = getString(when (source) {
             SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
             SourcePolicy.ONLINE_SDR -> R.string.source_sdr
@@ -604,6 +607,7 @@ class MainActivity : ComponentActivity() {
         val banner: @Composable () -> Unit = {
             SourceHealthBanner(
                 health, mode, onPickSource = { showSourcePicker = true },
+                usbError = usbError, onRetryUsb = ::startUsbSdr,
                 onSwitchToMic = if (SourcePolicy.shouldOfferMicSwitch(inputSource, state == EarState.Listening, online)) {
                     switchToMic
                 } else null,
@@ -1302,6 +1306,7 @@ class MainActivity : ComponentActivity() {
         if (setupProblem(SourcePolicy.ONLINE_SDR) != null) return
         val plan = receiverSelectionPlan(state, kiwi != null || usbSdr != null)
         if (plan.stopCurrent) stopAll()
+        usbError = null
         inputSource = SourcePolicy.ONLINE_SDR
         if (plan.startSelected) {
             askNotificationPermission()
@@ -1403,6 +1408,7 @@ class MainActivity : ComponentActivity() {
 
     private fun failUsbSdr(reason: String) {
         stopAll()
+        usbError = reason
         sdrPhase = SdrPhase.Failed
         status = reason
     }
@@ -1430,6 +1436,7 @@ class MainActivity : ComponentActivity() {
                     receivedAudio = true
                     mainHandler.post {
                         if (gen != sdrGen) return@post
+                        usbError = null
                         sdrPhase = SdrPhase.Streaming
                         val now = System.currentTimeMillis()
                         streamStartMs = now

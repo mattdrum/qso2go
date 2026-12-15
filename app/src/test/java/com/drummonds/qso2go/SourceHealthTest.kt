@@ -45,7 +45,13 @@ class SourceHealthTest {
         assertEquals(HealthState.Connecting, SourceHealth.evaluate(input.copy(phase = SdrPhase.Connecting)))
     }
 
-    @Test fun failedSdrHasNoReceiver() {
+    @Test fun failedUsbShowsDeviceFailureEvenOffline() {
+        val failed = input.copy(isUsb = true, phase = SdrPhase.Failed, running = false)
+        assertEquals(HealthState.UsbFailed, SourceHealth.evaluate(failed))
+        assertEquals(HealthState.UsbFailed, SourceHealth.evaluate(failed.copy(online = false)))
+    }
+
+    @Test fun failedPublicSdrHasNoReceiver() {
         val failed = input.copy(phase = SdrPhase.Failed, running = false)
         assertEquals(HealthState.NoReceiver, SourceHealth.evaluate(failed))
     }
@@ -120,6 +126,7 @@ class SourceHealthTest {
             HealthState.Connecting to HeaderStatus.Connecting,
             HealthState.NoInternet to HeaderStatus.NoSignal,
             HealthState.NoReceiver to HeaderStatus.NoSignal,
+            HealthState.UsbFailed to HeaderStatus.NoSignal,
             HealthState.Dropped to HeaderStatus.Connecting,
             HealthState.NoAudio to HeaderStatus.NoSignal,
             HealthState.NoDecodes to HeaderStatus.Listening,
@@ -143,7 +150,7 @@ class SourceHealthTest {
 
     @Test fun waterfallOverlayMapping() {
         val signalLost = setOf(
-            HealthState.Checking, HealthState.Connecting, HealthState.NoReceiver,
+            HealthState.Checking, HealthState.Connecting, HealthState.NoReceiver, HealthState.UsbFailed,
             HealthState.Dropped, HealthState.NoAudio, HealthState.NoInternet,
         )
         HealthState.values().forEach { health ->

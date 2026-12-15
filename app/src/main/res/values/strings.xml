@@ -318,6 +318,8 @@
     <string name="source_health_no_source">No input source selected</string>
     <string name="source_health_checking">Checking which receivers answer…</string>
     <string name="source_health_no_receiver">No receiver answering</string>
+    <string name="source_health_usb_failed">USB SDR failed</string>
+    <string name="source_health_retry">Retry</string>
     <string name="source_health_dropped">Connection dropped, reconnecting…</string>
     <string name="source_health_no_audio">No audio from source</string>
     <string name="source_health_no_decodes">No decodes in 3 cycles — wrong dial or dead band?</string>
