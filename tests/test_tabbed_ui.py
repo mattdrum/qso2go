@@ -33,6 +33,18 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('name="receive_decoder_unavailable">%1$s decoder unavailable', STRINGS)
         self.assertIn('stringResource(R.string.receive_decoder_unavailable, mode)', s)
 
+    def test_receive_ignores_legacy_offset_filter_in_both_layouts(self):
+        receive = ACTIVITY.split('private fun ReceiveTab(')[1].split('private fun TextReceivePanel')[0]
+        waterfall = (PACKAGE / 'WaterfallView.kt').read_text()
+        self.assertNotIn('rxFilterOn', receive)
+        self.assertNotIn('RxFilterChip', SOURCE)
+        self.assertNotIn('Near offset', STRINGS)
+        self.assertNotIn('showRxOffset', waterfall)
+        self.assertNotIn('xAt(rxOffsetHz)', waterfall)
+        self.assertEqual(receive.count('results(entries)'), 2)
+        self.assertIn('settings.copy(rxOffsetHz = it)', receive)
+        self.assertIn('txMarkerHz', waterfall)
+
     def test_receive_reserves_space_for_output_at_large_font(self):
         s = ACTIVITY
         receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]

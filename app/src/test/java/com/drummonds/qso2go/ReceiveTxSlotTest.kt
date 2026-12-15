@@ -69,12 +69,12 @@ class ReceiveTxSlotTest : ShotBase() {
         }
     }
 
-    @Test fun waterfallDrawsTxAtRxOffset() {
+    @Test fun waterfallDrawsStandaloneTxMarker() {
         val bitmap = Bitmap.createBitmap(300, 100, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread {
             rule.activity.setContent {
                 WaterfallView(
-                    bitmap, 0, 1200, emptyList(), night = false, listening = false,
+                    bitmap, 0, emptyList(), night = false, listening = false,
                     onSetOffset = {}, modifier = Modifier.size(320.dp, 160.dp).testTag("waterfall"),
                     txMarkerHz = 1200,
                 )

@@ -5,9 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +19,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ReceiveRxFilterTest : ShotBase() {
-    init { seedProposalShots("20m", "FT8") }
+    init {
+        seedProposalShots("20m", "FT8")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        SettingsStore.save(context, SettingsStore.load(context).copy(rxFilterOn = true))
+    }
     @get:Rule override val rule = createAndroidComposeRule<MainActivity>()
 
     private val chip get() = rule.onNodeWithText("Near offset")
@@ -33,7 +36,7 @@ class ReceiveRxFilterTest : ShotBase() {
     }
 
     private fun assertOff() {
-        chip.assertIsNotSelected().assert(state("Off"))
+        chip.assertDoesNotExist()
         waterfall.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ProgressBarRangeInfo))
         rule.onNodeWithText("RX 1500 Hz").assertDoesNotExist()
@@ -46,8 +49,7 @@ class ReceiveRxFilterTest : ShotBase() {
         val rows = listOf(decode("W1ABC", 2150), decode("K1DEF", 2350), decode("N1XYZ", 750))
         setState("heard", rows)
         tab("Receive")
-        chip.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-            .assertContentDescriptionEquals("Show only decodes within ±100 Hz of the tapped offset")
+        assertTrue(SettingsStore.load(rule.activity).rxFilterOn)
         assertOff()
         rows.forEach { rule.onNodeWithText(it.text).assertIsDisplayed() }
 
@@ -55,28 +57,7 @@ class ReceiveRxFilterTest : ShotBase() {
         assertOff()
         assertEquals(2250, SettingsStore.load(rule.activity).rxOffsetHz)
         rows.forEach { rule.onNodeWithText(it.text).assertIsDisplayed() }
-        shot("rx-filter-off-$layout")
-
-        chip.performClick()
-        chip.assertIsSelected().assert(state("On"))
-        waterfall.assert(state("RX 2250 Hz"))
-        assertTrue(SettingsStore.load(rule.activity).rxFilterOn)
-        rows.take(2).forEach { rule.onNodeWithText(it.text).assertIsDisplayed() }
-        rule.onNodeWithText(rows.last().text).assertDoesNotExist()
-        shot("rx-filter-on-$layout")
-
-        tap(0.25f)
-        chip.assertIsSelected()
-        waterfall.assert(state("RX 750 Hz"))
-        rule.onNodeWithText(rows.last().text).assertIsDisplayed()
-        rows.take(2).forEach { rule.onNodeWithText(it.text).assertDoesNotExist() }
-
-        chip.performClick()
-        assertOff()
-        rows.forEach { rule.onNodeWithText(it.text).assertIsDisplayed() }
-        val saved = SettingsStore.load(rule.activity)
-        assertFalse(saved.rxFilterOn)
-        assertEquals(750, saved.rxOffsetHz)
+        shot("receive-unfiltered-$layout")
     }
 
     @Test fun portrait() = checkFilter("portrait")
@@ -85,23 +66,18 @@ class ReceiveRxFilterTest : ShotBase() {
     @Config(qualifiers = "w900dp-h412dp-land-xxhdpi")
     fun landscape() = checkFilter("land")
 
-    @Test fun widebandDefaultsOffAndTextModesKeepTheirCarrier() {
+    @Test fun savedFilterIsIgnoredAcrossModesAndTextCarriersRemainTunable() {
         tab("Receive")
         for (mode in listOf("FT8", "FT4", "JS8")) {
             setState("mode", mode)
             assertOff()
         }
-        fun checkCarriers() {
-            for ((mode, hz) in listOf("CW" to 700, "PSK31" to 1000)) {
-                setState("mode", mode)
-                chip.assertDoesNotExist()
-                waterfall.assert(state("Carrier $hz Hz"))
-            }
+        for ((mode, hz) in listOf("CW" to 700, "PSK31" to 1000)) {
+            setState("mode", mode)
+            chip.assertDoesNotExist()
+            waterfall.assert(state("Carrier $hz Hz"))
+            tap(0.5f)
+            waterfall.assert(state("Carrier 1500 Hz"))
         }
-        checkCarriers()
-        setState("mode", "FT8")
-        chip.performClick()
-        waterfall.assert(state("RX 1500 Hz"))
-        checkCarriers()
     }
 }

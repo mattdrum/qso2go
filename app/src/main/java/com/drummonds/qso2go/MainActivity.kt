@@ -611,9 +611,6 @@ class MainActivity : ComponentActivity() {
         }
         val landscape = rememberLayoutMode() == LayoutMode.Wide
         val textMode = supportsTextReceive(mode)
-        val filterOn = !textMode && settings.rxFilterOn
-        val toggleFilter = { updateSettings(settings.copy(rxFilterOn = !settings.rxFilterOn)) }
-        val rxOffsetHz = settings.rxOffsetHz
         val entries = remember(heard, band, mode, dial) { decodesForContext(heard, band, mode, dial) }
         val markers = remember(entries, settings.callsign) {
             val latest = entries.firstOrNull() ?: return@remember emptyList()
@@ -624,11 +621,6 @@ class MainActivity : ComponentActivity() {
                 }
                 .take(30)
                 .toList()
-        }
-        val visible = remember(entries, filterOn, rxOffsetHz) {
-            if (filterOn) entries.filter { item ->
-                item.audioHz?.let { it in (rxOffsetHz - 100)..(rxOffsetHz + 100) } == true
-            } else entries
         }
         val expanded = !settings.waterfallCompact
         var js8StatsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -651,7 +643,6 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
-                if (!textMode) RxFilterChip(filterOn, toggleFilter)
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
                         Js8Stats.compactSummary(settings.js8Speeds)
@@ -685,9 +676,8 @@ class MainActivity : ComponentActivity() {
         val waterfallPanel: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier.fillMaxWidth().testTag("waterfall-panel")) {
                 WaterfallView(
-                    waterfall.bitmap, waterfallTick, rxOffsetHz, markers, LocalNight.current,
+                    waterfall.bitmap, waterfallTick, markers, LocalNight.current,
                     state == EarState.Listening,
-                    showRxOffset = filterOn,
                     onSetOffset = {
                         if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it))
                     },
@@ -757,16 +747,8 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(0.45f)) {
                     banner()
-                    if (textMode || mode == "JS8") {
-                        if (!textMode) waterfallControls()
-                        receiveStatus()
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RxFilterChip(filterOn, toggleFilter)
-                            Column(Modifier.weight(1f)) { receiveStatus() }
-                        }
-                    }
+                    if (mode == "JS8") waterfallControls()
+                    receiveStatus()
                     waterfallPanel(Modifier.weight(1f).heightIn(min = 120.dp))
                     BandStrip(band, dial)
                 }
@@ -777,7 +759,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
                         decoderAvailability()
-                        Box(Modifier.weight(1f)) { results(visible) }
+                        Box(Modifier.weight(1f)) { results(entries) }
                     }
                     ReceiveTxBarSlot()
                 }
@@ -794,7 +776,7 @@ class MainActivity : ComponentActivity() {
             decoderAvailability()
             // Keep the outer column's 4 dp spacing away from the collapsed slot.
             Column(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f)) { results(visible) }
+                Box(Modifier.weight(1f)) { results(entries) }
                 ReceiveTxBarSlot()
             }
         }

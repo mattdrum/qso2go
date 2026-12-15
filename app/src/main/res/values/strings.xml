@@ -11,13 +11,6 @@
     <string name="waterfall_description">Waterfall 0 to %1$d hertz, %2$s</string>
     <string name="waterfall_listening">Listening</string>
     <string name="waterfall_not_listening">Not listening</string>
-    <string name="waterfall_rx_offset">RX %1$d Hz</string>
-    <string name="waterfall_move_rx_down">Move RX offset down 50 Hz</string>
-    <string name="waterfall_move_rx_up">Move RX offset up 50 Hz</string>
-    <string name="receive_rx_filter">Near offset</string>
-    <string name="receive_rx_filter_description">Show only decodes within ±100 Hz of the tapped offset</string>
-    <string name="receive_rx_filter_on">On</string>
-    <string name="receive_rx_filter_off">Off</string>
     <string name="landscape_tuning">%1$s · %2$s · %3$s MHz</string>
     <string name="landscape_listening">LISTENING</string>
     <string name="landscape_playing">PLAYING</string>
