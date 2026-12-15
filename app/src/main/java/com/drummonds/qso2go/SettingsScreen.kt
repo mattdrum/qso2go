@@ -141,6 +141,15 @@ fun SettingsScreen(
                 }
             },
         ) {
+            SettingsHeading(stringResource(R.string.settings_cw_skimmer))
+            SettingsChoice(stringResource(R.string.settings_skim_channels), settings.skimMaxChannels.toString(),
+                skimChannelChoices.map { it.toString() }) { onChange(settings.copy(skimMaxChannels = it.toInt())) }
+            val timeouts = skimTimeoutChoices.map { stringResource(R.string.skim_seconds, it) }
+            SettingsChoice(stringResource(R.string.settings_skim_timeout),
+                stringResource(R.string.skim_seconds, settings.skimSilenceTimeoutS), timeouts) {
+                onChange(settings.copy(skimSilenceTimeoutS = skimTimeoutChoices[timeouts.indexOf(it)]))
+            }
+
             SettingsHeading(stringResource(R.string.settings_js8))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (speed in allJs8Speeds) {

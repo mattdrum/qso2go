@@ -12,6 +12,7 @@ set(JS8 ${CMAKE_SOURCE_DIR}/../../../../third_party/js8call-improved)
 set(FLDIGI ${CMAKE_SOURCE_DIR}/../../../../third_party/fldigi)
 set(TEXTMODE_SOURCES
     textmode_decoder.cc
+    skimmer.cc
     ${FLDIGI}/cw.cxx
     ${FLDIGI}/morse.cxx
     ${FLDIGI}/psk.cxx
@@ -55,6 +56,7 @@ add_library(qso2goft8 SHARED
     ${FT8_SOURCES}
     ${TEXTMODE_SOURCES}
     bridge_jni.c
+    skimmer_jni.cc
     js8call_decode.cpp
     js8_frame_unpack.cpp
     ${JS8}/JS8_JSC/JSC_map.cpp

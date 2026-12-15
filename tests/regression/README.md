@@ -34,6 +34,19 @@ With Gradle available, run `gradle :app:hostDecoderRegression` from the
 repository root to invoke the same Python suite. This is a standalone
 verification task. `testDebugUnitTest` runs independently.
 
+## Real-capture regression
+
+The two 40 m KiwiSDR CW excerpts in `fixtures/regression/cwreal/` cover a
+strong fading station at KB5AVY and intermittent signals alongside a steady
+carrier at M9PSY. `ground_truth.json` stores signal pitches and reference
+decodes, which can include noise. `CAPTURES.md` lists the full recordings
+and their checksums. Run the standalone skimmer test from the repository root.
+
+```sh
+mkdir -p /tmp/skim-test
+TMPDIR=/tmp/skim-test python3 tests/skimmer/test_real.py
+```
+
 ## Rebuilding the references
 
 The FT8 entries in `ground_truth.json` were generated with WSJT-X 2.7.0

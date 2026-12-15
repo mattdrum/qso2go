@@ -227,8 +227,17 @@ class MainActivity : ComponentActivity() {
     private val usbListen by lazy { UsbListenBridge(listen) }
     private val sstv = SstvController(this)
     @Volatile private var textReceiver: TextModeReceiver? = null
+    @Volatile private var skimReceiver: SkimmerReceiver? = null
+    private var skimSnapshot by mutableStateOf(SkimSnapshot())
+    private val cwSkimActive get() = mode == "CW" && settings.cwAuto
+    private var replyTargetListener: ReplyTargetListener? = null
+    /** Selected audio offset for a future "reply on this frequency" transmit path. */
+    val targetOffsetHz get() = textCarrierHz
+    private val cwTarget get() = ChannelTarget(SkimMode.CW, cwCarrierHz)
     private var textReceiveToken: Any? = null
     private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
+    private var cwViewport by mutableStateOf<WaterfallViewport?>(null)
+    private val cwLimits get() = cwZoomLimits(parseFrequency(dial) ?: 0L, iq = null)
     private var cwCarrierHz by mutableStateOf(700.0)
     private var pskCarrierHz by mutableStateOf(1000.0)
     private var pskSubmode by mutableStateOf(TextDecoderMode.BPSK31)
@@ -736,14 +745,24 @@ class MainActivity : ComponentActivity() {
         }
         val waterfallPanel: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier.fillMaxWidth().testTag("waterfall-panel")) {
+                val viewport = if (textMode && mode == "CW") {
+                    val limits = cwLimits
+                    val window = cwViewport?.withLimits(limits.start, limits.endInclusive)
+                        ?: WaterfallViewport.full(limits.start, limits.endInclusive)
+                    LaunchedEffect(limits) { cwViewport = window }
+                    window
+                } else null
                 WaterfallView(
-                    waterfall.bitmap, waterfallTick, markers, LocalNight.current,
+                    waterfall.bitmap, waterfallTick,
+                    if (cwSkimActive) markers + skimSnapshot.activeMarkers(cwTarget) else markers, LocalNight.current,
                     state == EarState.Listening,
                     onSetOffset = {
                         if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it))
                     },
+                    viewport = viewport,
+                    onViewportChange = if (viewport != null) ({ cwViewport = it }) else null,
                     textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
-                        textDecoderMode.bandwidthHz / 2, ::setTextCarrier) else null,
+                        textDecoderMode.bandwidthHz / 2, ::tuneFromWaterfall, showLabel = !cwSkimActive) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (state != EarState.Idle && SourceHealth.isSignalLost(health)) {
@@ -849,9 +868,17 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun TextReceivePanel(maxHeightDp: Float) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().heightIn(max = maxHeightDp.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { TextReceiveControls() }
+        ) {
+            if (mode == "CW") CwAutoManualToggle(settings.cwAuto) { updateSettings(settings.copy(cwAuto = it)) }
+            if (cwSkimActive) {
+                CwSkimmerPanel(skimSnapshot, cwTarget, { selectCw(it.selectForManual()) }, maxHeightDp)
+            } else {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) { TextReceiveControls() }
+            }
+        }
     }
 
     @Composable
@@ -1230,15 +1257,29 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun setTextCarrier(hz: Double) {
-        val carrier = hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
+        val carrier = if (mode == "CW") clampToLimits(hz, cwLimits) else hz.coerceIn(0.0, WATERFALL_HZ.toDouble())
         if (mode == "CW") cwCarrierHz = carrier else pskCarrierHz = carrier
         textReceiver?.configure(textDecoderSettings(), retune = true)
         textSnapshot = textSnapshot?.copy(carrierHz = carrier)
     }
 
+    private fun tuneFromWaterfall(hz: Double) {
+        if (cwSkimActive) selectCw(CwSelection(false, ChannelTarget(SkimMode.CW, hz)))
+        else setTextCarrier(hz)
+    }
+
+    private fun selectCw(selection: CwSelection) {
+        setTextCarrier(selection.target.offsetHz)
+        updateSettings(settings.copy(cwAuto = selection.cwAuto))
+        replyTargetListener?.onReplyTarget(cwTarget)
+    }
+
     private fun closeTextReceiver() {
         sstv.close()
         textReceiveToken = null
+        skimReceiver?.close()
+        skimReceiver = null
+        skimSnapshot = SkimSnapshot()
         val previous = textReceiver
         textReceiver = null
         previous?.close()
@@ -1257,6 +1298,19 @@ class MainActivity : ComponentActivity() {
         val context = ReceiveContext(band, mode, dial, "")
         val token = Any()
         textReceiveToken = token
+        if (cwSkimActive) {
+            val options = SkimSettings(settings.skimMaxChannels, settings.skimSilenceTimeoutS)
+            skimReceiver = SkimmerReceiver(context, sampleRate, options,
+                engineFactory = { rate, config -> NativeSkimEngine(SkimMode.CW, rate, config) },
+            ) { snapshot, lines ->
+                mainHandler.post {
+                    if (textReceiveToken != token) return@post
+                    skimSnapshot = snapshot
+                    if (lines.isNotEmpty()) addReceivedDecodes(lines)
+                }
+            }
+            return
+        }
         textReceiver = TextModeReceiver(context, sampleRate, textDecoderSettings(),
             engineFactory = { hz -> NativeTextDecoderEngine(decoderMode, sampleRate, hz) },
             autoCenterFactory = { rate -> PskAutoCenter(rate) },
@@ -1691,7 +1745,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (supportsTextReceive(mode)) {
-            if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
+            if (receivedAtMs >= collectAfterMs) {
+                textReceiver?.feed(twelve)
+                skimReceiver?.feed(twelve)
+            }
             return
         }
         feedWideband(twelve, connectionGen, receivedAtMs)
@@ -1889,6 +1946,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateSettings(updated: AppSettings) {
+        val restartCw = mode == "CW" && (settings.cwAuto != updated.cwAuto ||
+            updated.cwAuto && (settings.skimMaxChannels != updated.skimMaxChannels ||
+                settings.skimSilenceTimeoutS != updated.skimSilenceTimeoutS))
         if (settings.grid != updated.grid) {
             grid = updated.grid
             gridDraft = updated.grid
@@ -1904,6 +1964,7 @@ class MainActivity : ComponentActivity() {
             settings = updated
         }
         SettingsStore.save(this, updated)
+        if (restartCw) restartTextReceiver()
     }
 
     private fun updateGrid(value: String) {
@@ -2004,6 +2065,7 @@ class MainActivity : ComponentActivity() {
             val resampler = StreamingPcmResampler(SAMPLE_RATE, 12_000)
             while (!stopListen) {
                 val receiver = textReceiver
+                val skimmer = skimReceiver
                 val n = recorder.read(buf, 0, buf.size)
                 if (n < 0) {
                     mainHandler.post {
@@ -2018,6 +2080,7 @@ class MainActivity : ComponentActivity() {
                 val receivedAtMs = System.currentTimeMillis()
                 val level = pcmPeak(buf, n)
                 receiver?.feed(buf, n)
+                skimmer?.feed(buf, n)
                 synchronized(sdrLock) {
                     if (gen == sdrGen) {
                         listen.feedAudio(buf, n, SAMPLE_RATE, cwCarrierHz)

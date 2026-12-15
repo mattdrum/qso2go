@@ -8,6 +8,10 @@
     <string name="js8_summary_expand">JS8 decode statistics, double tap to expand</string>
     <string name="js8_summary_collapse">JS8 decode statistics, double tap to collapse</string>
     <string name="station_title">QSO2Go</string>
+    <string name="waterfall_zoom_in">Zoom in</string>
+    <string name="waterfall_zoom_out">Zoom out</string>
+    <string name="waterfall_reset_zoom">Reset zoom</string>
+    <string name="waterfall_zoom_pill">%1$s · %2$d×</string>
     <string name="waterfall_description">Waterfall 0 to %1$d hertz, %2$s</string>
     <string name="waterfall_listening">Listening</string>
     <string name="waterfall_not_listening">Not listening</string>
@@ -378,4 +382,12 @@
     <string name="usb_gain">Gain · %1$s dB</string>
     <string name="usb_i">I branch</string>
     <string name="usb_auto_hf">Off (automatic HF)</string>
+    <string name="cw_auto">Auto</string>
+    <string name="cw_manual">Manual</string>
+    <string name="cw_listening">Listening for CW signals…</string>
+    <string name="skim_status">%1$.0f Hz · %2$.0f %3$s · SNR %4$.0f dB</string>
+    <string name="settings_cw_skimmer">CW skimmer</string>
+    <string name="settings_skim_channels">Max channels</string>
+    <string name="settings_skim_timeout">Silence timeout</string>
+    <string name="skim_seconds">%1$d s</string>
 </resources>

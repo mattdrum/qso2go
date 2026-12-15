@@ -41,8 +41,8 @@ def _pcm(signal, snr_db, sample_rate, reference_power, rng):
 
 
 def make_cw(text, wpm=20, carrier_hz=700, snr_db=10, sample_rate=8000,
-            *, seed=0, jitter=0, drift_hz=0, fade=0) -> np.ndarray:
-    """Return PCM16 mono samples. CW SNR references full-amplitude key-down."""
+            *, seed=0, jitter=0, drift_hz=0, fade=0, signal_only=False) -> np.ndarray:
+    """Return PCM16 or clean unit-amplitude float audio for mixing. SNR references key-down."""
     rng = np.random.default_rng(seed)
     dot = 1.2 * sample_rate / wpm
     edge = round(0.005 * sample_rate)
@@ -80,6 +80,8 @@ def make_cw(text, wpm=20, carrier_hz=700, snr_db=10, sample_rate=8000,
         t = np.arange(len(envelope)) / sample_rate
         envelope *= 1 - 0.5 * fade * (1 - np.cos(2 * np.pi * 0.31 * t))
     signal = envelope * np.cos(_phase(len(envelope), sample_rate, carrier_hz, drift_hz, rng))
+    if signal_only:
+        return signal
     return _pcm(signal, snr_db, sample_rate, 0.5, rng)
 
 

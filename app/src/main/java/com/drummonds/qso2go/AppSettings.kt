@@ -16,6 +16,9 @@ internal fun toggleJs8Speed(speeds: Set<String>, speed: String): Set<String> = w
     else -> speeds
 }
 
+internal val skimChannelChoices = listOf(4, 8, 12)
+internal val skimTimeoutChoices = listOf(15, 30, 60, 120)
+
 data class AppSettings(
     val callsign: String = "",
     val grid: String = "",
@@ -50,6 +53,9 @@ data class AppSettings(
     val waterfallCompact: Boolean = false,
     val pskAutoCenter: Boolean = true,
     val showTxPreview: Boolean? = null,
+    val cwAuto: Boolean = true,
+    val skimMaxChannels: Int = 8,
+    val skimSilenceTimeoutS: Int = 30,
 )
 
 object SettingsStore {
@@ -85,6 +91,11 @@ object SettingsStore {
             useLocalTime = prefs.getBoolean("useLocalTime", defaults.useLocalTime),
             waterfallCompact = prefs.getBoolean("waterfallCompact", defaults.waterfallCompact),
             pskAutoCenter = prefs.getBoolean("pskAutoCenter", defaults.pskAutoCenter),
+            cwAuto = prefs.getBoolean("cwAuto", defaults.cwAuto),
+            skimMaxChannels = prefs.getInt("skimMaxChannels", defaults.skimMaxChannels)
+                .takeIf { it in skimChannelChoices } ?: defaults.skimMaxChannels,
+            skimSilenceTimeoutS = prefs.getInt("skimSilenceTimeoutS", defaults.skimSilenceTimeoutS)
+                .takeIf { it in skimTimeoutChoices } ?: defaults.skimSilenceTimeoutS,
             groupByCallsign = prefs.getBoolean("groupByCallsign", defaults.groupByCallsign),
             js8Speeds = normalizeJs8Speeds(prefs.getStringSet("js8Speeds", null)),
             js8HideHeartbeats = prefs.getBoolean("js8HideHeartbeats", defaults.js8HideHeartbeats),
@@ -123,6 +134,9 @@ object SettingsStore {
             .putBoolean("useLocalTime", settings.useLocalTime)
             .putBoolean("waterfallCompact", settings.waterfallCompact)
             .putBoolean("pskAutoCenter", settings.pskAutoCenter)
+            .putBoolean("cwAuto", settings.cwAuto)
+            .putInt("skimMaxChannels", settings.skimMaxChannels)
+            .putInt("skimSilenceTimeoutS", settings.skimSilenceTimeoutS)
             .putBoolean("groupByCallsign", settings.groupByCallsign)
             .putStringSet("js8Speeds", normalizeJs8Speeds(settings.js8Speeds))
             .putBoolean("js8HideHeartbeats", settings.js8HideHeartbeats)
