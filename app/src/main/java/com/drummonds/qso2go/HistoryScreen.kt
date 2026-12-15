@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -127,7 +128,7 @@ private fun DecodeSearchRow(
     val searchLabel = stringResource(R.string.decode_search)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = MinTouch)) {
+        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.sizeIn(minWidth = MinTouch, minHeight = MinTouch)) {
             Icon(Icons.Default.Search, contentDescription = searchLabel,
                 tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -138,7 +139,7 @@ private fun DecodeSearchRow(
                 modifier = Modifier.weight(1f).focusRequester(focus),
                 label = { Text(searchLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingIcon = {
-                    IconButton(onClick = { onQuery(""); expanded = false }, modifier = Modifier.heightIn(min = MinTouch)) {
+                    IconButton(onClick = { onQuery(""); expanded = false }, modifier = Modifier.sizeIn(minWidth = MinTouch, minHeight = MinTouch)) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.decode_clear_search))
                     }
                 },

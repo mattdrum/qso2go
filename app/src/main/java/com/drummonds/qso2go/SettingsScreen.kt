@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -390,9 +391,9 @@ private fun UsbSdrSettings(settings: AppSettings, onChange: (AppSettings) -> Uni
         isError = parseUpconverterMHz(offset) == null,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(onClick = { setOffset(HAM_IT_UP_OFFSET_MHZ.toInt().toString()) }) {
+        TextButton(onClick = { setOffset(HAM_IT_UP_OFFSET_MHZ.toInt().toString()) }, modifier = Modifier.heightIn(min = MinTouch)) {
             Text(stringResource(R.string.settings_usb_ham_it_up))
         }
-        TextButton(onClick = { setOffset("0") }) { Text(stringResource(R.string.settings_usb_none)) }
+        TextButton(onClick = { setOffset("0") }, modifier = Modifier.heightIn(min = MinTouch).widthIn(min = MinTouch)) { Text(stringResource(R.string.settings_usb_none)) }
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,7 @@ internal fun replyActions(mode: String?): List<Int> = when (mode) {
 @Composable
 internal fun TxPreviewButton(mode: String, offsetHz: Int) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) {
+    IconButton(onClick = { open = true }, modifier = Modifier.sizeIn(minWidth = MinTouch, minHeight = MinTouch)) {
         Text("TX", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
     }
     if (!open) return
