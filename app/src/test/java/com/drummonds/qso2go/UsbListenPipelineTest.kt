@@ -41,8 +41,8 @@ class UsbListenPipelineTest {
             // OpenJDK declares AttachCurrentThread with void** where Android uses JNIEnv**.
             "-Wno-error=incompatible-pointer-types",
             "-I$include", "-I$include/linux", "-I$host/stubs", "-I$sdr",
-            "$host/host_source.c", "$sdr/iq_ddc.c", "$sdr/iq_demod.c", "$sdr/usb_sdr_jni.c",
-            "-lm", "-lpthread", "-o", lib.absolutePath,
+            "$host/host_source.c", "$sdr/iq_correct.c", "$sdr/iq_description.c", "$sdr/iq_ddc.c", "$sdr/iq_demod.c", "$sdr/usb_sdr_jni.c",
+            "-Wl,-z,defs", "-lm", "-lpthread", "-o", lib.absolutePath,
         ).directory(root).redirectErrorStream(true).start()
         val log = compiler.inputStream.bufferedReader().use { it.readText() }
         assertEquals(log, 0, compiler.waitFor())

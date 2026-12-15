@@ -72,7 +72,11 @@ class ReceiveRxFilterTest : ShotBase() {
             setState("mode", mode)
             assertOff()
         }
-        for ((mode, hz) in listOf("CW" to 700, "PSK31" to 1000)) {
+        // CW runs the skimmer by default, which hides the single-carrier label (the skimmer panel names the channels).
+        setState("mode", "CW")
+        chip.assertDoesNotExist()
+        waterfall.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        for ((mode, hz) in listOf("PSK31" to 1000)) {
             setState("mode", mode)
             chip.assertDoesNotExist()
             waterfall.assert(state("Carrier $hz Hz"))

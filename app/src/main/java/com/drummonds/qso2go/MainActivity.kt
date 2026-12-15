@@ -237,7 +237,16 @@ class MainActivity : ComponentActivity() {
     private var textReceiveToken: Any? = null
     private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
     private var cwViewport by mutableStateOf<WaterfallViewport?>(null)
-    private val cwLimits get() = cwZoomLimits(parseFrequency(dial) ?: 0L, iq = null)
+    private val cwLimits get() = cwZoomLimits(parseFrequency(dial) ?: 0L, iq = currentIqSpan())
+
+    private fun currentIqSpan(): IqSpan? {
+        val opened = usbSdr ?: return null
+        val dialHz = parseFrequency(dial) ?: return null
+        if (!CW_IQ_SPAN_ENABLED || inputSource != SourcePolicy.USB_SDR) return null
+        val settings = opened.settings
+        return usbIqSpan(dialHz, if (settings.ifBandwidth < 600000) 50_000L else USB_SDR_IF_OFFSET_HZ,
+            settings.ifBandwidth, settings.sampleRate, opened.info.kind == "sdrplay")
+    }
     private var cwCarrierHz by mutableStateOf(700.0)
     private var pskCarrierHz by mutableStateOf(1000.0)
     private var pskSubmode by mutableStateOf(TextDecoderMode.BPSK31)

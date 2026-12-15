@@ -209,3 +209,18 @@ class UsbSdrController(private val context: Context) {
         }
     }
 }
+
+/**
+ * RF span covered by the USB SDR IQ stream (dial minus the IF shift, usable bandwidth), for the CW waterfall zoom limits.
+ * Rate 0 means the device default (RTL 1.536 MS/s, SDRplay 3.072 MS/s).
+ */
+internal fun usbIqSpan(dialHz: Long, shiftHz: Long, ifBandwidthHz: Int, sampleRateHz: Int, sdrplay: Boolean): IqSpan {
+    val rate = sampleRateHz.takeIf { it > 0 } ?: if (sdrplay) 3_072_000 else 1_536_000
+    return IqSpan(dialHz - shiftHz, if (ifBandwidthHz > 0) minOf(rate, ifBandwidthHz) else rate)
+}
+
+/**
+ * The CW waterfall can only show what has spectrum rows. Today the USB SDR path delivers 12 kHz decoder audio (0..3 kHz above the dial),
+ * not a wideband spectrum, so the IQ span stays off until a wideband row feed exists; widening the zoom limits would show empty space.
+ */
+const val CW_IQ_SPAN_ENABLED = false
