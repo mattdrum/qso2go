@@ -314,4 +314,12 @@
     <string name="mode_js8_heading">JS8 SPEED</string>
     <string name="mode_speed_count">%1$d speeds</string>
     <string name="mode_default">default</string>
+    <string name="cw_auto">Auto</string>
+    <string name="cw_manual">Manual</string>
+    <string name="cw_listening">Listening for CW signals…</string>
+    <string name="skim_status">%1$.0f Hz · %2$.0f %3$s · SNR %4$.0f dB</string>
+    <string name="settings_cw_skimmer">CW skimmer</string>
+    <string name="settings_skim_channels">Max channels</string>
+    <string name="settings_skim_timeout">Silence timeout</string>
+    <string name="skim_seconds">%1$d s</string>
 </resources>

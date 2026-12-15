@@ -69,6 +69,13 @@ class SettingsScreenTest {
         rule.onNodeWithText("Diagnostics").assertDoesNotExist()
     }
 
+    @Test fun skimmerChoicesShowDefaults() {
+        showSettings()
+        for (label in listOf("Max channels · 8", "Silence timeout · 30 s")) {
+            rule.onNodeWithText(label).performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        }
+    }
+
     @Test fun diagnosticsStartCollapsedAndToggleTogether() {
         showSettings(DiagnosticsActions(true, true, {}, {}, {}, {}))
         val labels = listOf("Speaker test tone", "Decode FT8 fixture", "Decode JS8 fixture", "Decode FT4 WAV file…")
