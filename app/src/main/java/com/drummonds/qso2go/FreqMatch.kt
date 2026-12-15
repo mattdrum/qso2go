@@ -269,3 +269,14 @@ fun matchFrequency(text: String): FreqMatch {
     }
     return FreqMatch("Dial ${mhzText(hz)}. No standard window on this dial.", emptyList())
 }
+
+/** Same dial-first lookup as matchFrequency, retaining the canonical USB dial. */
+fun spotsNear(dialHz: Long, toleranceHz: Long = 250): List<DecodeTune> {
+    val dials = spots.filter {
+        val dial = if (it.dial) it.hz else it.hz - AUDIO_HZ
+        kotlin.math.abs(dial - dialHz) <= toleranceHz
+    }
+    return dials.ifEmpty {
+        spots.filter { !it.dial && kotlin.math.abs(it.hz - dialHz) <= toleranceHz }
+    }.map { tuneFrom(it) }
+}
