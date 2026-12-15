@@ -5,6 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HeardHistoryTest {
+    @Test fun historyDiscardsLegacyRr73Grids() {
+        val legacy = HeardDecode("12:00:00", "W9XYZ K1ABC RR73", "K1ABC", "RR73", "RR73")
+        val cq = HeardDecode("11:59:00", "CQ K1ABC FN42", "K1ABC", "FN42", null)
+        val stored = encodeHeardHistory(listOf(legacy, legacy.copy(grid = "rr73"), cq))
+        val cleaned = legacy.copy(grid = null)
+        assertEquals(listOf(cleaned, cleaned, cq), decodeHeardHistory(stored))
+    }
+
     @Test fun historyRoundTripsDateAndSpeedButPreservesLegacyUnknownDate() {
         val current = HeardDecode("12:00:00", "K4ABC: HB EM73", "K4ABC", "EM73", null,
             band = "20m", mode = "JS8", dialMhz = "14.078", js8Speed = "Normal", utcDate = "20261010")

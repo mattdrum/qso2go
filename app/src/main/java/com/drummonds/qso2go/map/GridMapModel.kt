@@ -10,6 +10,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 enum class GridStatus { QTH, CQ, CQDX, QRZ, QSX, QSO, QSL }
 
@@ -76,6 +77,12 @@ fun parseAdifFields(record: String): Map<String, String> = buildMap {
 
 private fun grid4(grid: String?): String? =
     grid?.trim()?.take(4)?.uppercase()?.takeIf { it.length == 4 && gridBounds(it) != null }
+
+private fun plottableGrid(grid: String?): String? {
+    val locator = grid?.trim()?.uppercase() ?: return null
+    val bounds = gridBounds(locator) ?: return null
+    return locator.takeIf { it != "RR73" && abs(bounds.center.lat) <= Mercator.MAX_LAT }
+}
 
 private fun normalizedCall(call: String): String = call.trim().removeSurrounding("<", ">").uppercase()
 
@@ -218,7 +225,9 @@ fun buildGridMap(
             (filter.mode == null || filter.mode.equals(mode, ignoreCase = true))
 
     val log = logQsosFromAdif(adif).filter { matches(it.band, it.mode) }
-    val logGridsByCall = log.filter { it.grid != null }.associate { it.call to it.grid }
+    val logGridsByCall = log.mapNotNull { qso ->
+        plottableGrid(qso.grid)?.let { qso.call to it }
+    }.toMap()
     val ownCall = normalizedCall(myCall)
     val ownGrid = myGrid?.trim()?.uppercase()?.takeIf { gridBounds(it) != null }
     val liveWindowMillis = TimeUnit.SECONDS.toMillis(liveWindowSeconds)
@@ -231,9 +240,7 @@ fun buildGridMap(
             val (row, call, epoch) = rows.first()
             val elapsedMillis = epoch?.let { (nowMillis - it).coerceAtLeast(0) }
             if (elapsedMillis != null && elapsedMillis > liveWindowMillis) return@mapNotNull null
-            val grid = rows.firstNotNullOfOrNull { timed ->
-                timed.row.grid?.trim()?.uppercase()?.takeIf { gridBounds(it) != null }
-            } ?: logGridsByCall[call]
+            val grid = rows.firstNotNullOfOrNull { plottableGrid(it.row.grid) } ?: logGridsByCall[call]
             val gridPosition = grid?.let(::gridCenter)
             val dxcc = cty?.lookup(call)
             val position = gridPosition ?: dxcc?.let { LatLon(it.lat, it.lon) } ?: return@mapNotNull null

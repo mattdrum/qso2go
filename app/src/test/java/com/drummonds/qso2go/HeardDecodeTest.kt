@@ -6,6 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HeardDecodeTest {
+    @Test fun rr73IsOnlyAReport() {
+        val row = parseHeardDecode("K1ABC W9XYZ RR73", "12:00:00", "80m", "FT8", "3.573")!!
+        assertNull(row.grid)
+        assertEquals("RR73", row.report)
+    }
+
     @Test fun receiveStartsEmptyAndOnlyHistoryIncludesPersistedRows() {
         val old = HeardDecode("12:00:00", "CQ K1ABC FN42", "K1ABC", "FN42", null, "20m", "FT8", "14.074")
         val fresh = old.copy(utc = "12:00:15", text = "CQ W9XYZ EM48", callsign = "W9XYZ", grid = "EM48")

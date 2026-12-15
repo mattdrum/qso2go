@@ -34,7 +34,7 @@ fun parseHeardDecode(raw: String, utc: String, band: String? = null, mode: Strin
             words.first().endsWith(":") && callsignPattern.matches(sender) && sender.any(Char::isDigit)
         }
     } else if (words.firstOrNull() == "CQ") callWords.firstOrNull() else callWords.getOrNull(1) ?: callWords.firstOrNull()
-    val grid = words.firstOrNull { gridPattern.matches(it) }
+    val grid = words.firstOrNull { it != "RR73" && gridPattern.matches(it) }
     val report = words.firstOrNull { reportPattern.matches(it) }
     return HeardDecode(utc, text, callsign, grid, report, band, mode, dialMhz)
 }

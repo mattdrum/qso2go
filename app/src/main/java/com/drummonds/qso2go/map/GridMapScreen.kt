@@ -811,55 +811,20 @@ private fun DrawScope.drawGridLabels(
 
 private data class MapRoute(val path: Path, val color: Color, val width: Int)
 
-private fun routePath(a: LatLon, b: LatLon): Path {
-    val segments = splitAtAntimeridian(greatCirclePoints(a, b))
-    val path = Path()
-    for ((i, segment) in segments.withIndex()) {
-        val points = segment.toMutableList()
-        val next = segments.getOrNull(i + 1)?.first()
-        if (next != null) {
-            val end = points.last()
-            val edge = if (end.lon > 0) 180.0 else -180.0
-            val nextLon = next.lon + 2 * edge
-            val delta = nextLon - end.lon
-            val fraction = if (delta == 0.0) 0.0 else (edge - end.lon) / delta
-            points += LatLon(end.lat + (next.lat - end.lat) * fraction, edge)
+private fun mapRoutes(model: GridMapState, selected: MapStation?): List<MapRoute> =
+    routePlan(model, selected).map { (from, to, kind, station) ->
+        val path = Path()
+        for (line in routeWorldLines(from, to)) {
+            path.moveTo(line.first().x.toFloat(), line.first().y.toFloat())
+            for (i in 1 until line.size) path.lineTo(line[i].x.toFloat(), line[i].y.toFloat())
         }
-        if (i > 0) {
-            val previous = segments[i - 1].last()
-            val start = points.first()
-            val edge = if (previous.lon > 0) -180.0 else 180.0
-            val previousLon = previous.lon + 2 * edge
-            val delta = previousLon - start.lon
-            val fraction = if (delta == 0.0) 0.0 else (edge - start.lon) / delta
-            points.add(0, LatLon(start.lat + (previous.lat - start.lat) * fraction, edge))
+        val color = when (kind) {
+            RouteKind.PAIR -> Color(0x881111EE)
+            RouteKind.HOME -> bandColor(station).copy(alpha = 0.55f * ageFade(station.ageSeconds))
+            RouteKind.SELECTED -> if (station.callingMe) Color(GridTrackerColors.QRZ) else bandColor(station)
         }
-        path.addPath(projectedPath(points))
+        MapRoute(path, color, if (kind == RouteKind.SELECTED) 2 else 1)
     }
-    return path
-}
-
-private fun mapRoutes(model: GridMapState, selected: MapStation?): List<MapRoute> = buildList {
-    val stationsByCall = model.stations.associateBy { it.call }
-    val drawnPairs = mutableSetOf<Pair<String, String>>()
-    for (station in model.stations) {
-        val other = stationsByCall[station.workingCall] ?: continue
-        if (station == other) continue
-        val pair = if (station.call < other.call) station.call to other.call else other.call to station.call
-        if (drawnPairs.add(pair)) {
-            add(MapRoute(routePath(station.position, other.position), Color(0x881111EE), 1))
-        }
-    }
-    val home = model.myPosition ?: return@buildList
-    for (station in model.stations.take(12)) {
-        if (station == selected) continue
-        add(MapRoute(routePath(home, station.position), bandColor(station).copy(alpha = 0.55f * ageFade(station.ageSeconds)), 1))
-    }
-    if (selected != null) {
-        val color = if (selected.callingMe) Color(GridTrackerColors.QRZ) else bandColor(selected)
-        add(MapRoute(routePath(home, selected.position), color, 2))
-    }
-}
 
 private class LabelCollision(private val bucket: Float) {
     private val rows = mutableMapOf<Int, MutableList<Rect>>()
