@@ -120,6 +120,7 @@ target_link_libraries(mirisdr PRIVATE usb-1.0)
 add_library(qso2gosdr SHARED
     sdr/mirisdr_source.c
     sdr/iq_correct.c
+    sdr/iq_description.c
     sdr/iq_ddc.c
     sdr/iq_demod.c
     sdr/rtl_config_plan.c

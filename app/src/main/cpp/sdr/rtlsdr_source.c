@@ -13,7 +13,7 @@ enum { RATE = 1536000, BUFFER = 262144, MAX_GAINS = 64 };
 typedef struct {
     iq_source source;
     rtlsdr_dev_t *dev;
-    char name[550];
+    uint32_t rate;
     int gains[MAX_GAINS], count, gain_error;
     pthread_t reader;
     int joinable;
@@ -27,13 +27,12 @@ typedef struct {
 static const char *device_name(iq_source *source)
 {
     rtl_source *s = source->impl;
-    return s->name;
+    return s->source.model;
 }
 
 static uint32_t sample_rate(iq_source *source)
 {
-    (void)source;
-    return RATE;
+    return ((rtl_source *)source->impl)->rate;
 }
 
 static int gains(iq_source *source, int *out, int max)
@@ -59,6 +58,33 @@ static int configure(iq_source *source, int gain, int ppm, int bias, int direct,
     };
     return rtl_configure(source, &config, s->dev, s->gains, s->count ? s->count : s->gain_error,
                          gain, ppm, bias, direct);
+}
+
+static int set_option(iq_source *source, const char *key, int value)
+{
+    rtl_source *s = source->impl;
+    if (!key || !iq_supports(source, key)) return -1;
+    if (!strcmp(key, "sampleRate")) {
+        if (s->joinable || (value != RATE && value != 2 * RATE)) return -1;
+        int rc = rtlsdr_set_sample_rate(s->dev, value);
+        if (!rc) s->rate = value;
+        return rc;
+    }
+    if (!strcmp(key, "tunerGain")) {
+        int rc = rtlsdr_set_tuner_gain_mode(s->dev, value != -1);
+        return rc || value == -1 ? rc : rtlsdr_set_tuner_gain(s->dev, value);
+    }
+    if (!strcmp(key, "ppm")) {
+        int rc = rtlsdr_set_freq_correction(s->dev, value);
+        return rc == -2 ? 0 : rc;
+    }
+    if (!strcmp(key, "directSampling") && value >= 0 && value <= 2)
+        return rtlsdr_set_direct_sampling(s->dev, value);
+    if (value != 0 && value != 1) return -1;
+    if (!strcmp(key, "biasTee")) return rtlsdr_set_bias_tee(s->dev, value);
+    if (!strcmp(key, "digitalAgc")) return rtlsdr_set_agc_mode(s->dev, value);
+    if (!strcmp(key, "offsetTuning")) return rtlsdr_set_offset_tuning(s->dev, value);
+    return -1;
 }
 
 static int set_center(iq_source *source, uint64_t hz)
@@ -129,7 +155,7 @@ static void close_source(iq_source *source)
 
 static const struct iq_source_ops ops = {
     .name = device_name, .sample_rate = sample_rate, .gains = gains,
-    .configure = configure, .set_center = set_center, .start = start,
+    .configure = configure, .set_option = set_option, .set_center = set_center, .start = start,
     .stop = stop, .close = close_source
 };
 
@@ -175,9 +201,9 @@ iq_source *rtlsdr_source_open_fd(int fd, iq_log_fn log_step, char *err, size_t e
     };
     unsigned type = rtlsdr_get_tuner_type(s->dev);
     if (type >= sizeof tuners / sizeof tuners[0]) type = 0;
-    char vendor[256] = "", product[256] = "";
-    rtlsdr_get_usb_strings(s->dev, vendor, product, NULL);
-    snprintf(s->name, sizeof s->name, "RTL-SDR (%s)%s%s%s%s", tuners[type],
-             *vendor ? " " : "", vendor, *product ? " " : "", product);
-    return &s->source;
+    s->rate = RATE;
+    iq_source *d = &s->source;
+    rtlsdr_get_usb_strings(s->dev, d->manufacturer, d->product, d->serial);
+    iq_describe_rtl(d, tuners[type], s->count);
+    return d;
 }

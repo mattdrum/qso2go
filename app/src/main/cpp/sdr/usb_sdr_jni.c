@@ -138,6 +138,67 @@ JNIEXPORT jstring JNICALL JNI_METHOD(deviceName)(JNIEnv *env, jobject thiz, jlon
     return (*env)->NewStringUTF(env, s->ops->name(s));
 }
 
+
+JNIEXPORT jstring JNICALL JNI_METHOD(describe)(JNIEnv *env, jobject thiz, jlong handle)
+{
+    receiver *r = from_handle(handle);
+    char json[8192];
+    if (!r || iq_describe(r->source, json, sizeof json)) {
+        receiver_error("USB SDR description unavailable");
+        return (*env)->NewStringUTF(env, "{}");
+    }
+    return (*env)->NewStringUTF(env, json);
+}
+
+// The reader must be stopped. start() builds a fresh DDC. An optional
+// demodulator may outlive stop(), so prepare its replacement before the write.
+static int change_rate(receiver *r, int value)
+{
+    if (r->sink || (value != 1536000 && value != 3072000)) return -1;
+    pthread_mutex_lock(&r->dsp);
+    iq_demod *next = NULL;
+    int rc = -1;
+    if (r->demod) {
+        next = iq_demod_create(value);
+        if (iq_demod_set(next, r->mode, r->bandwidth, r->pitch, r->shift + r->offset))
+            goto done;
+    }
+    rc = r->source->ops->set_option(r->source, "sampleRate", value);
+    if (!rc) {
+        iq_demod_destroy(r->demod);
+        r->demod = next;
+        next = NULL;
+        iq_correct_init(&r->correction, value, r->correction.dc, r->correction.balance);
+    }
+done:
+    iq_demod_destroy(next);
+    pthread_mutex_unlock(&r->dsp);
+    return rc;
+}
+
+JNIEXPORT jint JNICALL JNI_METHOD(setOption)(JNIEnv *env, jobject thiz, jlong handle,
+                                              jstring name, jdouble value)
+{
+    receiver *r = from_handle(handle);
+    if (!r || !name || !isfinite(value) || value < INT32_MIN || value > INT32_MAX ||
+        value != trunc(value)) {
+        receiver_error("Invalid USB SDR option");
+        return -1;
+    }
+    const char *key = (*env)->GetStringUTFChars(env, name, NULL);
+    if (!key) return -1;
+    pthread_mutex_lock(&r->control);
+    int rc = !strcmp(key, "sampleRate") ? change_rate(r, (int)value) :
+        r->source->ops->set_option(r->source, key, (int)value);
+    if (rc) {
+        char message[160];
+        snprintf(message, sizeof message, "Unsupported or failed USB SDR option %.96s rc=%d", key, rc);
+        receiver_error(message);
+    } else store_error("");
+    pthread_mutex_unlock(&r->control);
+    (*env)->ReleaseStringUTFChars(env, name, key);
+    return rc > 0 ? -1 : rc;
+}
 JNIEXPORT jintArray JNICALL JNI_METHOD(tunerGains)(JNIEnv *env, jobject thiz, jlong handle)
 {
     jint gains[160];

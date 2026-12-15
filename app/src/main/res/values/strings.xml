@@ -39,7 +39,7 @@
     <string name="settings_input_mic">Phone mic</string>
     <string name="settings_input_sdr">Online SDR</string>
     <string name="settings_input_usb_sdr">USB SDR</string>
-    <string name="settings_usb_antenna">SDRplay antenna port</string>
+    <string name="settings_usb_antenna">Antenna</string>
     <string name="settings_usb_default_port">Default</string>
     <string name="status_usb_reboot_limit">SDRplay firmware still restarting after three open attempts</string>
     <string name="status_usb_reboot_timeout">SDRplay did not reconnect within 10 seconds. Unplug it and try again.</string>
@@ -47,7 +47,7 @@
     <string name="settings_usb_gain">Gain (0–50 dB)</string>
     <string name="settings_usb_ppm">PPM correction</string>
     <string name="settings_usb_bias">Bias-T</string>
-    <string name="settings_usb_direct">Direct sampling (RTL-SDR V3 HF)</string>
+    <string name="settings_usb_direct">Direct sampling</string>
     <string name="settings_usb_off">Off</string>
     <string name="settings_usb_q">Q branch</string>
     <string name="settings_usb_offset">Upconverter offset (MHz)</string>
@@ -352,4 +352,30 @@
     <string name="decode_conversation">Open conversation</string>
     <string name="decode_use_call">Use call in macros</string>
     <string name="decode_copy">Copy</string>
+
+    <string name="usb_hint">Connect a USB SDR and start receiving to see its settings.</string>
+    <string name="usb_permission">Permission needed</string>
+    <string name="usb_unplugged">USB SDR unplugged: %1$s</string>
+    <string name="usb_advanced">Advanced</string>
+    <string name="usb_hide">Hide advanced</string>
+    <string name="usb_restart">Tuning, input and sample rate changes apply on next Start.</string>
+    <string name="usb_converter">Upconverter</string>
+    <string name="usb_custom">Custom</string>
+    <string name="usb_agc">Digital AGC</string>
+    <string name="usb_offset_tuning">Offset tuning</string>
+    <string name="usb_rate">Sample rate</string>
+    <string name="usb_lna">LNA</string>
+    <string name="usb_if_gain">IF gain</string>
+    <string name="usb_bandwidth">IF bandwidth</string>
+    <string name="usb_mode">IF mode</string>
+    <string name="usb_broadcast">FM / MW notch</string>
+    <string name="usb_dab">DAB notch</string>
+    <string name="usb_hiz">Hi-Z input (below 30 MHz)</string>
+    <string name="usb_dc">DC removal</string>
+    <string name="usb_iq">IQ balance</string>
+    <string name="usb_on">On</string>
+    <string name="usb_follow">Follow gain</string>
+    <string name="usb_gain">Gain · %1$s dB</string>
+    <string name="usb_i">I branch</string>
+    <string name="usb_auto_hf">Off (automatic HF)</string>
 </resources>

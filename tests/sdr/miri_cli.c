@@ -69,6 +69,40 @@ int main(void)
         assert(s);
         m = s->impl;
         assert(!mirisdr_get_notch(m->dev));
+        assert(iq_supports(s, "biasTee") == (models[i] != MIRISDR_HW_RSPDUO));
+        assert(iq_supports(s, "antenna") == (i >= 2));
+        assert(iq_supports(s, "hiZ") == (i >= 3));
+        assert(iq_supports(s, "notchDab") == (models[i] != MIRISDR_HW_RSP2));
+        assert(set_option(s, "digitalAgc", 1) < 0);
+        assert(set_option(s, "sampleRate", 2304000) < 0);
+        const int modes[] = {450000, 1620000, 2048000, 0};
+        const int widths[][7] = {
+            {200000, 300000, 600000}, {600000, 1536000}, {600000, 1536000},
+            {1536000, 5000000, 6000000, 7000000, 8000000, 14000000}
+        };
+        for (int rate = 1536000; rate <= 3072000; rate *= 2) {
+            assert(!set_option(s, "sampleRate", rate));
+            for (int j = 0; j < 4; j++) {
+                assert(!set_option(s, "ifMode", modes[j]));
+                for (int k = 0; widths[j][k]; ++k) {
+                    assert(!set_option(s, "ifBandwidth", widths[j][k]));
+                    assert(!set_center(s, 7074000));
+                    assert(!mirisdr_get_stream(m->dev, NULL, &stream));
+                    assert(stream.rate == (uint32_t)rate);
+                    assert(mirisdr_get_bandwidth(m->dev) == (uint32_t)widths[j][k]);
+                }
+            }
+        }
+        if (iq_supports(s, "hiZ")) {
+            assert(!set_option(s, "hiZ", 1));
+            assert(mirisdr_get_antenna(m->dev) == m->hiz);
+            assert(!set_option(s, "hiZ", 0));
+        }
+        assert(!set_option(s, "tunerGain", 300));
+        assert(!set_option(s, "ifGain", 12));
+        assert(!set_option(s, "lnaState", 1));
+        assert(!set_option(s, "tunerGain", -1));
+        assert(set_option(s, "ifGain", 12) < 0);
         assert(!s->ops->set_option(s, "notch_fm", 1));
         assert(!set_center(s, 132000000));
         mirisdr_tune_result_t t;

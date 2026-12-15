@@ -27,6 +27,9 @@ class RtlConfigTest(unittest.TestCase):
     def test_nearest_gain_and_skip_direct_off(self):
         self.assertEqual(self.configure("ok"), ("", (0, 1, 0, 90)))
 
+    def test_negative_e4000_gain_is_manual(self):
+        self.assertEqual(self.configure("negative"), ("", (0, 1, 0, -10)))
+
     def test_unchanged_ppm(self):
         self.assertEqual(self.configure("unchanged"), ("", (0, 1, 0, 90)))
 

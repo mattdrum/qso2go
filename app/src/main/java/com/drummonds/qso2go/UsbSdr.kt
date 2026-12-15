@@ -83,9 +83,9 @@ const val USB_SDR_IF_OFFSET_HZ = 200_000L
 
 data class UsbSdrTuning(val hardwareCenterHz: Long, val shiftHz: Double)
 
-internal fun usbSdrTuning(dialHz: Long, upconverterMHz: Double) = UsbSdrTuning(
-    hardwareCenterHz = dialHz + (upconverterMHz * 1e6).roundToLong() - USB_SDR_IF_OFFSET_HZ,
-    shiftHz = USB_SDR_IF_OFFSET_HZ.toDouble(),
+internal fun usbSdrTuning(dialHz: Long, upconverterMHz: Double, shift: Long = USB_SDR_IF_OFFSET_HZ) = UsbSdrTuning(
+    hardwareCenterHz = dialHz + (upconverterMHz * 1e6).roundToLong() - shift,
+    shiftHz = shift.toDouble(),
 )
 
 internal fun parseUpconverterMHz(text: String): Double? =
@@ -95,7 +95,11 @@ private const val USB_PERMISSION = "com.drummonds.qso2go.USB_PERMISSION"
 
 class UsbSdrController(private val context: Context) {
     sealed interface OpenResult
-    class Opened(val connection: UsbDeviceConnection, val handle: Long, val name: String) : OpenResult
+    class Opened(val connection: UsbDeviceConnection, val handle: Long, val path: String,
+                 val info: UsbSdrInfo, val json: String) : OpenResult {
+        lateinit var settings: UsbDeviceSettings
+        val name get() = info.model + " · " + info.serial.takeLast(6).ifBlank { path.substringAfterLast('/') }
+    }
     class Failed(val reason: String) : OpenResult
     class Reopen(val otherDevices: Set<String>) : OpenResult
 
@@ -103,13 +107,23 @@ class UsbSdrController(private val context: Context) {
     private var permissionReceiver: BroadcastReceiver? = null
     private var requestId = 0
 
-    fun findDevice(): UsbDevice? = manager?.deviceList?.values?.firstOrNull {
-        usbSdrKindFor(it.vendorId, it.productId) != null
+    internal val profiles = UsbProfiles(context)
+    fun listDevices() = profiles.list(manager)
+    fun refresh(removed: String? = null) = profiles.refresh(manager, removed)
+    fun connected(receiver: Opened, legacy: AppSettings): Boolean {
+        receiver.settings = profiles.connected(manager, receiver.path, receiver.info, receiver.json, legacy) ?: return false
+        return true
     }
 
-    fun startState(): UsbStartState {
-        val device = findDevice()
-        return usbSdrStartHint(device != null, device != null && manager?.hasPermission(device) == true)
+    fun findDevice(): UsbDevice? {
+        refresh()
+        return (profiles.selected ?: profiles.devices.firstOrNull())?.device
+    }
+
+    fun startState(removed: String? = null): UsbStartState {
+        refresh(removed)
+        val receiver = profiles.selected ?: profiles.devices.firstOrNull()
+        return usbSdrStartHint(receiver != null, receiver?.permitted == true)
     }
 
     fun cancelPermissionRequest() {
@@ -160,7 +174,14 @@ class UsbSdrController(private val context: Context) {
             connection.close()
             return if (handle == UsbSdrNative.OPEN_REOPEN) Reopen(others) else Failed(UsbSdrNative.lastError())
         }
-        return Opened(connection, handle, UsbSdrNative.deviceName(handle))
+        val json = UsbSdrNative.describe(handle)
+        val info = runCatching { UsbSdrInfo.parse(json) }.getOrNull()
+        if (info == null) {
+            UsbSdrNative.close(handle)
+            connection.close()
+            return Failed(UsbSdrNative.lastError())
+        }
+        return Opened(connection, handle, device.deviceName, info, json)
     }
 
     // Worker thread only. The ROM can enumerate with a different product ID.

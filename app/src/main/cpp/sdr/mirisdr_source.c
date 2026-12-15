@@ -18,7 +18,7 @@ typedef struct {
     uint32_t rate;
     pthread_t reader, agc;
     pthread_mutex_t control;
-    int joinable, gain, ceiling, ppm, notches;
+    int joinable, gain, ceiling, ppm, hiz;
     atomic_int stopping, finished, automatic, peak;
     iq_sink_fn sink;
     iq_stopped_fn stopped;
@@ -27,9 +27,7 @@ typedef struct {
 
 static const char *device_name(iq_source *source)
 {
-    miri_source *s = source->impl;
-    const char *name = mirisdr_get_board_name(s->dev);
-    return name ? name : "SDRplay";
+    return source->model;
 }
 
 static uint32_t sample_rate(iq_source *source)
@@ -63,18 +61,74 @@ static int nearest(const miri_source *s, int tenths)
     return best;
 }
 
-static int set_option(iq_source *source, const char *key, int on)
+static int option_locked(miri_source *s, const char *key, int value)
+{
+    // FM and MW share a physical switch. Preserve the independent DAB bit.
+    if (!strcmp(key, "notch_fm") || !strcmp(key, "notch_mw")) key = "notchBroadcast";
+    if (!strcmp(key, "notch_dab")) key = "notchDab";
+    if (!iq_supports(&s->source, key)) return -1;
+    if (!strcmp(key, "sampleRate")) {
+        if (s->joinable || (value != RATE && value != RATE / 2)) return -1;
+        mirisdr_stream_config_t cfg;
+        mirisdr_stream_result_t r;
+        if (mirisdr_get_stream(s->dev, &cfg, NULL)) return -1;
+        cfg.rate = value;
+        cfg.strict = 1;
+        if (mirisdr_set_stream(s->dev, &cfg, &r) || r.rate != cfg.rate || !r.baseband) return -1;
+        s->rate = r.rate;
+        return 0;
+    }
+    if (!strcmp(key, "ppm")) {
+        s->ppm = value;
+        return 0;
+    }
+    if (!strcmp(key, "tunerGain")) {
+        int rc = mirisdr_set_tuner_gain(s->dev, nearest(s, value == -1 ? 300 : value));
+        if (!rc) {
+            s->gain = mirisdr_get_tuner_gain(s->dev);
+            atomic_store(&s->peak, 0);
+            atomic_store(&s->automatic, value == -1);
+        }
+        return rc;
+    }
+    if (!strcmp(key, "ifMode") || !strcmp(key, "ifBandwidth")) {
+        mirisdr_tune_config_t cfg;
+        mirisdr_tune_result_t t;
+        if (s->joinable || mirisdr_get_tune(s->dev, 0, &cfg, NULL)) return -1;
+        if (!strcmp(key, "ifMode")) {
+            if (value != 0 && value != 450000 && value != 1620000 && value != 2048000) return -1;
+            cfg.if_freq = value;
+            cfg.bandwidth = value == 450000 ? 600000 : BANDWIDTH;
+        } else {
+            if (value <= 0) return -1;
+            cfg.bandwidth = value;
+        }
+        cfg.strict = 1;
+        return mirisdr_tune(s->dev, 0, &cfg, &t) || t.bandwidth != cfg.bandwidth ? -1 : 0;
+    }
+    if (!strcmp(key, "antenna"))
+        return value > 0 && value <= s->port_count ?
+            mirisdr_set_antenna(s->dev, s->port_id[value - 1]) : -1;
+    if (!strcmp(key, "ifGain"))
+        return !atomic_load(&s->automatic) && value >= 0 && value <= 59 ?
+            mirisdr_set_baseband_gain(s->dev, value) : -1;
+    if (value != 0 && value != 1) return -1;
+    if (!strcmp(key, "lnaState") && !atomic_load(&s->automatic))
+        return mirisdr_set_lna_gain(s->dev, value);
+    if (!strcmp(key, "hiZ")) return mirisdr_set_antenna(s->dev, value ? s->hiz : MIRISDR_ANTENNA_A);
+    if (!strcmp(key, "biasTee")) return mirisdr_set_bias(s->dev, value);
+    int bits = !strcmp(key, "notchBroadcast") ? MIRISDR_NOTCH_FM | MIRISDR_NOTCH_MW :
+               !strcmp(key, "notchDab") ? MIRISDR_NOTCH_DAB : 0;
+    if (!bits) return -1;
+    int mask = mirisdr_get_notch(s->dev);
+    return mask < 0 ? -1 : mirisdr_set_notch(s->dev, value ? mask | bits : mask & ~bits);
+}
+
+static int set_option(iq_source *source, const char *key, int value)
 {
     miri_source *s = source->impl;
-    // FM and MW share a physical switch.
-    if (!key) return -1;
-    int bits = !strcmp(key, "notch_fm") || !strcmp(key, "notch_mw") ?
-        MIRISDR_NOTCH_FM | MIRISDR_NOTCH_MW :
-        !strcmp(key, "notch_dab") ? MIRISDR_NOTCH_DAB : 0;
-    if (!bits || (s->notches & bits) != bits) return -1;
     pthread_mutex_lock(&s->control);
-    int mask = mirisdr_get_notch(s->dev);
-    int rc = mask < 0 ? -1 : mirisdr_set_notch(s->dev, on ? mask | bits : mask & ~bits);
+    int rc = key ? option_locked(s, key, value) : -1;
     pthread_mutex_unlock(&s->control);
     return rc;
 }
@@ -89,7 +143,7 @@ static int configure(iq_source *source, int gain, int ppm, int bias, int direct,
     pthread_mutex_lock(&s->control);
     int rc = mirisdr_set_antenna(s->dev, port ? s->port_id[port - 1] : MIRISDR_ANTENNA_A);
     iq_step(source, "antenna", rc, rc < 0 ? IQ_ERROR : IQ_INFO);
-    if (!rc) {
+    if (!rc && iq_supports(source, "biasTee")) {
         rc = mirisdr_set_bias(s->dev, bias);
         iq_step(source, "bias-T", rc, rc < 0 ? IQ_WARN : IQ_INFO);
         if (rc < 0) rc = 0;
@@ -123,13 +177,19 @@ static int tune(miri_source *s, uint32_t hz)
     mirisdr_stream_result_t r;
     if (mirisdr_get_tune(s->dev, 0, &cfg, NULL)) return -1;
     cfg.frequency = hz;
-    cfg.if_freq = 0;
-    cfg.bandwidth = BANDWIDTH;
+    // Band changes can reduce the available gain. Keep the exact IF and
+    // bandwidth but let the driver clamp total gain to the new band.
+    cfg.strict = 0;
+    if (!s->rate) {
+        cfg.if_freq = 0;
+        cfg.bandwidth = BANDWIDTH;
+    }
     cfg.iq = MIRISDR_IQ_BOTH;
+    const uint32_t bandwidth = cfg.bandwidth, mode = cfg.if_freq;
     if (mirisdr_tune(s->dev, 0, &cfg, NULL) ||
-        mirisdr_get_tune(s->dev, 0, &cfg, &t) || cfg.if_freq || t.bandwidth != BANDWIDTH ||
-        mirisdr_get_stream(s->dev, NULL, &r) || r.rate != RATE || r.adc_rate != RATE ||
-        r.baseband != MIRISDR_BASEBAND_ZERO_IF || strcmp(r.format, "252_S16")) return -1;
+        mirisdr_get_tune(s->dev, 0, &cfg, &t) || t.bandwidth != bandwidth || cfg.if_freq != mode ||
+        mirisdr_get_stream(s->dev, NULL, &r) || r.rate != (s->rate ? s->rate : RATE) || !r.baseband ||
+        (!cfg.if_freq && (r.adc_rate != r.rate || strcmp(r.format, "252_S16")))) return -1;
     s->gain = t.gain.total;
     // The advertised table spans all bands. Avoid repeatedly writing a
     // gain above this band's maximum in quiet conditions.
@@ -302,7 +362,7 @@ iq_source *mirisdr_source_open_fd(int fd, int *reopen, char *err, size_t errlen)
         close_source(&s->source);
         return NULL;
     }
-    s->notches = caps.notches;
+    s->hiz = caps.antenna_hiz;
     s->rate = result.rate;
     static const char *const labels[] = {"A", "B", "C"};
     for (int i = 0; i <= MIRISDR_ANTENNA_C; ++i) {
@@ -310,5 +370,38 @@ iq_source *mirisdr_source_open_fd(int fd, int *reopen, char *err, size_t errlen)
         s->port_id[s->port_count] = i;
         s->ports[s->port_count++] = i == caps.antenna_hiz ? "Hi-Z" : labels[i];
     }
-    return &s->source;
+    iq_source *d = &s->source;
+    d->kind = "sdrplay";
+    d->tuner = "MSi001";
+    char unused[256];
+    mirisdr_get_usb_strings(s->dev, d->manufacturer, d->product, unused);
+    mirisdr_get_serial(s->dev, d->serial, sizeof d->serial);
+    const char *board = mirisdr_get_board_name(s->dev);
+    if (!board || !strcmp(board, "MSi2500")) {
+        switch (mirisdr_get_hw_flavour(s->dev)) {
+        case MIRISDR_HW_RSP1A: board = "RSP1A"; break;
+        case MIRISDR_HW_RSP1B: board = "RSP1B"; break;
+        case MIRISDR_HW_RSP2: board = "RSP2"; break;
+        case MIRISDR_HW_RSPDUO: board = "RSPduo"; break;
+        case MIRISDR_HW_RSPDXR2: board = "RSPdx-R2"; break;
+        default: board = "RSP1 / MSi2500"; break;
+        }
+    }
+    snprintf(d->model, sizeof d->model, "SDRplay %s", !strcmp(board, "RSPdxR2") ? "RSPdx-R2" : board);
+    int i = 0;
+    d->capabilities[i++] = "tunerGain";
+    d->capabilities[i++] = "ppm";
+    d->capabilities[i++] = "sampleRate";
+    d->capabilities[i++] = "lnaState";
+    d->capabilities[i++] = "ifGain";
+    d->capabilities[i++] = "ifMode";
+    d->capabilities[i++] = "ifBandwidth";
+    d->capabilities[i++] = "dcRemoval";
+    d->capabilities[i++] = "iqBalance";
+    if (caps.bias) d->capabilities[i++] = "biasTee";
+    if (s->port_count > 1) d->capabilities[i++] = "antenna";
+    if (s->hiz >= 0) d->capabilities[i++] = "hiZ";
+    if (caps.notches & MIRISDR_NOTCH_FM) d->capabilities[i++] = "notchBroadcast";
+    if (caps.notches & MIRISDR_NOTCH_DAB) d->capabilities[i++] = "notchDab";
+    return d;
 }

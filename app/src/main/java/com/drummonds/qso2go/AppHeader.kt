@@ -152,7 +152,7 @@ internal fun AppHeader(
         )
     }
     val source: @Composable (Modifier) -> Unit = { modifier ->
-        Text(sourceLabel, modifier, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sourceLabel, modifier, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     val clockAndState: @Composable () -> Unit = {
         val openReceive = stringResource(R.string.header_status_open_receive)

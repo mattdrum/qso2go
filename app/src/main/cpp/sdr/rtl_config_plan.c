@@ -23,7 +23,7 @@ int rtl_configure(iq_source *s, const struct rtl_config_ops *ops,
     if (count <= 0)
         iq_step(s, count ? "gain list failed, using auto" : "empty gain list, using auto",
                 count, IQ_WARN);
-    if (gain < 0 || count <= 0) {
+    if (gain == -1 || count <= 0) {
         rc = ops->gain_mode(dev, 0);
         return iq_step(s, "gain mode (auto)", rc, rc < 0 ? IQ_ERROR : IQ_INFO);
     }

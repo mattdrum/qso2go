@@ -50,9 +50,10 @@ int main(int argc, char **argv)
     struct rtlsdr_dev dev = { .fault = argv[1] };
     const struct rtl_config_ops ops = { get_direct, set_direct, correction, bias, mode, set_gain };
     iq_source source = {0};
-    int gains[] = {0, 90, 140};
+    int gains[] = {-10, 90, 140};
     int count = fault(&dev, "empty") ? 0 : fault(&dev, "list") ? -3 : 3;
-    int rc = rtl_configure(&source, &ops, &dev, gains, count, fault(&dev, "auto") ? -1 : 110,
+    int requested = fault(&dev, "auto") ? -1 : fault(&dev, "negative") ? -10 : 110;
+    int rc = rtl_configure(&source, &ops, &dev, gains, count, requested,
                            fault(&dev, "unchanged") ? 0 : 1, 1, 0);
     printf("%d|%s|%s|%d|%d|%d|%d\n", rc, source.last_error, source.warnings,
            dev.direct_calls, dev.manual_calls, dev.auto_calls, dev.gain);
