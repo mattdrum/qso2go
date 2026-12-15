@@ -23,6 +23,14 @@
         android:label="QSO2Go"
         android:supportsRtl="true"
         android:theme="@style/Theme.Qso2go">
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.sstvshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/sstv_file_paths" />
+        </provider>
         <service
             android:name=".Qso2goListeningService"
             android:exported="false"

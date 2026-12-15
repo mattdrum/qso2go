@@ -27,8 +27,17 @@ fun supportsWidebandReceive(mode: String): Boolean = isFtMode(mode) || mode == "
 
 fun supportsTextReceive(mode: String): Boolean = mode == "CW" || mode == "PSK31"
 
+fun supportsSstvReceive(mode: String) = mode == "SSTV"
+
+fun modeFamily(mode: String): String = when {
+    supportsSstvReceive(mode) -> "Image"
+    isFtMode(mode) -> "WSJT-X"
+    mode == "PSK31" -> "PSK/keyboard"
+    else -> mode
+}
+
 fun micDecodes(mode: String?): Boolean =
-    mode != null && (isFtMode(mode) || mode == "JS8" || supportsTextReceive(mode))
+    mode != null && (supportsWidebandReceive(mode) || supportsTextReceive(mode) || supportsSstvReceive(mode))
 
 fun js8SpeedCode(name: String): Int = when (name) {
     "Fast" -> 1

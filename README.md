@@ -147,6 +147,7 @@ QSO2Go is licensed under the GNU General Public License, version 3 or later. See
 | [cty.dat](https://www.country-files.com/) by Jim Reisert, AD1C | DXCC prefix data | MIT |
 | [Barlow Semi Condensed](https://fonts.google.com/specimen/Barlow+Semi+Condensed) | Wordmark outlines in the logo and banner (no font is bundled) | SIL OFL 1.1 |
 | [GridTracker2](https://gitlab.com/gridtracker.org/gridtracker2) | Map status colour palette (no code) | BSD-3-Clause |
+| [Robot36](https://github.com/xdsopl/robot36) by Ahmet Inan (xdsopl) | SSTV decoder design: FM demodulation, sync and VIS detection, mode tables | 0BSD |
 
 Boost and Eigen headers vendored with JS8Call-improved keep their own licenses. See `third_party/` and [app/src/main/assets/map/NOTICE.txt](app/src/main/assets/map/NOTICE.txt).
 

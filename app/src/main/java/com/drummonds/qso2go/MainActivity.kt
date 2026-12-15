@@ -210,6 +210,9 @@ class MainActivity : ComponentActivity() {
     private val ftContexts = mutableMapOf<Long, FtSlotContext>()
     private var decodeBusy by mutableStateOf(false)
     private var mode by mutableStateOf("FT8")
+    private val listen by lazy { ListenController(this) }
+    private val usbListen by lazy { UsbListenBridge(listen) }
+    private val sstv = SstvController(this)
     @Volatile private var textReceiver: TextModeReceiver? = null
     private var textReceiveToken: Any? = null
     private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
@@ -278,6 +281,9 @@ class MainActivity : ComponentActivity() {
         callsignDraft = settings.callsign
         gridDraft = settings.grid
         if (inputSource == SourcePolicy.USB_SDR) sourceLabel = getString(R.string.settings_input_usb_sdr)
+        listen.source = listenSource(inputSource)
+        listen.onUsbDemod = usbListen::apply
+        listen.onKiwiTune = { kiwi?.setTune(it) }
         band = settings.defaultBand
         mode = settings.defaultMode
         grid = settings.grid
@@ -298,6 +304,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED && intent.getBooleanExtra("sdr", false) && online) {
             inputSource = SourcePolicy.ONLINE_SDR
+            listen.source = listenSource(inputSource)
             startReceive()
         }
         refreshReceivers()
@@ -352,6 +359,7 @@ class MainActivity : ComponentActivity() {
         ReceiveSession.unregister(receiveController)
         if (state != EarState.Idle && (!isChangingConfigurations || inputSource == SourcePolicy.USB_SDR)) stopAll()
         usbWorker.shutdown()
+        listen.release()
         super.onDestroy()
     }
 
@@ -572,6 +580,7 @@ class MainActivity : ComponentActivity() {
     private fun selectSource(source: String) {
         if (state != EarState.Idle) stopAll()
         inputSource = source
+        listen.source = listenSource(inputSource)
         usbError = null
         sourceLabel = getString(when (source) {
             SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
@@ -605,6 +614,7 @@ class MainActivity : ComponentActivity() {
         val switchToMic: () -> Unit = {
             stopAll()
             inputSource = SourcePolicy.MIC
+            listen.source = listenSource(inputSource)
             sdrPhase = SdrPhase.Idle
             clearWaterfall()
             askMic()
@@ -620,6 +630,7 @@ class MainActivity : ComponentActivity() {
         }
         val landscape = rememberLayoutMode() == LayoutMode.Wide
         val textMode = supportsTextReceive(mode)
+        val imageMode = supportsSstvReceive(mode)
         val entries = remember(sessionHeard, band, mode, dial) {
             decodesForContext(sessionHeard, band, mode, dial)
         }
@@ -638,6 +649,9 @@ class MainActivity : ComponentActivity() {
         val waterfallDescription = stringResource(
             if (expanded) R.string.receive_waterfall_collapse else R.string.receive_waterfall_expand,
         )
+        var showListen by remember { mutableStateOf(false) }
+        if (showListen) ListenSheet(listen) { showListen = false }
+        val dismissed = rememberDismissedSuggestions()
         val waterfallControls: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth(),
@@ -654,6 +668,7 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
+                ListenChip(listen) { showListen = true }
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
                         Js8Stats.compactSummary(settings.js8Speeds)
@@ -736,6 +751,7 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (listen.decodersPaused) Text(stringResource(R.string.listen_paused, listen.mode.label), fontSize = 12.sp, maxLines = 1)
             if (receiveGrid != null) {
                 val label = if (receiveGrid.fromReceiver) R.string.rx_grid_receiver else R.string.rx_grid_station
                 Text(stringResource(label, displayGrid(receiveGrid.grid)), fontSize = 11.sp, lineHeight = 14.sp)
@@ -746,7 +762,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val decoderAvailability: @Composable () -> Unit = {
-            if (!supportsWidebandReceive(mode) && !textMode) {
+            if (!supportsWidebandReceive(mode) && !textMode && !imageMode) {
                 Text(stringResource(R.string.receive_decoder_unavailable, mode), color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -758,10 +774,11 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(0.45f)) {
                     banner()
-                    if (mode == "JS8") waterfallControls()
+                    waterfallControls()
                     receiveStatus()
                     waterfallPanel(Modifier.weight(1f).heightIn(min = 120.dp))
                     BandStrip(band, dial)
+                    ModeSuggestionChip(dial, mode, dismissed, ::pickMode)
                 }
                 Column(Modifier.weight(0.55f).fillMaxSize()) {
                     val replacement = LocalReceiveRightPaneOverride.current
@@ -770,7 +787,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
                         decoderAvailability()
-                        Box(Modifier.weight(1f)) { results(entries) }
+                        Box(Modifier.weight(1f)) { if (imageMode) sstv.Pane() else results(entries) }
                     }
                     if (settings.txPreviewVisible) ReceiveTxBarSlot()
                 }
@@ -783,11 +800,12 @@ class MainActivity : ComponentActivity() {
             receiveStatus()
             waterfallPanel(Modifier.height(waterfallHeightDp(expanded, landscape).dp))
             BandStrip(band, dial)
+            ModeSuggestionChip(dial, mode, dismissed, ::pickMode)
             if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
             // Keep the outer column's 4 dp spacing away from the collapsed slot.
             Column(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f)) { results(entries) }
+                Box(Modifier.weight(1f)) { if (imageMode) sstv.Pane() else results(entries) }
                 if (settings.txPreviewVisible) ReceiveTxBarSlot()
             }
         }
@@ -1184,6 +1202,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeTextReceiver() {
+        sstv.close()
         textReceiveToken = null
         val previous = textReceiver
         textReceiver = null
@@ -1197,6 +1216,7 @@ class MainActivity : ComponentActivity() {
         else -> null
     }) {
         closeTextReceiver()
+        if (sampleRate != null && supportsSstvReceive(mode)) sstv.open()
         if (sampleRate == null || !supportsTextReceive(mode) || parseFrequency(dial) == null) return
         val decoderMode = textDecoderMode
         val context = ReceiveContext(band, mode, dial, "")
@@ -1317,6 +1337,7 @@ class MainActivity : ComponentActivity() {
         if (plan.stopCurrent) stopAll()
         usbError = null
         inputSource = SourcePolicy.ONLINE_SDR
+        listen.source = listenSource(inputSource)
         if (plan.startSelected) {
             askNotificationPermission()
             state = EarState.Listening
@@ -1326,6 +1347,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startUsbSdr() {
         if (state != EarState.Idle) return
+        listen.source = listenSource(inputSource)
         if (parseFrequency(dial) == null) {
             status = getString(R.string.status_set_dial)
             return
@@ -1386,6 +1408,7 @@ class MainActivity : ComponentActivity() {
 
     private fun connectUsbSdr(opened: UsbSdrController.Opened, gen: Int) {
         usbSdr = opened
+        listen.source = listenSource(inputSource)
         // The dial may have changed while waiting for permission or opening the device.
         val hz = parseFrequency(dial) ?: return failUsbSdr(getString(R.string.status_set_dial))
         val result = UsbSdrNative.configure(
@@ -1412,6 +1435,7 @@ class MainActivity : ComponentActivity() {
         if (UsbSdrNative.start(opened.handle, sink) < 0) {
             return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
         }
+        usbListen.attach(NativeUsbDemodPort(opened.handle))
         status = getString(R.string.status_usb_connected, opened.name)
     }
 
@@ -1462,6 +1486,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startSdr() {
         if (!online || state != EarState.Idle) return
+        listen.source = listenSource(inputSource)
         askNotificationPermission()
         val hz = parseFrequency(dial)
         if (hz == null) {
@@ -1587,7 +1612,7 @@ class MainActivity : ComponentActivity() {
                     mainHandler.postDelayed(retry, delay)
                 }
             },
-        ).also { it.start(listing, dialKhz(hz)) }
+        ).also { it.setTune(listen.currentTune); it.start(listing, dialKhz(hz)) }
     }
 
     private fun onSdrPcm(rate: Int, pcm: ShortArray, connectionGen: Int, receivedAtMs: Long) {
@@ -1601,7 +1626,18 @@ class MainActivity : ComponentActivity() {
             js8Collectors.forEach { it.window.reset() }
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)), connectionGen)
+        // Only Kiwi uses this PCM for listening. USB SDR sends decoder PCM here and listens via JNI.
+        if (inputSource == SourcePolicy.ONLINE_SDR) listen.feedAudio(pcm, pcm.size, rate, cwCarrierHz)
+        if (listen.decodersPaused) {
+            resetFtCollectors()
+            js8Collectors.forEach { it.window.reset() }
+            return
+        }
         val twelve = decodeResampler.push(pcm)
+        if (supportsSstvReceive(mode)) {
+            if (receivedAtMs >= collectAfterMs) sstv.feed(twelve)
+            return
+        }
         if (supportsTextReceive(mode)) {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
             return
@@ -1875,6 +1911,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startListen() {
+        listen.source = listenSource(inputSource)
         askNotificationPermission()
         stopPlayback()
         val opened = openMic()
@@ -1931,8 +1968,11 @@ class MainActivity : ComponentActivity() {
                 receiver?.feed(buf, n)
                 synchronized(sdrLock) {
                     if (gen == sdrGen) {
+                        listen.feedAudio(buf, n, SAMPLE_RATE, cwCarrierHz)
                         noteSamples(level, receivedAtMs)
-                        if (supportsWidebandReceive(mode)) {
+                        if (supportsSstvReceive(mode)) {
+                            sstv.feed(resampler.push(buf.copyOf(n)))
+                        } else if (supportsWidebandReceive(mode)) {
                             feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
                         }
                     }
@@ -2097,6 +2137,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopAll() {
+        listen.stop()
         activeReceiverHost = ""
         userStopped = true
         pendingReconnect?.let { mainHandler.removeCallbacks(it) }
@@ -2111,6 +2152,7 @@ class MainActivity : ComponentActivity() {
             js8Collectors.forEach { it.window.reset() }
             usbSdr.also { usbSdr = null }
         }
+        usbListen.detach()
         // Native close joins the reader, which may itself be waiting for sdrLock.
         if (opened != null) usbWorker.execute { usbController.close(opened) }
         stopListenNow()

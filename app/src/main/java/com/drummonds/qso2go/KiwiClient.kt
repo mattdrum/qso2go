@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import com.drummonds.qso2go.listen.KiwiTune
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -33,6 +34,7 @@ class KiwiClient(
     private val closed = AtomicBoolean(false)
     private var socket: WebSocket? = null
     @Volatile private var freqKhz = 0.0
+    @Volatile var kiwiTune: KiwiTune = KiwiTune("usb", 0, 3000)
     private var audioRate = 12000
     private var armed = false
     private var nextKeep = 0L
@@ -80,10 +82,17 @@ class KiwiClient(
         })
     }
 
+    @Synchronized
+    fun setTune(t: KiwiTune) {
+        kiwiTune = t
+        tune(freqKhz)
+    }
+
+    @Synchronized
     fun tune(khz: Double) {
         freqKhz = khz
         if (armed) {
-            val command = "SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(java.util.Locale.US, khz)}"
+            val command = kiwiTune.command(khz)
             if (socket?.send(command) == true) onText("SDR queued: $command")
             else onText("SDR tuning failed: connection is closed")
         }
@@ -104,6 +113,7 @@ class KiwiClient(
         onTerminal(reason)
     }
 
+    @Synchronized
     internal fun handleText(webSocket: WebSocket, text: String) {
         if (text.contains("too_busy=1") || text.contains("badp=1")) {
             terminate("SDR refused the connection")
@@ -122,7 +132,8 @@ class KiwiClient(
             }
             webSocket.send("SET ident_user=QSO2Go")
             webSocket.send("SET compression=0")
-            webSocket.send("SET mod=usb low_cut=0 high_cut=3000 freq=${"%.3f".format(java.util.Locale.US, freqKhz)}")
+            socket = webSocket
+            webSocket.send(kiwiTune.command(freqKhz))
             webSocket.send("SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50")
             webSocket.send("SET AR OK in=$audioRate out=$audioRate")
             armed = true

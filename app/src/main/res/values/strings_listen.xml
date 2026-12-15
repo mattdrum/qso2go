@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="listen_title">Listen</string>
+    <string name="listen_active">Listen · %1$s</string>
+    <string name="listen_paused">Decoders paused while listening in %1$s</string>
+    <string name="listen_mic_modes">Mic audio is already demodulated: only USB and CW apply</string>
+    <string name="listen_kiwi_modes">WFM needs a USB SDR</string>
+    <string name="listen_width">%1$d Hz</string>
+    <string name="listen_volume">Volume</string>
+    <string name="listen_mute">Mute</string>
+    <string name="listen_mic_hint">Mic audio plays through the speaker; use headphones or a wired rig connection to avoid feedback</string>
+    <string name="listen_slot">%1$s is a %2$s slot</string>
+    <string name="listen_slot_an">%1$s is an %2$s slot</string>
+    <string name="listen_switch_mode">Switch to %1$s</string>
+    <string name="listen_dismiss">Dismiss suggestion</string>
+    <string name="listen_close">×</string>
+</resources>
