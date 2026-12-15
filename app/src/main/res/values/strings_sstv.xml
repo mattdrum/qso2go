@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sstv_waiting">Waiting for an SSTV signal</string>
+    <string name="sstv_hint">Mode and VIS are detected automatically.</string>
+    <string name="sstv_vis">VIS %1$d</string>
+    <string name="sstv_no_vis">no VIS</string>
+    <string name="sstv_percent">%1$d%%</string>
+    <string name="sstv_started">Started %1$s</string>
+    <string name="sstv_partial">%1$s · partial</string>
+    <string name="sstv_caption">%1$s · %2$s</string>
+    <string name="sstv_share">Share</string>
+    <string name="sstv_send">Send image</string>
+    <string name="sstv_save">Save</string>
+    <string name="sstv_delete">Delete</string>
+    <string name="sstv_close">Close</string>
+    <string name="sstv_saved">Saved to Pictures/QSO2Go</string>
+    <string name="sstv_legacy">Saving to Pictures requires Android 10 or later. The image is kept in the app gallery.</string>
+    <string name="sstv_error">Could not access the SSTV image.</string>
+</resources>

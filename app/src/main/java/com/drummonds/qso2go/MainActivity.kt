@@ -112,7 +112,7 @@ private const val HEARD_PREFS = "heard_history"
 private const val HEARD_KEY = "entries"
 private const val ADIF_PREFS = "adif_log"
 private const val ADIF_KEY = "records"
-private val MinTouch = 48.dp
+internal val MinTouch = 48.dp
 private var askedNotificationPermission = false
 
 enum class EarState { Idle, Listening, Playing }
@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
     private val ftContexts = mutableMapOf<Long, FtSlotContext>()
     @Volatile private var decodeBusy = false
     private var mode by mutableStateOf("FT8")
+    private val sstv = SstvController(this)
     @Volatile private var textReceiver: TextModeReceiver? = null
     private var textReceiveToken: Any? = null
     private var textSnapshot by mutableStateOf<TextReceiveSnapshot?>(null)
@@ -476,6 +477,7 @@ class MainActivity : ComponentActivity() {
                 .toList()
         }
         val textMode = supportsTextReceive(mode)
+        val imageMode = supportsSstvReceive(mode)
         val visible = remember(entries, rxOnly, rxOffsetHz) {
             if (rxOnly && !textMode) entries.filter { item ->
                 item.audioHz?.let { it in (rxOffsetHz - 100)..(rxOffsetHz + 100) } == true
@@ -502,7 +504,7 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                     )
                 }
-                if (!textMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
+                if (!textMode && !imageMode) RxFilterChip(rxOnly) { rxOnly = !rxOnly }
                 if (mode == "JS8") {
                     val compactSummary = remember(js8StatsSummary, settings.js8Speeds) {
                         Js8Stats.compactSummary(settings.js8Speeds)
@@ -582,13 +584,13 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (inputSource == "Mic" && !textMode && !supportsWidebandReceive(mode)) {
+            if (inputSource == "Mic" && !micDecodes(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
         }
         val decoderAvailability: @Composable () -> Unit = {
-            if (!supportsWidebandReceive(mode) && !textMode) {
+            if (!supportsWidebandReceive(mode) && !textMode && !imageMode) {
                 Text(stringResource(R.string.receive_decoder_unavailable, mode), color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -607,7 +609,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.weight(1f)) {
                     decoderAvailability()
                     if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.45f)
-                    Box(Modifier.weight(1f)) { DecodeList(visible, false) }
+                    Box(Modifier.weight(1f)) { if (imageMode) sstv.Pane() else DecodeList(visible, false) }
                 }
             }
             return
@@ -620,7 +622,7 @@ class MainActivity : ComponentActivity() {
             BandStrip(band, dial)
             if (textMode) TextReceivePanel(LocalConfiguration.current.screenHeightDp * 0.4f)
             decoderAvailability()
-            Box(Modifier.weight(1f)) { DecodeList(visible, false) }
+            Box(Modifier.weight(1f)) { if (imageMode) sstv.Pane() else DecodeList(visible, false) }
         }
     }
 
@@ -1001,6 +1003,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeTextReceiver() {
+        sstv.close()
         textReceiveToken = null
         val previous = textReceiver
         textReceiver = null
@@ -1014,6 +1017,7 @@ class MainActivity : ComponentActivity() {
         else -> null
     }) {
         closeTextReceiver()
+        if (sampleRate != null && supportsSstvReceive(mode)) sstv.open()
         if (sampleRate == null || !supportsTextReceive(mode) || parseFrequency(dial) == null) return
         val decoderMode = textDecoderMode
         val context = ReceiveContext(band, mode, dial, "")
@@ -1296,6 +1300,10 @@ class MainActivity : ComponentActivity() {
         }
         pushSdrWaterfall(shortsToFloat(waterfallResampler.push(pcm)), connectionGen)
         val twelve = decodeResampler.push(pcm)
+        if (supportsSstvReceive(mode)) {
+            if (receivedAtMs >= collectAfterMs) sstv.feed(twelve)
+            return
+        }
         if (supportsTextReceive(mode)) {
             if (receivedAtMs >= collectAfterMs) textReceiver?.feed(twelve)
             return
@@ -1622,7 +1630,9 @@ class MainActivity : ComponentActivity() {
                 synchronized(sdrLock) {
                     if (gen == sdrGen) {
                         noteSamples(level, receivedAtMs)
-                        if (supportsWidebandReceive(mode)) {
+                        if (supportsSstvReceive(mode)) {
+                            sstv.feed(resampler.push(buf.copyOf(n)))
+                        } else if (supportsWidebandReceive(mode)) {
                             feedWideband(resampler.push(buf.copyOf(n)), gen, receivedAtMs)
                         }
                     }

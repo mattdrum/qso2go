@@ -32,6 +32,7 @@ private val spots = listOf(
     spot("80m", "JS8", 3_578_000, true),
     spot("80m", "PSK31", 3_580_000, false),
     spot("80m", "RTTY", 3_590_000, false),
+    spot("80m", "SSTV", 3_845_000, true),
     spot("40m", "CW", 7_030_000, true),
     spot("40m", "WSPR", 7_038_600, true),
     spot("40m", "PSK31", 7_040_000, false),
@@ -39,6 +40,7 @@ private val spots = listOf(
     spot("40m", "FT4", 7_047_500, true),
     spot("40m", "FT8", 7_074_000, true),
     spot("40m", "JS8", 7_078_000, true),
+    spot("40m", "SSTV", 7_171_000, true),
     spot("30m", "CW", 10_115_000, true),
     spot("30m", "FT8", 10_136_000, true),
     spot("30m", "WSPR", 10_138_700, true),
@@ -53,6 +55,8 @@ private val spots = listOf(
     spot("20m", "FT4", 14_080_000, true),
     spot("20m", "RTTY", 14_083_000, false),
     spot("20m", "WSPR", 14_095_600, true),
+    spot("20m", "SSTV", 14_230_000, true),
+    spot("20m", "SSTV", 14_233_000, true),
     spot("17m", "CW", 18_080_000, true),
     spot("17m", "FT8", 18_100_000, true),
     spot("17m", "PSK31", 18_103_000, false),
@@ -67,6 +71,7 @@ private val spots = listOf(
     spot("15m", "RTTY", 21_080_000, false),
     spot("15m", "WSPR", 21_094_600, true),
     spot("15m", "FT4", 21_140_000, true),
+    spot("15m", "SSTV", 21_340_000, true),
     spot("12m", "CW", 24_900_000, true),
     spot("12m", "FT8", 24_915_000, true),
     spot("12m", "FT4", 24_919_000, true),
@@ -81,6 +86,7 @@ private val spots = listOf(
     spot("10m", "RTTY", 28_080_000, false),
     spot("10m", "WSPR", 28_124_600, true),
     spot("10m", "FT4", 28_180_000, true),
+    spot("10m", "SSTV", 28_680_000, true),
     spot("6m", "CW", 50_090_000, true),
     spot("6m", "WSPR", 50_293_000, true),
     spot("6m", "PSK31", 50_305_000, false),
@@ -88,6 +94,7 @@ private val spots = listOf(
     spot("6m", "FT4", 50_318_000, true),
     spot("6m", "JS8", 50_318_000, true),
     spot("6m", "RTTY", 50_600_000, false),
+    spot("2m", "SSTV", 145_800_000, true), // ISS FM downlink
 )
 
 private fun spot(band: String, mode: String, hz: Long, dial: Boolean) =
@@ -201,7 +208,7 @@ fun bandNear(hz: Long): String? {
     return if (kotlin.math.abs(nearest.hz - hz) <= 500_000) nearest.band else null
 }
 
-fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY")
+fun modes(): List<String> = listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY", "SSTV")
 
 fun bands(): List<String> = listOf("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 
@@ -221,7 +228,8 @@ private fun tuneFrom(spot: CallingSpot): DecodeTune {
             dialHz = spot.hz,
             signalHz = null,
             label = "${spot.mode}  dial ${mhzText(spot.hz)}",
-            banner = "Dial ${mhzText(spot.hz)}. Decode ${spot.band} ${spot.mode} in the waterfall. Transmissions are above the dial, not at ${mhzText(spot.hz)}.",
+            banner = if (spot.band == "2m" && spot.mode == "SSTV") "145.800 MHz · 2m SSTV · ISS FM"
+                else "Dial ${mhzText(spot.hz)}. Decode ${spot.band} ${spot.mode} in the waterfall. Transmissions are above the dial, not at ${mhzText(spot.hz)}.",
         )
     } else {
         val dial = spot.hz - AUDIO_HZ

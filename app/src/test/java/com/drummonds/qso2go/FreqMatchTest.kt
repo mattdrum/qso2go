@@ -7,8 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreqMatchTest {
+    @Test fun sstvDialChoices() {
+        assertEquals(14_230_000L, tuneFor("SSTV", "20m")!!.dialHz)
+        assertNull(tuneFor("SSTV", "20m")!!.signalHz)
+        assertEquals(listOf(14_230_000L, 14_233_000L), dialsFor("20m", "SSTV").map { it.dialHz })
+        assertTrue(matchFrequency("145.800").banner.contains("2m SSTV"))
+        assertEquals("2m", bandNear(145_800_000))
+    }
+
     @Test fun cwUsesUsbDialFrequencies() {
-        assertEquals(listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY"), modes())
+        assertEquals(listOf("FT8", "FT4", "JS8", "CW", "PSK31", "WSPR", "RTTY", "SSTV"), modes())
         assertEquals(14_030_000L, tuneFor("CW", "20m")!!.dialHz)
         assertEquals("14.030", mhzText(tuneFor("CW", "20m")!!.dialHz))
         bands().forEach { assertNull(tuneFor("CW", it)!!.signalHz) }

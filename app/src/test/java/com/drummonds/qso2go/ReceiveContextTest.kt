@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiveContextTest {
+    @Test fun modeFamiliesAndImageReceive() {
+        assertEquals(listOf("WSJT-X", "WSJT-X", "JS8", "CW", "PSK/keyboard", "WSPR", "RTTY", "Image"),
+            modes().map(::modeFamily))
+        assertEquals(listOf("SSTV"), modes().filter(::supportsSstvReceive))
+        assertTrue(micDecodes("SSTV"))
+        assertFalse(supportsWidebandReceive("SSTV"))
+        assertEquals(null, SourceHealth.cycleMs("SSTV", null))
+    }
+
     @Test fun waterfallHeightUsesCompactStripInBothOrientations() {
         assertEquals(56, waterfallHeightDp(expanded = false, landscape = false))
         assertEquals(56, waterfallHeightDp(expanded = false, landscape = true))
