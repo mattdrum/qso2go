@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picker_more">▾ %1$d more</string>
+    <string name="picker_close">Close</string>
+    <string name="picker_scroll_hint_description">%1$d more items below. Scroll down.</string>
+</resources>

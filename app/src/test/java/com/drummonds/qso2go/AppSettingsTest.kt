@@ -14,6 +14,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun defaultsToMicAndPskAutoCenter() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (settings in listOf(AppSettings(), SettingsStore.load(context))) {
+            assertEquals("Mic", settings.defaultInput)
+            assertTrue(settings.pskAutoCenter)
+        }
+    }
+
+    @Test fun ignoresLegacyInputAndFallsBackForUnknownChoice() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        prefs.edit().remove("defaultInputChoice").putString("defaultInput", "Public SDR").apply()
+        assertEquals("Mic", SettingsStore.load(context).defaultInput)
+        prefs.edit().putString("defaultInputChoice", "unknown").apply()
+        assertEquals("Mic", SettingsStore.load(context).defaultInput)
+    }
+
+    @Test fun explicitSdrChoiceAndDisabledPskAutoCenterRoundTrip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.save(context, AppSettings(defaultInput = "Public SDR", pskAutoCenter = false))
+        val saved = SettingsStore.load(context)
+        assertEquals("Public SDR", saved.defaultInput)
+        assertFalse(saved.pskAutoCenter)
+    }
+
     @Test fun useLocalTimeDefaultsToTrueAndPersistsFalse() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val defaults = SettingsStore.load(context)

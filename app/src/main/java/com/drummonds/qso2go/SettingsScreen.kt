@@ -2,8 +2,8 @@
 package com.drummonds.qso2go
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +43,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+class DiagnosticsActions(
+    val ft4Visible: Boolean,
+    val enabled: Boolean,
+    val onSpeaker: () -> Unit,
+    val onFt8Fixture: () -> Unit,
+    val onJs8Fixture: () -> Unit,
+    val onFt4Wav: () -> Unit,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +60,8 @@ fun SettingsScreen(
     settings: AppSettings,
     onChange: (AppSettings) -> Unit,
     onUseLocation: () -> Unit,
+    gpsNote: String,
+    diagnostics: DiagnosticsActions?,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -60,7 +71,6 @@ fun SettingsScreen(
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
     var gridDraft by rememberSaveable(settings.grid) { mutableStateOf(settings.grid) }
-    val gridError = gridDraft.isNotEmpty() && !isValidGrid(gridDraft)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
@@ -79,36 +89,27 @@ fun SettingsScreen(
             }
             SettingsHeading(stringResource(R.string.settings_station))
             CallsignField(settings.callsign) { onChange(settings.copy(callsign = it)) }
-            OutlinedTextField(
-                value = gridDraft,
-                onValueChange = {
-                    gridDraft = it.trim().uppercase().take(6)
-                    if (gridDraft.isEmpty() || isValidGrid(gridDraft)) onChange(settings.copy(grid = gridDraft))
+            GridWithGps(
+                grid = gridDraft,
+                onGridChange = {
+                    gridDraft = it
+                    if (it.isEmpty() || isValidGrid(it)) onChange(settings.copy(grid = it))
                 },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.settings_grid)) },
-                singleLine = true,
-                isError = gridError,
-                supportingText = if (gridError) {
-                    { Text(stringResource(R.string.settings_grid_invalid)) }
-                } else null,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                gpsNote = gpsNote,
+                onUpdateGps = onUseLocation,
             )
-            Button(onClick = onUseLocation, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.settings_location_once))
-            }
-            SettingsSwitch(stringResource(R.string.settings_location_startup), settings.gridFromLocation) {
+            SettingsSwitch(stringResource(R.string.settings_startup_gps), settings.gridFromLocation) {
                 onChange(settings.copy(gridFromLocation = it))
             }
 
             SettingsHeading(stringResource(R.string.settings_receive_defaults))
             val mic = stringResource(R.string.settings_input_mic)
-            val sdr = stringResource(R.string.settings_input_sdr)
+            val sdr = stringResource(R.string.settings_input_online_sdr)
             SettingsChoice(
                 stringResource(R.string.settings_default_input),
-                if (settings.defaultInput == "Mic") mic else sdr,
+                if (settings.defaultInput == SourcePolicy.MIC) mic else sdr,
                 listOf(mic, sdr),
-            ) { onChange(settings.copy(defaultInput = if (it == mic) "Mic" else "Public SDR")) }
+            ) { onChange(settings.copy(defaultInput = if (it == mic) SourcePolicy.MIC else SourcePolicy.ONLINE_SDR)) }
             SettingsChoice(stringResource(R.string.settings_default_band), settings.defaultBand, bands()) { band ->
                 val modes = modesOn(band)
                 val mode = settings.defaultMode.takeIf { it in modes } ?: modes.firstOrNull() ?: settings.defaultMode
@@ -186,6 +187,7 @@ fun SettingsScreen(
                 }
             }
 
+            if (diagnostics != null) DiagnosticsSection(diagnostics)
             SettingsHeading(stringResource(R.string.settings_about))
             Text(stringResource(R.string.settings_version, version))
             Text(stringResource(R.string.settings_licence))
@@ -194,13 +196,15 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun CallsignField(value: String, onChange: (String) -> Unit) {
+internal fun CallsignField(value: String, error: String? = null, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(normalizeCallsign(it)) },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.settings_callsign)) },
         singleLine = true,
+        isError = error != null,
+        supportingText = if (error != null) { { Text(error) } } else null,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
     )
 }
@@ -226,17 +230,89 @@ private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) 
 @Composable
 private fun SettingsChoice(label: String, value: String, choices: List<String>, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = choices.isNotEmpty()) {
-            Text(stringResource(R.string.settings_choice, label, value))
+    TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = choices.isNotEmpty()) {
+        Text(stringResource(R.string.settings_choice, label, value))
+    }
+    if (expanded) {
+        PickerList(
+            title = label,
+            items = choices,
+            selected = value,
+            label = { it },
+            onPick = {
+                expanded = false
+                onChange(it)
+            },
+            onDismiss = { expanded = false },
+        )
+    }
+}
+
+@Composable
+internal fun GridWithGps(
+    grid: String,
+    onGridChange: (String) -> Unit,
+    gpsNote: String,
+    onUpdateGps: () -> Unit,
+    hint: String? = null,
+) {
+    val invalid = grid.isNotEmpty() && !isValidGrid(grid)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OutlinedTextField(
+            value = grid,
+            onValueChange = { onGridChange(it.trim().uppercase().take(6)) },
+            modifier = Modifier.width(132.dp),
+            label = { Text(stringResource(R.string.settings_grid)) },
+            singleLine = true,
+            isError = invalid,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+        )
+        Button(onClick = onUpdateGps, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.setup_update_gps))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for (choice in choices) {
-                DropdownMenuItem(text = { Text(choice) }, onClick = {
-                    expanded = false
-                    onChange(choice)
-                })
+    }
+    if (gpsNote.isNotBlank()) Text(gpsNote, fontSize = 12.sp)
+    if (invalid || hint != null) {
+        Text(
+            hint ?: stringResource(R.string.settings_grid_invalid),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticsSection(actions: DiagnosticsActions) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(role = Role.Button) { expanded = !expanded }
+            .semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(if (expanded) R.string.settings_diag_expanded else R.string.settings_diag_collapsed))
+        Text(stringResource(R.string.diag_show), style = MaterialTheme.typography.titleMedium)
+    }
+    if (expanded) {
+        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Button(onClick = actions.onSpeaker, modifier = button, enabled = actions.enabled) {
+            Text(stringResource(R.string.settings_diag_tone, stringResource(R.string.diag_speaker)))
+        }
+        Button(onClick = actions.onFt8Fixture, modifier = button, enabled = actions.enabled) {
+            Text(stringResource(R.string.settings_diag_decode, stringResource(R.string.diag_ft8_fixture)))
+        }
+        Button(onClick = actions.onJs8Fixture, modifier = button, enabled = actions.enabled) {
+            Text(stringResource(R.string.settings_diag_decode, stringResource(R.string.diag_js8_fixture)))
+        }
+        if (actions.ft4Visible) {
+            Button(onClick = actions.onFt4Wav, modifier = button, enabled = actions.enabled) {
+                Text(stringResource(R.string.settings_diag_file, stringResource(R.string.diag_ft4_wav)))
             }
         }
+        Text(stringResource(R.string.diag_fixture_notice), style = MaterialTheme.typography.bodySmall)
     }
 }

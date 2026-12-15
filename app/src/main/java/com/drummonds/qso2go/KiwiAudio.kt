@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+
 data class KiwiSeed(val host: String, val port: Int, val label: String)
 
 data class KiwiListing(
@@ -14,7 +17,38 @@ data class KiwiListing(
     val users: Int,
     val usersMax: Int,
     val open: Boolean,
+    val bands: String = "",
 )
+
+private val bandRange = Regex("""(\d+)\s*-\s*(\d+)""")
+
+fun formatBandCoverage(bands: String): String {
+    val match = bandRange.matchEntire(bands.trim()) ?: return ""
+    val low = match.groupValues[1].toLongOrNull() ?: return ""
+    val high = match.groupValues[2].toLongOrNull() ?: return ""
+    if (low >= high) return ""
+
+    fun mhz(hz: Long): String {
+        val value = BigDecimal.valueOf(hz, 6)
+        // Keep sub-0.1 MHz limits distinct from zero.
+        val rounded = if (hz < 100_000) value else value.setScale(1, RoundingMode.HALF_UP)
+        return rounded.stripTrailingZeros().toPlainString()
+    }
+    return "${mhz(low)}-${mhz(high)} MHz"
+}
+
+data class ReceiverRow(val listing: KiwiListing, val distanceKm: Double?)
+
+fun sortReceiversByDistance(
+    listings: List<KiwiListing>,
+    lat: Double?,
+    lon: Double?,
+): List<ReceiverRow> = listings.map { listing ->
+    val distance = if (lat != null && lon != null && listing.lat != null && listing.lon != null) {
+        distanceKm(lat, lon, listing.lat, listing.lon).takeIf { it.isFinite() }
+    } else null
+    ReceiverRow(listing, distance)
+}.sortedWith(compareBy<ReceiverRow> { it.distanceKm ?: Double.POSITIVE_INFINITY }.thenBy { it.listing.name })
 
 fun parseReceiverbook(html: String): List<KiwiSeed> {
     val pattern = Regex("""<h5>(.*?)</h5>[\s\S]{0,500}?href="https?://([^"/]+):(\d+)/?"""")
@@ -94,6 +128,7 @@ fun listingFromStatus(seed: KiwiSeed, fields: Map<String, String>): KiwiListing?
         users = users,
         usersMax = max,
         open = ext > 0 && kiwiSlotOpen(fields),
+        bands = fields["bands"].orEmpty(),
     )
 }
 

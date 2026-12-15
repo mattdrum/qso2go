@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_health_no_internet">No internet connection. Online SDR can\'t receive.</string>
+    <string name="source_health_switch_mic">Switch to mic</string>
+</resources>

@@ -52,7 +52,12 @@ class NativeTextDecoderEngine(
     override fun close() = TextModeBridge.destroy(handle)
 }
 
-data class TextDecoderSettings(val carrierHz: Double, val afc: Boolean = true, val squelch: Boolean = true)
+data class TextDecoderSettings(
+    val carrierHz: Double,
+    val afc: Boolean = true,
+    val squelch: Boolean = true,
+    val autoCenter: Boolean = false,
+)
 
 data class TextReceiveSnapshot(
     val carrierHz: Double,
@@ -71,6 +76,7 @@ class TextModeReceiver(
     private val sampleRate: Int,
     initialSettings: TextDecoderSettings,
     private val engineFactory: (Double) -> TextDecoderEngine,
+    private val autoCenterFactory: ((sampleRate: Int) -> CarrierTracker)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val onUpdate: (TextReceiveSnapshot, List<HeardDecode>) -> Unit,
 ) : AutoCloseable {
@@ -95,6 +101,7 @@ class TextModeReceiver(
         private set
 
     private var engine: TextDecoderEngine? = null
+    private var autoCenter: CarrierTracker? = null
     private var appliedSettings: TextDecoderSettings? = null
     private var workerGeneration = 0
     private val partial = StringBuilder()
@@ -158,6 +165,7 @@ class TextModeReceiver(
     private fun releaseEngine() {
         engine?.close()
         engine = null
+        autoCenter = null
         appliedSettings = null
     }
 
@@ -184,6 +192,18 @@ class TextModeReceiver(
             if (receivedTimes.lastOrNull()?.let { now - it >= 3_000 } == true) finish(partial.length, lines)
             if (chunk == null) break
             append(checkNotNull(decoder).process(chunk.pcm, chunk.pcm.size), now, lines)
+            autoCenter?.feed(chunk.pcm, chunk.pcm.size)?.let { hz ->
+                decoder.setCarrier(hz)
+                appliedSettings = currentSettings.copy(carrierHz = hz)
+                synchronized(lock) {
+                    // Keep the next drain in tune without overwriting a pending user retune.
+                    if (generation == currentGeneration && !retuneCarrier && settings.autoCenter &&
+                        settings.carrierHz == currentSettings.carrierHz
+                    ) {
+                        settings = settings.copy(carrierHz = hz)
+                    }
+                }
+            }
             processed += chunk.pcm.size
         }
 
@@ -202,7 +222,14 @@ class TextModeReceiver(
 
     private fun applySettings(decoder: TextDecoderEngine, value: TextDecoderSettings, retune: Boolean) {
         val previous = appliedSettings
-        if (previous != null && (retune || previous.carrierHz != value.carrierHz)) {
+        val tune = retune || previous?.carrierHz != value.carrierHz
+        if (!value.autoCenter) {
+            autoCenter = null
+        } else if (autoCenter == null || tune) {
+            if (autoCenter == null) autoCenter = autoCenterFactory?.invoke(sampleRate)
+            autoCenter?.reset(value.carrierHz)
+        }
+        if (previous != null && tune) {
             decoder.setCarrier(value.carrierHz)
         }
         if (previous?.afc != value.afc) decoder.setAfc(value.afc)

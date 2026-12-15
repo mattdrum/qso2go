@@ -58,13 +58,23 @@ class TabbedUiTest(unittest.TestCase):
         startup = s.split('override fun onCreate')[1].split('override fun onStop')[0]
         self.assertIn('refreshReceivers()', startup)
         self.assertIn('name="listening_receiver">Receiver', STRINGS)
-        self.assertIn('Text(stringResource(R.string.listening_receiver))', s)
-        choose = s.split('Text(stringResource(R.string.listening_receiver))')[0].split('Button(')[-1]
+        tab = (PACKAGE / 'StationSetupTab.kt').read_text()
+        self.assertIn('stringResource(R.string.listening_receiver)', tab)
+        self.assertIn('onClick = actions.onReceiver', tab)
+        self.assertIn('onReceiver = { showReceivers = true }', s)
+        self.assertIn('onRefresh = ::refreshReceivers', s)
+        choose = s.split('private fun chooseReceiver(')[1].split('private fun startSdr()')[0]
         self.assertNotIn('refreshReceivers()', choose)
+        refresh = s.split('private fun refreshReceivers()')[1].split('private fun chooseReceiver(')[0]
+        self.assertNotIn('selectedHost =', refresh)
+        self.assertIn('activeReceiverHost = listing.host', s)
 
     def test_band_and_mode_changes_apply_table_primary_dial(self):
         s = ACTIVITY
-        picker = s.split('private fun TunePickerWindow()')[1].split('private fun ReceiverPickerWindow()')[0]
+        picker = s.split('private fun TuneSheet()')[1].split('private fun pickBand')[0]
+        self.assertIn('pickBand(it)', picker)
+        self.assertIn('pickMode(ModeFamilies.modeAfterFamilyChange(candidate, band))', picker)
+        self.assertIn('ModeFamilies.js8SpeedsFor(candidate)', picker)
         self.assertIn('pickMode(candidate)', picker)
         self.assertIn('tuneFor(mode, band)', s.split('private fun pickBand')[1].split('private fun showTune')[0])
         self.assertIn('dial = ""', s.split('private fun pickBand')[1].split('private fun showTune')[0])
@@ -101,7 +111,7 @@ class TabbedUiTest(unittest.TestCase):
         self.assertIn('js8Speed = slot.speed', js8)
         self.assertIn('if (collector.speed in settings.js8Speeds) feedJs8(collector, twelve, connectionGen, receivedAtMs)', s)
         self.assertNotIn('pickJs8Speed', s)
-        self.assertNotIn('JS8 speed', SOURCE)
+        self.assertIn('ModeFamilies.js8ChoiceFor(settings.js8Speeds)', s)
         receive = s.split('private fun ReceiveTab(')[1].split('private fun DecodeList')[0]
         # JS8 must never fall into the "decoder unavailable" branch: that guard now
         # lives in supportsWidebandReceive (FT8 + JS8) and supportsTextReceive (CW + PSK31).

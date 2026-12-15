@@ -125,7 +125,10 @@ internal fun DecodeResults(
     }
     val matching = remember(eligible, query) {
         eligible.filter { item ->
-            query.isBlank() || listOfNotNull(localClock(item.utc, item.utcDate), receiveClock(item.utc, item.utcDate), item.utc, item.band,
+            if (query.isBlank()) return@filter true
+            val received = receiveClock(item.utc, item.utcDate)
+            listOfNotNull(localClock(item.utc, item.utcDate), received, received?.replace(":", ""),
+                item.utc, item.utc.replace(":", ""), item.band,
                 item.mode, item.dialMhz, item.js8Speed, item.callsign, item.grid, item.report, item.text)
                 .any { it.contains(query, ignoreCase = true) }
         }
@@ -210,6 +213,7 @@ private fun DecodeGroupRow(
     group: DecodeGroup, compact: Boolean, expanded: Boolean, myCall: String, workedCalls: Set<String>, onExpand: () -> Unit,
 ) {
     val latest = group.latest
+    val age = decodeAgeLabel(group.lastHeard, latest.utcDate, LocalNowMs.current)
     val lastHeard = decodeClock(group.lastHeard, latest.utcDate, LocalUseLocalTime.current)
         .ifBlank { stringResource(R.string.decode_missing) }
     Column(
@@ -225,10 +229,15 @@ private fun DecodeGroupRow(
             if (!compact) Text(lastHeard, Modifier.padding(start = 8.dp), fontSize = 12.sp)
             Text(stringResource(if (expanded) R.string.history_expanded else R.string.history_collapsed),
                 Modifier.padding(start = 8.dp), fontSize = 12.sp)
+            if (age.isNotEmpty()) {
+                val ago = stringResource(R.string.age_ago, age)
+                Text(age, Modifier.padding(start = 8.dp).clearAndSetSemantics { contentDescription = ago },
+                    color = decodeTextColor().copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1, softWrap = false)
+            }
         }
         val directed = decodeAddressedToMe(latest, myCall)
         if (compact) {
-            DecodeCompactContent(latest, directed, latest.callsign?.uppercase() in workedCalls)
+            DecodeCompactContent(latest, directed, latest.callsign?.uppercase() in workedCalls, showAge = false)
         } else {
             val toYou = stringResource(R.string.decode_to_you)
             Text(

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_tab_mic">Phone mic</string>
+    <string name="setup_tab_online">Online SDR</string>
+    <string name="setup_tab_automatic">Automatic (nearest)</string>
+    <string name="setup_tab_empty">—</string>
+    <string name="setup_tab_caret">▾</string>
+    <string name="setup_tab_source_hint">Online SDR needs internet · USB SDR: plug in via OTG</string>
+    <string name="setup_tab_offline">No internet: Online SDR unavailable</string>
+    <string name="setup_tab_band_mode">Band &amp; mode</string>
+    <string name="setup_tab_family">Family</string>
+    <string name="setup_tab_speed">Speed</string>
+    <string name="setup_tab_choose_family">Choose mode family</string>
+    <string name="setup_tab_choose_mode">Choose mode</string>
+    <string name="setup_tab_choose_speed">Choose JS8 speed</string>
+    <string name="setup_tab_no_source">Pick an input source</string>
+    <string name="setup_tab_no_internet">No internet: switch to the phone mic or reconnect</string>
+    <string name="setup_tab_bad_dial">Enter a valid dial frequency in MHz</string>
+    <string name="setup_tab_bad_band_mode">Pick a band and mode</string>
+    <string name="setup_tab_receiver_unavailable">That receiver is full or offline: pick another or choose Automatic</string>
+    <string name="setup_tab_opens_receive">Opens the Receive screen</string>
+</resources>
