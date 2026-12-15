@@ -57,18 +57,32 @@ static int configure(iq_source *source, int gain, int ppm, int bias, int direct,
 {
     miri_source *s = source->impl;
     (void)direct; // RTL V3 Q branch only
-    if (port < 0 || port > s->port_count) return -1;
+    source->last_error[0] = source->warnings[0] = 0;
+    if (port < 0 || port > s->port_count)
+        return iq_step(source, "antenna port", -1, IQ_ERROR);
     pthread_mutex_lock(&s->control);
     int rc = mirisdr_set_antenna(s->dev, port ? s->port_id[port - 1] : MIRISDR_ANTENNA_A);
-    if (!rc) rc = mirisdr_set_bias(s->dev, bias);
+    iq_step(source, "antenna", rc, rc < 0 ? IQ_ERROR : IQ_INFO);
+    if (!rc) {
+        rc = mirisdr_set_bias(s->dev, bias);
+        iq_step(source, "bias-T", rc, rc < 0 ? IQ_WARN : IQ_INFO);
+        if (rc < 0) rc = 0;
+    }
     int automatic = 0;
-    if (!rc && gain < 0 && mirisdr_set_tuner_gain_mode(s->dev, 0) < 0)
-        automatic = 1;
+    if (!rc && gain < 0) {
+        int mode = mirisdr_set_tuner_gain_mode(s->dev, 0);
+        automatic = mode < 0;
+        iq_step(source, "gain mode (hardware auto)", mode, automatic ? IQ_WARN : IQ_INFO);
+    }
     if (!rc && (automatic || gain >= 0)) {
         rc = mirisdr_set_tuner_gain_mode(s->dev, 1);
+        iq_step(source, "gain mode (manual)", rc, rc < 0 ? IQ_ERROR : IQ_INFO);
         int db = automatic ? 50 : (int)(((long long)gain + 5) / 10);
         if (db >= s->gain_count) db = s->gain_count - 1;
-        if (!rc) rc = mirisdr_set_tuner_gain(s->dev, db);
+        if (!rc) {
+            rc = mirisdr_set_tuner_gain(s->dev, db);
+            iq_step(source, "set gain", rc, rc < 0 ? IQ_ERROR : IQ_INFO);
+        }
         if (!rc) s->gain = db;
     }
     if (!rc) {
@@ -199,7 +213,7 @@ iq_source *mirisdr_source_open_fd(int fd, int *reopen, char *err, size_t errlen)
         snprintf(err, errlen, "Cannot initialize SDRplay receiver");
         return NULL;
     }
-    s->source = (iq_source){ &ops, s };
+    s->source = (iq_source){ .ops = &ops, .impl = s };
     atomic_init(&s->stopping, 0);
     atomic_init(&s->finished, 0);
     atomic_init(&s->automatic, 0);

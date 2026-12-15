@@ -57,6 +57,7 @@
     <string name="status_usb_missing">USB SDR: no device plugged in</string>
     <string name="status_usb_denied">USB SDR: permission denied</string>
     <string name="status_usb_open_failed">USB SDR: could not open (%1$s)</string>
+    <string name="status_usb_setup_failed">USB SDR setup failed: %1$s</string>
     <string name="status_usb_connected">Connected to %1$s</string>
     <string name="setup_usb_missing">Plug in a USB SDR (OTG)</string>
     <string name="setup_usb_permission">Tap Start to allow USB access</string>

@@ -39,11 +39,23 @@ static receiver *from_handle(jlong value)
 static pthread_mutex_t error_lock = PTHREAD_MUTEX_INITIALIZER;
 static char last_error[256];
 
-static jlong receiver_error(const char *message)
+static void store_error(const char *message)
 {
     pthread_mutex_lock(&error_lock);
     snprintf(last_error, sizeof last_error, "%s", message);
     pthread_mutex_unlock(&error_lock);
+}
+
+static void log_step(enum iq_level level, const char *step, int rc)
+{
+    int priority = level == IQ_ERROR ? ANDROID_LOG_ERROR :
+                   level == IQ_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
+    __android_log_print(priority, TAG, "%s rc=%d", step, rc);
+}
+
+static jlong receiver_error(const char *message)
+{
+    store_error(message);
     __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", message);
     return 0;
 }
@@ -87,10 +99,12 @@ JNIEXPORT jlong JNICALL JNI_METHOD(open)(JNIEnv *env, jobject thiz, jint kind, j
     char error[sizeof last_error];
     int reopen = 0;
     iq_source *source = kind == 1 ? mirisdr_source_open_fd(fd, &reopen, error, sizeof error)
-                                  : rtlsdr_source_open_fd(fd, error, sizeof error);
+                                  : rtlsdr_source_open_fd(fd, log_step, error, sizeof error);
     if (reopen) return -2;
     if (!source)
         return receiver_error(error);
+    source->log_step = log_step;
+    __android_log_print(ANDROID_LOG_INFO, TAG, "Opened %s", source->ops->name(source));
     receiver *r = calloc(1, sizeof *r);
     if (!r || (*env)->GetJavaVM(env, &r->vm) != JNI_OK ||
         pthread_mutex_init(&r->control, NULL))
@@ -156,11 +170,15 @@ JNIEXPORT jint JNICALL JNI_METHOD(configure)(JNIEnv *env, jobject thiz, jlong ha
         jint gain, jint ppm, jboolean bias, jint direct, jint antenna)
 {
     receiver *r = from_handle(handle);
-    if (!r) return -1;
+    if (!r) {
+        receiver_error("Invalid USB SDR handle rc=-1");
+        return -1;
+    }
     pthread_mutex_lock(&r->control);
-    int rc = r->source->ops->configure(r->source, gain, ppm, bias, direct, antenna);
+    iq_source *s = r->source;
+    int rc = s->ops->configure(s, gain, ppm, bias, direct, antenna);
+    store_error(rc < 0 ? s->last_error : s->warnings);
     pthread_mutex_unlock(&r->control);
-    if (rc < 0) receiver_error("USB SDR configuration failed. Check gain and antenna port.");
     return rc;
 }
 

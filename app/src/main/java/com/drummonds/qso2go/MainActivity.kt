@@ -1378,7 +1378,10 @@ class MainActivity : ComponentActivity() {
             opened.handle, settings.usbGainTenthsDb, settings.usbPpm, settings.usbBiasTee,
             settings.usbDirectSampling, settings.usbAntenna,
         )
-        if (result < 0 || tuneUsbSdr(opened, hz) < 0) {
+        if (result < 0) {
+            return failUsbSdr(getString(R.string.status_usb_setup_failed, UsbSdrNative.lastError()))
+        }
+        if (tuneUsbSdr(opened, hz) < 0) {
             return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
         }
         resetSdrAudio()

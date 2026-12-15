@@ -4,14 +4,35 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 
 typedef void (*iq_sink_fn)(void *user, const float *iq_interleaved, size_t n_complex);
 typedef void (*iq_stopped_fn)(void *user, const char *reason);
 
+enum iq_level { IQ_INFO, IQ_WARN, IQ_ERROR };
+
+typedef void (*iq_log_fn)(enum iq_level, const char *, int rc);
+
 typedef struct iq_source {
     const struct iq_source_ops *ops;
     void *impl;
+    iq_log_fn log_step;
+    char last_error[128], warnings[256];
 } iq_source;
+
+// Keep setup diagnostics on the source until the next configure call.
+static inline int iq_step(iq_source *s, const char *step, int rc, enum iq_level level)
+{
+    if (s->log_step) s->log_step(level, step, rc);
+    if (level == IQ_ERROR)
+        snprintf(s->last_error, sizeof s->last_error, "%s rc=%d", step, rc);
+    if (level == IQ_WARN) {
+        size_t n = strlen(s->warnings);
+        snprintf(s->warnings + n, sizeof s->warnings - n, "%s%s rc=%d", n ? ", " : "", step, rc);
+    }
+    return rc;
+}
 
 // Serialize control calls. Call stop/close outside callbacks, as they join the reader.
 struct iq_source_ops {
@@ -27,7 +48,7 @@ struct iq_source_ops {
     void (*close)(iq_source *);
 };
 
-iq_source *rtlsdr_source_open_fd(int fd, char *err, size_t errlen);
+iq_source *rtlsdr_source_open_fd(int fd, iq_log_fn log_step, char *err, size_t errlen);
 
 iq_source *mirisdr_source_open_fd(int fd, int *reopen, char *err, size_t errlen);
 

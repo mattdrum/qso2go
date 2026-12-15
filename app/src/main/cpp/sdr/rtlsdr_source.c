@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "iq_source.h"
+#include "rtl_config_plan.h"
 #include <rtl-sdr.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -14,7 +14,7 @@ typedef struct {
     iq_source source;
     rtlsdr_dev_t *dev;
     char name[550];
-    int gains[MAX_GAINS], count;
+    int gains[MAX_GAINS], count, gain_error;
     pthread_t reader;
     int joinable;
     atomic_int stopping, finished;
@@ -52,22 +52,13 @@ static int configure(iq_source *source, int gain, int ppm, int bias, int direct,
 {
     rtl_source *s = source->impl;
     (void)antenna;
-    // Switching out of direct sampling reinitializes the tuner, so set gain last.
-    int rc = rtlsdr_set_direct_sampling(s->dev, direct);
-    if (rc < 0) return rc;
-    rc = rtlsdr_set_freq_correction(s->dev, ppm);
-    if (rc < 0 && rc != -2) return rc;
-    rc = rtlsdr_set_bias_tee(s->dev, bias);
-    if (rc < 0) return rc;
-    rc = rtlsdr_set_tuner_gain_mode(s->dev, gain >= 0);
-    if (rc < 0 || gain < 0) return rc;
-    if (!s->count) return -1;
-    int nearest = s->gains[0];
-    for (int i = 1; i < s->count; ++i) {
-        if (llabs((long long)gain - s->gains[i]) < llabs((long long)gain - nearest))
-            nearest = s->gains[i];
-    }
-    return rtlsdr_set_tuner_gain(s->dev, nearest);
+    static const struct rtl_config_ops config = {
+        .get_direct = rtlsdr_get_direct_sampling, .set_direct = rtlsdr_set_direct_sampling,
+        .correction = rtlsdr_set_freq_correction, .bias = rtlsdr_set_bias_tee,
+        .gain_mode = rtlsdr_set_tuner_gain_mode, .set_gain = rtlsdr_set_tuner_gain
+    };
+    return rtl_configure(source, &config, s->dev, s->gains, s->count ? s->count : s->gain_error,
+                         gain, ppm, bias, direct);
 }
 
 static int set_center(iq_source *source, uint64_t hz)
@@ -142,7 +133,7 @@ static const struct iq_source_ops ops = {
     .stop = stop, .close = close_source
 };
 
-iq_source *rtlsdr_source_open_fd(int fd, char *err, size_t errlen)
+iq_source *rtlsdr_source_open_fd(int fd, iq_log_fn log_step, char *err, size_t errlen)
 {
     rtl_source *s = calloc(1, sizeof *s);
     if (!s) {
@@ -151,24 +142,33 @@ iq_source *rtlsdr_source_open_fd(int fd, char *err, size_t errlen)
     }
     atomic_init(&s->stopping, 0);
     atomic_init(&s->finished, 0);
-    s->source = (iq_source){ &ops, s };
+    s->source = (iq_source){ .ops = &ops, .impl = s, .log_step = log_step };
     int rc = rtlsdr_open_fd(&s->dev, fd);
     if (rc || !s->dev) {
         snprintf(err, errlen, "RTL-SDR open failed (%d)", rc);
         free(s);
         return NULL;
     }
+    const char *step = "sample rate";
     rc = rtlsdr_set_sample_rate(s->dev, RATE);
-    if (rc >= 0)
+    if (rc >= 0) {
+        iq_step(&s->source, step, rc, IQ_INFO);
+        step = "AGC mode";
         rc = rtlsdr_set_agc_mode(s->dev, 0);
+    }
     if (rc < 0) {
-        snprintf(err, errlen, "RTL-SDR setup failed (%d)", rc);
+        snprintf(err, errlen, "RTL-SDR %s rc=%d", step, rc);
         close_source(&s->source);
         return NULL;
     }
+    iq_step(&s->source, step, rc, IQ_INFO);
     int n = rtlsdr_get_tuner_gains(s->dev, NULL);
-    if (n > 0 && n <= MAX_GAINS && rtlsdr_get_tuner_gains(s->dev, s->gains) == n)
+    iq_step(&s->source, "tuner gain count", n, n <= 0 ? IQ_WARN : IQ_INFO);
+    int loaded = n > 0 && n <= MAX_GAINS ? rtlsdr_get_tuner_gains(s->dev, s->gains) : n;
+    if (n > 0 && n <= MAX_GAINS && loaded == n)
         s->count = n;
+    else
+        s->gain_error = loaded <= 0 ? loaded : -1;
 
     static const char *const tuners[] = {
         "unknown", "E4000", "FC0012", "FC0013", "FC2580", "R820T", "R828D"

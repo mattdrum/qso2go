@@ -121,6 +121,7 @@ add_library(qso2gosdr SHARED
     sdr/mirisdr_source.c
     sdr/iq_ddc.c
     sdr/iq_demod.c
+    sdr/rtl_config_plan.c
     sdr/rtlsdr_source.c
     sdr/usb_sdr_jni.c
 )
