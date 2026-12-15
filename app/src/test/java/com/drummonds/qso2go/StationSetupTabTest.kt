@@ -39,6 +39,7 @@ class StationSetupTabTest {
         dial = "7.074",
         dialBanner = "40m · FT8",
         problem = null,
+        needsUsbPermission = false,
         listening = false,
         status = "",
     )
@@ -96,6 +97,20 @@ class StationSetupTabTest {
     }
 
     @Test fun missingSource() = checkProblem(SetupProblem.NoSource, "Pick an input source")
+
+    @Test fun missingUsbDeviceDisablesStart() {
+        render(model.copy(sourceKey = SourcePolicy.USB_SDR, problem = SetupProblem.UsbMissing))
+        rule.onNodeWithText("USB SDR").assertExists()
+        rule.onNodeWithText("Plug in a USB SDR (OTG)").assertExists()
+        rule.onNodeWithText("Start receive").assertIsNotEnabled()
+    }
+
+    @Test fun usbPermissionCanBeRequestedOnStart() {
+        render(model.copy(sourceKey = SourcePolicy.USB_SDR, needsUsbPermission = true))
+        rule.onNodeWithText("Tap Start to allow USB access").assertExists()
+        rule.onNodeWithText("Start receive").performScrollTo().assertIsEnabled().performClick()
+        rule.runOnIdle { assertEquals(listOf("start"), events) }
+    }
 
     @Test fun noInternet() {
         checkProblem(SetupProblem.NoInternet, "No internet: switch to the phone mic or reconnect")

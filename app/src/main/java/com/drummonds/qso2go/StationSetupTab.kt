@@ -61,6 +61,7 @@ data class StationSetupModel(
     val dial: String,
     val dialBanner: String,
     val problem: SetupProblem?,
+    val needsUsbPermission: Boolean,
     val listening: Boolean,
     val status: String,
 )
@@ -98,6 +99,7 @@ fun StationSetupTab(model: StationSetupModel, actions: StationSetupActions, modi
                     value = stringResource(when (model.sourceKey) {
                         SourcePolicy.MIC -> R.string.setup_tab_mic
                         SourcePolicy.ONLINE_SDR -> R.string.setup_tab_online
+                        SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
                         SourcePolicy.USB -> R.string.source_usb_unavailable
                         else -> R.string.setup_tab_empty
                     }),
@@ -168,12 +170,13 @@ fun StationSetupTab(model: StationSetupModel, actions: StationSetupActions, modi
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.main_start_receive), style = MaterialTheme.typography.titleMedium) }
             val hint = when (model.problem) {
+                SetupProblem.UsbMissing -> R.string.setup_usb_missing
                 SetupProblem.NoSource -> R.string.setup_tab_no_source
                 SetupProblem.NoInternet -> R.string.setup_tab_no_internet
                 SetupProblem.BadDial -> R.string.setup_tab_bad_dial
                 SetupProblem.BadBandMode -> R.string.setup_tab_bad_band_mode
                 SetupProblem.ReceiverUnavailable -> R.string.setup_tab_receiver_unavailable
-                null -> R.string.setup_tab_opens_receive
+                null -> if (model.needsUsbPermission) R.string.setup_usb_permission else R.string.setup_tab_opens_receive
             }
             SetupCaption(stringResource(hint), Modifier.align(Alignment.CenterHorizontally), error = model.problem != null)
             if (model.status.isNotBlank()) {

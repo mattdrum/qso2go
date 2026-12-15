@@ -15,6 +15,7 @@ class ReceiveGridPolicyTest {
     }
 
     @Test fun micUsesOperatorEvenWithReceiver() {
+        assertEquals(operator, ReceiveGridPolicy.resolve(SourcePolicy.USB_SDR, "em86", receiver))
         assertEquals(operator, ReceiveGridPolicy.resolve(SourcePolicy.MIC, "em86", receiver))
     }
 

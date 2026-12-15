@@ -37,6 +37,16 @@ class ReceiveSetupTest {
         assertEquals(null, ReceiveSetup.problem(closed.copy(selectedHost = "")))
     }
 
+    @Test fun usbNeedsDeviceButCanRequestPermissionOffline() {
+        val usb = setup.copy(source = SourcePolicy.USB_SDR, online = false, selectedHost = "missing")
+        assertEquals(SetupProblem.UsbMissing, ReceiveSetup.problem(usb))
+        for (state in listOf(UsbStartState.NeedsPermission, UsbStartState.Ready)) {
+            val attached = usb.copy(usbStart = state)
+            assertEquals(null, ReceiveSetup.problem(attached))
+            assertEquals(SetupProblem.BadDial, ReceiveSetup.problem(attached.copy(dial = "")))
+        }
+    }
+
     @Test fun micDoesNotRequireInternetOrReceiver() {
         val mic = setup.copy(source = SourcePolicy.MIC, online = false, selectedHost = "missing")
         assertEquals(null, ReceiveSetup.problem(mic))

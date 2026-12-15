@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.drummonds.qso2go
 
-enum class SetupProblem { NoSource, NoInternet, BadDial, BadBandMode, ReceiverUnavailable }
+enum class SetupProblem { NoSource, UsbMissing, NoInternet, BadDial, BadBandMode, ReceiverUnavailable }
 
 data class ReceiveSetupInput(
     val source: String,
@@ -11,18 +11,23 @@ data class ReceiveSetupInput(
     val mode: String,
     val selectedHost: String, // Empty selects a receiver automatically.
     val listings: List<KiwiListing>,
+    val usbStart: UsbStartState = UsbStartState.Missing,
 )
 
 object ReceiveSetup {
     fun problem(i: ReceiveSetupInput): SetupProblem? {
-        val isSdr = i.source == SourcePolicy.ONLINE_SDR
-        if (!isSdr && i.source != SourcePolicy.MIC) return SetupProblem.NoSource
-        if (isSdr && !i.online) return SetupProblem.NoInternet
+        val onlineSdr = i.source == SourcePolicy.ONLINE_SDR
+        when (i.source) {
+            SourcePolicy.USB_SDR -> if (!i.usbStart.enabled) return SetupProblem.UsbMissing
+            SourcePolicy.MIC, SourcePolicy.ONLINE_SDR -> Unit
+            else -> return SetupProblem.NoSource
+        }
+        if (onlineSdr && !i.online) return SetupProblem.NoInternet
         if (parseFrequency(i.dial) == null) return SetupProblem.BadDial
         if (i.band.isBlank() || i.band !in bands() || i.mode !in modesOn(i.band)) {
             return SetupProblem.BadBandMode
         }
-        if (isSdr && i.selectedHost.isNotEmpty() && i.listings.isNotEmpty() &&
+        if (onlineSdr && i.selectedHost.isNotEmpty() && i.listings.isNotEmpty() &&
             i.listings.none { it.host == i.selectedHost && it.open }
         ) {
             return SetupProblem.ReceiverUnavailable

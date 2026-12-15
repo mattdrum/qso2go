@@ -2,6 +2,11 @@
 package com.drummonds.qso2go
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioAttributes
@@ -99,6 +104,7 @@ import com.drummonds.qso2go.map.LatLon
 import com.drummonds.qso2go.map.gridCenter
 import kotlinx.coroutines.delay
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -169,6 +175,16 @@ class MainActivity : ComponentActivity() {
     private var receiverNote by mutableStateOf("")
     private var selectedHost by mutableStateOf("")
     private var kiwi: KiwiClient? = null
+    private var usbSdr: UsbSdrController.Opened? = null
+    private val usbWorker = Executors.newSingleThreadExecutor()
+    private val usbController by lazy { UsbSdrController(this) }
+    private var usbStart by mutableStateOf(UsbStartState.Missing)
+    private val usbDevices = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            usbStart = usbController.startState()
+        }
+    }
+    private val isSdrInput get() = inputSource == SourcePolicy.ONLINE_SDR || inputSource == SourcePolicy.USB_SDR
     private val sdrLock = Any()
     @Volatile private var sdrGen = 0
     @Volatile private var collectAfterMs = 0L
@@ -205,8 +221,9 @@ class MainActivity : ComponentActivity() {
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (inputSource != SourcePolicy.MIC) return@registerForActivityResult
         if (!granted) status = getString(R.string.status_mic_permission_denied)
-        else if (inputSource == SourcePolicy.MIC && setupProblem() == null) startListen()
+        else if (setupProblem() == null) startListen()
     }
 
     private val locationPermission = registerForActivityResult(
@@ -248,9 +265,11 @@ class MainActivity : ComponentActivity() {
         ReceiveSession.register(receiveController)
         settings = SettingsStore.load(this)
         online = connectivity.isOnline()
-        inputSource = SourcePolicy.defaultSource(settings.defaultInput, online)
+        inputSource = if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) SourcePolicy.USB_SDR
+            else SourcePolicy.defaultSource(settings.defaultInput, online)
         callsignDraft = settings.callsign
         gridDraft = settings.grid
+        if (inputSource == SourcePolicy.USB_SDR) sourceLabel = getString(R.string.settings_input_usb_sdr)
         band = settings.defaultBand
         mode = settings.defaultMode
         grid = settings.grid
@@ -269,7 +288,7 @@ class MainActivity : ComponentActivity() {
             dial = it
             parseFrequency(it)?.let { hz -> bandNear(hz)?.let { found -> band = found } }
         }
-        if (intent.getBooleanExtra("sdr", false) && online) {
+        if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED && intent.getBooleanExtra("sdr", false) && online) {
             inputSource = SourcePolicy.ONLINE_SDR
             startReceive()
         }
@@ -278,6 +297,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        val usbFilter = IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED).apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        ContextCompat.registerReceiver(this, usbDevices, usbFilter, ContextCompat.RECEIVER_EXPORTED)
         val manager = getSystemService(ConnectivityManager::class.java)
         networkCallback = manager?.registerOnlineCallback { available ->
             mainHandler.post {
@@ -293,7 +316,24 @@ class MainActivity : ComponentActivity() {
         if (online && listings.isEmpty() && !receiversLoading) refreshReceivers()
     }
 
+    override fun onResume() {
+        super.onResume()
+        usbStart = usbController.startState()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            setIntent(intent)
+            usbStart = usbController.startState()
+            if (usbSdr == null && !(inputSource == SourcePolicy.USB_SDR && sdrPhase == SdrPhase.Connecting)) {
+                selectSource(SourcePolicy.USB_SDR)
+            }
+        }
+    }
+
     override fun onStop() {
+        unregisterReceiver(usbDevices)
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
         networkCallback = null
         // Receive is user-started and held by Qso2goListeningService; closing the UI is not Stop.
@@ -302,7 +342,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         ReceiveSession.unregister(receiveController)
-        if (!isChangingConfigurations && state != EarState.Idle) stopAll()
+        if (state != EarState.Idle && (!isChangingConfigurations || inputSource == SourcePolicy.USB_SDR)) stopAll()
+        usbWorker.shutdown()
         super.onDestroy()
     }
 
@@ -331,8 +372,8 @@ class MainActivity : ComponentActivity() {
 
     private fun currentHealth(): HealthState = SourceHealth.evaluate(
         SourceHealthInput(
-            sourceChosen = inputSource == "Mic" || inputSource == SourcePolicy.ONLINE_SDR,
-            isSdr = inputSource == SourcePolicy.ONLINE_SDR,
+            sourceChosen = inputSource == SourcePolicy.MIC || isSdrInput,
+            isSdr = isSdrInput,
             running = state == EarState.Listening,
             phase = sdrPhase,
             online = online,
@@ -429,7 +470,7 @@ class MainActivity : ComponentActivity() {
                 if (showSourcePicker) SourcePicker()
                 if (confirmLog) ConfirmLogWindow()
                 if (showSettings) SettingsScreen(
-                    settings, ::updateSettings, ::askGrid, gpsNote = gridNote,
+                    settings, ::updateSettings, ::askGrid, gpsNote = gridNote, online = online,
                     diagnostics = DiagnosticsActions(
                         ft4Visible = mode == "FT4",
                         enabled = state == EarState.Idle && !decodeBusy,
@@ -457,14 +498,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setupProblem() = ReceiveSetup.problem(
-        ReceiveSetupInput(inputSource, online, dial, band, mode, selectedHost, listings),
+    private fun setupProblem(source: String = inputSource) = ReceiveSetup.problem(
+        ReceiveSetupInput(source, online, dial, band, mode, selectedHost, listings, usbStart),
     )
 
     private fun startReceive() {
         if (state != EarState.Idle || setupProblem() != null) return
         activeTab = "Receive"
-        if (inputSource == SourcePolicy.MIC) askMic() else startSdr()
+        when (inputSource) {
+            SourcePolicy.MIC -> askMic()
+            SourcePolicy.ONLINE_SDR -> startSdr()
+            SourcePolicy.USB_SDR -> startUsbSdr()
+        }
     }
 
     private val family get() = ModeFamilies.familyOf(mode) ?: ModeFamilies.all.first()
@@ -486,6 +531,7 @@ class MainActivity : ComponentActivity() {
                 sourceKey = inputSource, onlineAvailable = online, receiverLabel = receiverLabel,
                 band = band, family = family, mode = mode, js8Choice = ModeFamilies.js8ChoiceFor(settings.js8Speeds),
                 dial = dial, dialBanner = dialBanner, problem = setupProblem(),
+                needsUsbPermission = inputSource == SourcePolicy.USB_SDR && usbStart == UsbStartState.NeedsPermission,
                 listening = state != EarState.Idle, status = status,
             ),
             StationSetupActions(
@@ -510,18 +556,26 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun selectSource(source: String) {
+        if (state != EarState.Idle) stopAll()
+        inputSource = source
+        sourceLabel = getString(when (source) {
+            SourcePolicy.USB_SDR -> R.string.settings_input_usb_sdr
+            SourcePolicy.ONLINE_SDR -> R.string.source_sdr
+            else -> R.string.source_mic_not_opened
+        })
+        status = getString(R.string.status_idle)
+        sdrPhase = SdrPhase.Idle
+        clearWaterfall()
+    }
+
     @Composable
     private fun SourcePicker() {
         AlertDialog(onDismissRequest = { showSourcePicker = false }, title = { Text(stringResource(R.string.source_title)) }, text = {
             Column {
                 SourcePolicy.all.forEach { source ->
                     Button(onClick = {
-                        if (inputSource != source) {
-                            if (state != EarState.Idle) stopAll()
-                            inputSource = source
-                            sdrPhase = SdrPhase.Idle
-                            clearWaterfall()
-                        }
+                        if (inputSource != source) selectSource(source)
                         showSourcePicker = false
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch), enabled = SourcePolicy.isSelectable(source, online), colors = chipColors(inputSource == source)) { Text(inputSourceLabel(source)) }
                     if (source == SourcePolicy.ONLINE_SDR && !online) {
@@ -638,7 +692,7 @@ class MainActivity : ComponentActivity() {
                             .testTag("waterfall-no-signal"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!connecting || inputSource == SourcePolicy.ONLINE_SDR) {
+                        if (!connecting || isSdrInput) {
                             Text(
                                 stringResource(if (connecting) R.string.waterfall_connecting else R.string.waterfall_no_signal),
                                 color = Color.White,
@@ -675,7 +729,7 @@ class MainActivity : ComponentActivity() {
                 val label = if (receiveGrid.fromReceiver) R.string.rx_grid_receiver else R.string.rx_grid_station
                 Text(stringResource(label, displayGrid(receiveGrid.grid)), fontSize = 11.sp, lineHeight = 14.sp)
             }
-            if (inputSource == "Mic" && !textMode && !supportsWidebandReceive(mode)) {
+            if (inputSource == SourcePolicy.MIC && !textMode && !supportsWidebandReceive(mode)) {
                 Text(stringResource(R.string.receive_mic_waterfall_only),
                     color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
             }
@@ -1117,7 +1171,7 @@ class MainActivity : ComponentActivity() {
 
     private fun restartTextReceiver(sampleRate: Int? = when {
         record != null -> SAMPLE_RATE
-        kiwi != null -> 12_000
+        kiwi != null || usbSdr != null -> 12_000
         else -> null
     }) {
         closeTextReceiver()
@@ -1178,18 +1232,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun retuneIfListening() {
+        val hz = parseFrequency(dial)
         synchronized(sdrLock) {
             tuneGeneration++
             collectAfterMs = System.currentTimeMillis() + 1_000
             resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
-            val hz = parseFrequency(dial)
             if (kiwi != null && (hz == null || bandNear(hz) == null)) {
                 closeTextReceiver()
                 return
             }
             restartTextReceiver()
             if (hz != null) kiwi?.tune(dialKhz(hz))
+        }
+        val opened = usbSdr ?: return
+        if (hz != null && tuneUsbSdr(opened, hz) < 0) {
+            failUsbSdr(UsbSdrNative.lastError())
         }
     }
 
@@ -1230,14 +1288,145 @@ class MainActivity : ComponentActivity() {
     private fun chooseReceiver(row: KiwiListing, automatic: Boolean = false) {
         if (!row.open) return
         if (!automatic) selectedHost = row.host
-        inputSource = SourcePolicy.ONLINE_SDR
-        if (setupProblem() != null) return
-        val plan = receiverSelectionPlan(state, kiwi != null)
+        if (setupProblem(SourcePolicy.ONLINE_SDR) != null) return
+        val plan = receiverSelectionPlan(state, kiwi != null || usbSdr != null)
         if (plan.stopCurrent) stopAll()
+        inputSource = SourcePolicy.ONLINE_SDR
         if (plan.startSelected) {
             askNotificationPermission()
             state = EarState.Listening
             connectSdr(row)
+        }
+    }
+
+    private fun startUsbSdr() {
+        if (state != EarState.Idle) return
+        if (parseFrequency(dial) == null) {
+            status = getString(R.string.status_set_dial)
+            return
+        }
+        stopListenNow()
+        val gen = synchronized(sdrLock) { ++sdrGen }
+        state = EarState.Listening
+        sdrPhase = SdrPhase.Connecting
+        clearWaterfall()
+        resetSourceTimestamps()
+        sourceLabel = getString(R.string.settings_input_usb_sdr)
+        status = getString(R.string.status_connecting, sourceLabel)
+        if (!UsbSdrNative.available) return failUsbSdr(getString(R.string.status_usb_unavailable))
+        val device = usbController.findDevice() ?: return failUsbSdr(getString(R.string.status_usb_missing))
+        openUsbSdr(device, gen, 1)
+    }
+
+    private fun openUsbSdr(device: android.hardware.usb.UsbDevice, gen: Int, attempt: Int) {
+        usbController.requestPermission(device) { granted ->
+            if (gen != sdrGen) return@requestPermission
+            usbStart = usbController.startState()
+            if (!granted) return@requestPermission failUsbSdr(getString(R.string.status_usb_denied))
+            if (attempt == 1) askNotificationPermission()
+            usbWorker.execute {
+                if (gen != sdrGen) return@execute
+                val result = usbController.open(device)
+                val next = if (result is UsbSdrController.Reopen && attempt < 3) {
+                    usbController.awaitReboot(device, result) { gen == sdrGen }
+                } else null
+                if (gen != sdrGen) {
+                    if (result is UsbSdrController.Opened) usbController.close(result)
+                    return@execute
+                }
+                mainHandler.post {
+                    if (gen != sdrGen) {
+                        if (result is UsbSdrController.Opened) usbController.close(result)
+                        return@post
+                    }
+                    when (result) {
+                        is UsbSdrController.Opened -> connectUsbSdr(result, gen)
+                        is UsbSdrController.Failed ->
+                            failUsbSdr(getString(R.string.status_usb_open_failed, result.reason))
+                        is UsbSdrController.Reopen -> when {
+                            next != null -> openUsbSdr(next, gen, attempt + 1)
+                            attempt >= 3 -> failUsbSdr(getString(R.string.status_usb_reboot_limit))
+                            else -> failUsbSdr(getString(R.string.status_usb_reboot_timeout))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun tuneUsbSdr(opened: UsbSdrController.Opened, dialHz: Long): Int {
+        val tuning = usbSdrTuning(dialHz, settings.usbUpconverterMHz)
+        return UsbSdrNative.tune(opened.handle, tuning.hardwareCenterHz, tuning.shiftHz)
+    }
+
+    private fun connectUsbSdr(opened: UsbSdrController.Opened, gen: Int) {
+        usbSdr = opened
+        // The dial may have changed while waiting for permission or opening the device.
+        val hz = parseFrequency(dial) ?: return failUsbSdr(getString(R.string.status_set_dial))
+        val result = UsbSdrNative.configure(
+            opened.handle, settings.usbGainTenthsDb, settings.usbPpm, settings.usbBiasTee,
+            settings.usbDirectSampling, settings.usbAntenna,
+        )
+        if (result < 0 || tuneUsbSdr(opened, hz) < 0) {
+            return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
+        }
+        resetSdrAudio()
+        Qso2goListeningService.start(this, "SDR", dial)
+        sourceLabel = opened.name
+        val audio = SdrAudio(gen)
+        val sink = object : UsbSdrSink {
+            override fun onAudio(pcm: ShortArray) = audio.accept(12_000, pcm)
+
+            override fun onStopped(reason: String) {
+                mainHandler.post { if (gen == sdrGen) failUsbSdr(reason) }
+            }
+        }
+        if (UsbSdrNative.start(opened.handle, sink) < 0) {
+            return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
+        }
+        status = getString(R.string.status_usb_connected, opened.name)
+    }
+
+    private fun failUsbSdr(reason: String) {
+        stopAll()
+        sdrPhase = SdrPhase.Failed
+        status = reason
+    }
+
+    private fun resetSdrAudio() {
+        sdrWrite = 0
+        sdrHave = 0
+        sdrHop = 0
+        sdrInputRate = 0
+        resetFtCollectors()
+        js8Collectors.forEach { it.window.reset() }
+        Js8Stats.reset()
+        js8StatsSummary = Js8Stats.summary()
+        restartTextReceiver(12_000)
+    }
+
+    private inner class SdrAudio(private val gen: Int, private val reconnecting: Boolean = false) {
+        var receivedAudio = false
+            private set
+
+        fun accept(rate: Int, samples: ShortArray) {
+            val receivedAtMs = System.currentTimeMillis()
+            synchronized(sdrLock) {
+                if (gen == sdrGen && !receivedAudio && rate > 0 && samples.isNotEmpty()) {
+                    receivedAudio = true
+                    mainHandler.post {
+                        if (gen != sdrGen) return@post
+                        sdrPhase = SdrPhase.Streaming
+                        val now = System.currentTimeMillis()
+                        streamStartMs = now
+                        lastSampleMs = now
+                        lastNonFlatMs = now
+                        reconnectAttempt = 0
+                        if (reconnecting) Qso2goListeningService.update(this@MainActivity, "SDR", dial, "")
+                    }
+                }
+            }
+            synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }
         }
     }
 
@@ -1299,38 +1488,11 @@ class MainActivity : ComponentActivity() {
         status = getString(R.string.status_connecting, listing.name)
         if (reconnecting) Qso2goListeningService.update(this, "SDR", dial, status)
         else Qso2goListeningService.start(this, "SDR", dial)
-        sdrWrite = 0
-        sdrHave = 0
-        sdrHop = 0
-        sdrInputRate = 0
-        resetFtCollectors()
-        js8Collectors.forEach { it.window.reset() }
-        Js8Stats.reset()
-        js8StatsSummary = Js8Stats.summary()
+        resetSdrAudio()
         val gen = sdrGen
-        var receivedAudio = false
-        restartTextReceiver(12_000)
+        val audio = SdrAudio(gen, reconnecting)
         kiwi = KiwiClient(
-            onPcm = { rate, samples ->
-                val receivedAtMs = System.currentTimeMillis()
-                synchronized(sdrLock) {
-                    if (gen == sdrGen && !receivedAudio && rate > 0 && samples.isNotEmpty()) {
-                        receivedAudio = true
-                        mainHandler.post {
-                            if (gen == sdrGen) {
-                                sdrPhase = SdrPhase.Streaming
-                                val now = System.currentTimeMillis()
-                                streamStartMs = now
-                                lastSampleMs = now
-                                lastNonFlatMs = now
-                                reconnectAttempt = 0
-                                if (reconnecting) Qso2goListeningService.update(this, "SDR", dial, "")
-                            }
-                        }
-                    }
-                }
-                synchronized(sdrLock) { if (gen == sdrGen) onSdrPcm(rate, samples, gen, receivedAtMs) }
-            },
+            onPcm = audio::accept,
             onText = { line -> Log.i("QSO2Go", line); mainHandler.post { if (gen == sdrGen) status = line } },
             onTerminal = { reason ->
                 Log.i("QSO2Go", reason)
@@ -1338,7 +1500,7 @@ class MainActivity : ComponentActivity() {
                     val hadAudio: Boolean
                     synchronized(sdrLock) {
                         if (gen != sdrGen) return@post
-                        hadAudio = receivedAudio
+                        hadAudio = audio.receivedAudio
                         sdrGen++
                         kiwi?.stop()
                         kiwi = null
@@ -1705,7 +1867,7 @@ class MainActivity : ComponentActivity() {
         lastDecodeMs = 0L
         status = getString(R.string.status_listening)
         recorder.startRecording()
-        Qso2goListeningService.start(this, "Mic", dial)
+        Qso2goListeningService.start(this, SourcePolicy.MIC, dial)
         restartTextReceiver(SAMPLE_RATE)
         val gen = synchronized(sdrLock) {
             resetFtCollectors()
@@ -1910,13 +2072,17 @@ class MainActivity : ComponentActivity() {
         pendingReconnect?.let { mainHandler.removeCallbacks(it) }
         pendingReconnect = null
         Qso2goListeningService.stop(this)
-        synchronized(sdrLock) {
+        if (inputSource == SourcePolicy.USB_SDR) usbController.cancelPermissionRequest()
+        val opened = synchronized(sdrLock) {
             sdrGen++
             kiwi?.stop()
             kiwi = null
             resetFtCollectors()
             js8Collectors.forEach { it.window.reset() }
+            usbSdr.also { usbSdr = null }
         }
+        // Native close joins the reader, which may itself be waiting for sdrLock.
+        if (opened != null) usbWorker.execute { usbController.close(opened) }
         stopListenNow()
         stopPlayback()
         state = EarState.Idle

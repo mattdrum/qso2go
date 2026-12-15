@@ -1,0 +1,5 @@
+librtlsdr from the RTL-SDR Blog fork (https://github.com/rtlsdrblog/rtl-sdr-blog,
+commit 81c394da3c97542734d16899d8b34c2fb62d76ba), GPL-2.0-or-later. Only the
+library sources are vendored. QSO2Go change: rtlsdr_open_fd() added to
+src/librtlsdr.c and include/rtl-sdr.h (opens through libusb_wrap_sys_device
+with device discovery off, for Android USB host file descriptors).

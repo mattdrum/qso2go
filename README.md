@@ -88,7 +88,9 @@ Each release lists the APK's SHA-256 so you can check your download.
 | Phone microphone | **Supported.** Decodes FT8, FT4, JS8 (all speeds), CW and PSK31. |
 | USB audio from a rig | Listed but **unavailable** in this build. |
 | Rig CAT (USB or Bluetooth) | Planned. |
-| USB SDRs (RTL-SDR, Airspy, SDRplay, HackRF, RX888) | Planned. |
+| USB SDRs over USB OTG: RTL-SDR (V3/V4 and other RTL2832U sticks) | **New, experimental.** Plug in with an OTG adapter, pick USB SDR. Gain, PPM, bias-T, direct sampling (V3 HF) and an upconverter offset with a Ham It Up preset. First on-phone hardware test pending. |
+| SDRplay RSPs (via libmirisdr-6) | **New, experimental.** Plug in with an OTG adapter, pick USB SDR. Grant USB permission again if the receiver restarts after loading firmware. Gain, bias-T and antenna port selection on supported boards. First on-phone hardware test pending. |
+| Airspy, HackRF, RX888 | Planned. |
 | Other network SDRs (OpenWebRX, rtl_tcp, SpyServer) | Planned. |
 
 ## Building from source
