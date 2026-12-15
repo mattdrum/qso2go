@@ -17,3 +17,9 @@ object SourcePolicy {
     fun shouldOfferMicSwitch(source: String, running: Boolean, online: Boolean): Boolean =
         source == ONLINE_SDR && running && !online
 }
+
+internal fun shouldKeepScreenOn(receiving: Boolean, setting: Boolean): Boolean =
+    receiving && setting
+
+internal fun needsWifiLock(source: String, receiving: Boolean): Boolean =
+    receiving && source == SourcePolicy.ONLINE_SDR

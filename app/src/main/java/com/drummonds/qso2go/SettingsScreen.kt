@@ -124,8 +124,8 @@ fun SettingsScreen(
                 SettingsSwitch(stringResource(R.string.settings_night_mode), settings.nightMode) {
                     onChange(settings.copy(nightMode = it))
                 }
-                SettingsSwitch(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn) {
-                    onChange(settings.copy(keepScreenOn = it))
+                SettingsSwitch(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOnWhileReceiving) {
+                    onChange(settings.copy(keepScreenOnWhileReceiving = it))
                 }
                 SettingsSwitch(stringResource(R.string.settings_tx_preview), settings.txPreviewVisible) {
                     onChange(settings.copy(showTxPreview = it))

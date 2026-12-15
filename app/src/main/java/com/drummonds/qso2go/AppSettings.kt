@@ -30,7 +30,7 @@ data class AppSettings(
     val defaultBand: String = "20m",
     val defaultMode: String = "FT8",
     val nightMode: Boolean = false,
-    val keepScreenOn: Boolean = false,
+    val keepScreenOnWhileReceiving: Boolean = true,
     val autoReconnect: Boolean = true,
     val dropAlertSound: Boolean = true,
     val dropAlertVibrate: Boolean = true,
@@ -73,7 +73,7 @@ object SettingsStore {
             defaultBand = prefs.getString("defaultBand", defaults.defaultBand) ?: defaults.defaultBand,
             defaultMode = prefs.getString("defaultMode", defaults.defaultMode) ?: defaults.defaultMode,
             nightMode = prefs.getBoolean("nightMode", defaults.nightMode),
-            keepScreenOn = prefs.getBoolean("keepScreenOn", defaults.keepScreenOn),
+            keepScreenOnWhileReceiving = prefs.getBoolean("keepScreenOnWhileReceiving", defaults.keepScreenOnWhileReceiving),
             autoReconnect = prefs.getBoolean("autoReconnect", defaults.autoReconnect),
             dropAlertSound = prefs.getBoolean("dropAlertSound", defaults.dropAlertSound),
             dropAlertVibrate = prefs.getBoolean("dropAlertVibrate", defaults.dropAlertVibrate),
@@ -111,7 +111,7 @@ object SettingsStore {
             .putString("defaultBand", settings.defaultBand)
             .putString("defaultMode", settings.defaultMode)
             .putBoolean("nightMode", settings.nightMode)
-            .putBoolean("keepScreenOn", settings.keepScreenOn)
+            .putBoolean("keepScreenOnWhileReceiving", settings.keepScreenOnWhileReceiving)
             .putBoolean("autoReconnect", settings.autoReconnect)
             .putBoolean("dropAlertSound", settings.dropAlertSound)
             .putBoolean("dropAlertVibrate", settings.dropAlertVibrate)

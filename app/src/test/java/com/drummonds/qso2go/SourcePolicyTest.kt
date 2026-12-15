@@ -5,6 +5,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SourcePolicyTest {
+    @Test fun screenRequiresBothReceiveAndOptIn() {
+        assertEquals(false, shouldKeepScreenOn(receiving = false, setting = false))
+        assertEquals(false, shouldKeepScreenOn(receiving = false, setting = true))
+        assertEquals(false, shouldKeepScreenOn(receiving = true, setting = false))
+        assertEquals(true, shouldKeepScreenOn(receiving = true, setting = true))
+    }
+
+    @Test fun onlyActiveOnlineSdrNeedsWifiLock() {
+        val sources = SourcePolicy.all + "unknown"
+        assertEquals(emptyList<String>(), sources.filter { needsWifiLock(it, receiving = false) })
+        assertEquals(listOf(SourcePolicy.ONLINE_SDR), sources.filter { needsWifiLock(it, receiving = true) })
+    }
+
     @Test fun onlySelectableSavedChoicesAreRestored() {
         assertEquals(listOf("Mic", "Public SDR", "USB SDR", "USB audio (unavailable)"), SourcePolicy.all)
         for (online in listOf(false, true)) {

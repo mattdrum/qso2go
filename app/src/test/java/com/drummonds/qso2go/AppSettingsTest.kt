@@ -14,6 +14,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppSettingsTest {
+    @Test fun screenOnWhileReceivingDefaultsOnAndIgnoresLegacyPreference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(AppSettings().keepScreenOnWhileReceiving)
+        assertTrue(SettingsStore.load(context).keepScreenOnWhileReceiving)
+        val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("keepScreenOn", false).apply()
+        assertTrue(SettingsStore.load(context).keepScreenOnWhileReceiving)
+    }
+
+    @Test fun screenOnWhileReceivingRoundTripsBothChoices() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (choice in listOf(false, true)) {
+            SettingsStore.save(context, AppSettings(keepScreenOnWhileReceiving = choice))
+            assertEquals(choice, SettingsStore.load(context).keepScreenOnWhileReceiving)
+        }
+    }
+
     @Test fun previewStaysUnsetUntilChosen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("qso2go_settings", Context.MODE_PRIVATE)

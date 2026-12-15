@@ -418,7 +418,7 @@ class MainActivity : ComponentActivity() {
         val health = currentHealth()
         val landscape = rememberLayoutMode() == LayoutMode.Wide
         BackHandler(enabled = state != EarState.Idle && !showSettings) { moveTaskToBack(true) }
-        val keepScreenOn = state != EarState.Idle && settings.keepScreenOn
+        val keepScreenOn = shouldKeepScreenOn(state != EarState.Idle, settings.keepScreenOnWhileReceiving)
         LaunchedEffect(keepScreenOn) {
             if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1399,7 +1399,7 @@ class MainActivity : ComponentActivity() {
             return failUsbSdr(getString(R.string.status_usb_open_failed, UsbSdrNative.lastError()))
         }
         resetSdrAudio()
-        Qso2goListeningService.start(this, "SDR", dial)
+        Qso2goListeningService.start(this, SourcePolicy.USB_SDR, dial)
         sourceLabel = opened.name
         val audio = SdrAudio(gen)
         val sink = object : UsbSdrSink {
@@ -1452,7 +1452,7 @@ class MainActivity : ComponentActivity() {
                         lastSampleMs = now
                         lastNonFlatMs = now
                         reconnectAttempt = 0
-                        if (reconnecting) Qso2goListeningService.update(this@MainActivity, "SDR", dial, "")
+                        if (reconnecting) Qso2goListeningService.update(this@MainActivity, SourcePolicy.ONLINE_SDR, dial, "")
                     }
                 }
             }
@@ -1516,8 +1516,8 @@ class MainActivity : ComponentActivity() {
         }
         sourceLabel = getString(R.string.source_sdr_place, listing.place)
         status = getString(R.string.status_connecting, listing.name)
-        if (reconnecting) Qso2goListeningService.update(this, "SDR", dial, status)
-        else Qso2goListeningService.start(this, "SDR", dial)
+        if (reconnecting) Qso2goListeningService.update(this, SourcePolicy.ONLINE_SDR, dial, status)
+        else Qso2goListeningService.start(this, SourcePolicy.ONLINE_SDR, dial)
         resetSdrAudio()
         val gen = sdrGen
         val audio = SdrAudio(gen, reconnecting)
@@ -1560,7 +1560,7 @@ class MainActivity : ComponentActivity() {
                     sdrPhase = SdrPhase.Reconnecting
                     val text = getString(R.string.receiver_reconnecting, (delay + 999) / 1_000, attempt, reconnectPolicy.maxAttempts)
                     status = getString(R.string.receiver_drop_reconnecting, reason, text)
-                    Qso2goListeningService.update(this, "SDR", dial, text)
+                    Qso2goListeningService.update(this, SourcePolicy.ONLINE_SDR, dial, text)
                     val retryGen = sdrGen
                     val retry = Runnable {
                         if (userStopped || retryGen != sdrGen || reconnectAttempt != attempt) return@Runnable
