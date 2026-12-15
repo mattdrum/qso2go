@@ -22,6 +22,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.drummonds.qso2go.HeardDecode
+import com.drummonds.qso2go.parseHeardDecode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +45,8 @@ class GridMapScreenshotTest {
         filter: MapFilter = MapFilter(),
         selected: String? = null,
         selectedGrid: String? = null,
+        heard: List<HeardDecode> = GridMapSamples.heard,
+        adif: String = GridMapSamples.adif,
     ) {
         rule.setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -54,8 +58,8 @@ class GridMapScreenshotTest {
             )) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     GridMapScreen(
-                        heard = GridMapSamples.heard,
-                        adif = GridMapSamples.adif,
+                        heard = heard,
+                        adif = adif,
                         myGrid = GridMapSamples.myGrid,
                         myCall = GridMapSamples.myCall,
                         nowMillis = { GridMapSamples.now },
@@ -117,6 +121,43 @@ class GridMapScreenshotTest {
         render(MapCamera(centerX, centerY, 3_000.0), selected = GridMapSamples.selectedCall)
         rule.onNodeWithText(GridMapSamples.selectedCall).assertIsDisplayed()
         shot("map-04-selected")
+    }
+
+    private fun routeHeard(): List<HeardDecode> {
+        fun decode(text: String, utc: String = "17:03:00") =
+            parseHeardDecode(text, utc, "20m", "FT8", "14.074")!!.copy(utcDate = "20261214")
+
+        return listOf(
+            decode("CQ G4QXV IO91"),
+            decode("CQ DL9QXV JO51"),
+            decode("CQ JA1QXV PM95"),
+            decode("CQ VK2QXV QF56"),
+            decode("CQ K1QXZ FN31"),
+            decode("G4QXV JA1QXV -10", "17:03:30"),
+            decode("K1QXZ W9XYZ RR73", "17:03:45"),
+            decode("CQ ZS6QXV"),
+        )
+    }
+
+    @Test fun routes() {
+        val home = gridCenter(GridMapSamples.myGrid)!!
+        render(MapCamera.centeredOn(LatLon(25.0, home.lon), 900.0), heard = routeHeard(), adif = "")
+        shot("map-05-routes")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w891dp-h411dp-xxhdpi")
+    fun routesWorld() {
+        val home = gridCenter(GridMapSamples.myGrid)!!
+        render(MapCamera.centeredOn(LatLon(30.0, home.lon), 891.0), heard = routeHeard(), adif = "")
+        shot("map-05-routes-world")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w891dp-h411dp-xxhdpi")
+    fun routesPacific() {
+        render(MapCamera.centeredOn(LatLon(30.0, 180.0), 891.0), heard = routeHeard(), adif = "")
+        shot("map-05-routes-pacific")
     }
 
     @Test fun liveOnly() {

@@ -31,7 +31,9 @@ fun decodeHeardHistory(stored: String): List<HeardDecode> = stored.lineSequence(
     val utc = readHistoryField(fields[0]) ?: return@mapNotNull null
     val text = readHistoryField(fields[1]) ?: return@mapNotNull null
     HeardDecode(
-        utc, text, readHistoryField(fields[2]), readHistoryField(fields[3]), readHistoryField(fields[4]),
+        utc, text, readHistoryField(fields[2]),
+        readHistoryField(fields[3])?.takeUnless { it.equals("RR73", ignoreCase = true) },
+        readHistoryField(fields[4]),
         fields.getOrNull(5)?.let(::readHistoryField),
         fields.getOrNull(6)?.let(::readHistoryField),
         fields.getOrNull(7)?.let(::readHistoryField),
