@@ -97,8 +97,9 @@ class TxPreviewShotsTest : ShotBase() {
 
     private fun menu(preview: Boolean, history: Boolean) {
         val message = "KN4CRD: K4MBD GOOD EVENING"
-        setState("heard", listOf(HeardDecode("01:12:00", message, "KN4CRD", null, null,
-            "40m", "JS8", "7.078", "Normal", "20261214")))
+        val rows = listOf(HeardDecode("01:12:00", message, "KN4CRD", null, null,
+            "40m", "JS8", "7.078", "Normal", "20261214"))
+        if (history) setState("heard", rows) else MainActivity.sessionHeard = rows
         setState("settings", SettingsStore.load(rule.activity).copy(showTxPreview = preview))
         tab(if (history) "History" else "Receive")
         if (history) rule.onNodeWithText("TX").assertDoesNotExist()

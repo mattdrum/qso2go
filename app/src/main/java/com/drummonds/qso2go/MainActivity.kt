@@ -122,6 +122,11 @@ private var askedNotificationPermission = false
 enum class EarState { Idle, Listening, Playing }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        // Survives activity recreation, but never restored from disk.
+        internal var sessionHeard by mutableStateOf(emptyList<HeardDecode>())
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var record: AudioRecord? = null
     private var track: AudioTrack? = null
@@ -615,7 +620,9 @@ class MainActivity : ComponentActivity() {
         }
         val landscape = rememberLayoutMode() == LayoutMode.Wide
         val textMode = supportsTextReceive(mode)
-        val entries = remember(heard, band, mode, dial) { decodesForContext(heard, band, mode, dial) }
+        val entries = remember(sessionHeard, band, mode, dial) {
+            decodesForContext(sessionHeard, band, mode, dial)
+        }
         val markers = remember(entries, settings.callsign) {
             val latest = entries.firstOrNull() ?: return@remember emptyList()
             entries.asSequence()
@@ -1214,8 +1221,10 @@ class MainActivity : ComponentActivity() {
 
     private fun addReceivedDecodes(incoming: List<HeardDecode>) {
         if (incoming.isNotEmpty()) lastDecodeMs = System.currentTimeMillis()
-        val previous = heard
-        heard = mergeHeardDecodes(previous, incoming, limit = settings.historyLimit)
+        val previous = sessionHeard
+        val updated = HeardLists(heard, previous).receive(incoming, settings.historyLimit)
+        sessionHeard = updated.session
+        heard = updated.history
         saveHeardHistory(heard)
 
         if (!settings.alertToMeSound && !settings.alertToMeVibrate) return
@@ -1756,7 +1765,7 @@ class MainActivity : ComponentActivity() {
                     if (job.connectionGen != sdrGen || job.tuning != tuneGeneration || slot.speed !in settings.js8Speeds) return@post
                     if (incoming.isNotEmpty()) {
                         addReceivedDecodes(incoming)
-                        val shown = decodesForContext(heard, job.band, "JS8", job.dial).size
+                        val shown = decodesForContext(sessionHeard, job.band, "JS8", job.dial).size
                         status = getString(R.string.status_js8_result_count, slot.speed, summary, shown)
                         lastJs8CountStatus = status
                     } else if (status != lastJs8CountStatus) {

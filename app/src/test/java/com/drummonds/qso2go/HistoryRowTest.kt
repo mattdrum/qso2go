@@ -30,9 +30,12 @@ class HistoryRowTest {
     private val message = "KN4CRD: K4MBD GOOD EVENING OM TNX FER THE CALL. UR RST 599 599. " +
         "NAME HR IS JORDAN JORDAN. QTH HR IS VIRGINIA. HW?"
 
+    private val decode: HeardDecode
+
     init {
+        MainActivity.sessionHeard = emptyList()
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val decode = HeardDecode(
+        decode = HeardDecode(
             "01:12:00", message, "KN4CRD", null, null,
             band = "40m", mode = "JS8", dialMhz = "7.078", js8Speed = "Normal", utcDate = "20261214",
         )
@@ -53,6 +56,15 @@ class HistoryRowTest {
     }
 
     @Test fun compactReceiveWrapsTheFullMessageInPortrait() {
+        rule.openTab("Receive")
+        rule.onNodeWithText(message, useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle {
+            val receive = MainActivity::class.java.getDeclaredMethod("addReceivedDecodes", List::class.java)
+            receive.isAccessible = true
+            receive.invoke(rule.activity, listOf(decode))
+        }
+        assertFullMessage()
+        rule.activityRule.scenario.recreate()
         rule.openTab("Receive")
         assertFullMessage()
     }

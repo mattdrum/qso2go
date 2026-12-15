@@ -6,6 +6,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HeardDecodeTest {
+    @Test fun receiveStartsEmptyAndOnlyHistoryIncludesPersistedRows() {
+        val old = HeardDecode("12:00:00", "CQ K1ABC FN42", "K1ABC", "FN42", null, "20m", "FT8", "14.074")
+        val fresh = old.copy(utc = "12:00:15", text = "CQ W9XYZ EM48", callsign = "W9XYZ", grid = "EM48")
+        val start = HeardLists(history = listOf(old))
+        assertEquals(emptyList<HeardDecode>(), start.session)
+        val updated = start.receive(listOf(fresh, fresh), limit = 10)
+        assertEquals(listOf(fresh), updated.session)
+        assertEquals(listOf(fresh, old), updated.history)
+        val next = updated.receive(listOf(old.copy(utc = "12:00:30")), limit = 1)
+        assertEquals(listOf(old.copy(utc = "12:00:30")), next.session)
+        assertEquals(next.session, next.history)
+    }
+
     @Test fun textReceivePreservesCaseAndRepeatedLines() {
         for (mode in listOf("CW", "PSK31")) {
             val row = HeardDecode("12:00:00", "CQ de K4MBD", "K4MBD", null, null, mode = mode)

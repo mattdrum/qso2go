@@ -32,7 +32,7 @@ class UiScreenshotTest {
             HeardDecode("12:30:30", "K1ABC W9XYZ -12", "W9XYZ", null, "-12", "20m", "FT8", "14.074", null, "20261214"),
             HeardDecode("12:30:45", "W9XYZ K1ABC RR73", "K1ABC", null, "RR73", "20m", "FT8", "14.074", null, "20261214"),
         )
-        ctx.getSharedPreferences("heard_history", Context.MODE_PRIVATE).edit().putString("entries", encodeHeardHistory(rows)).commit()
+        ctx.seedShotDecodes(rows)
         ctx.getSharedPreferences("adif_log", Context.MODE_PRIVATE).edit()
             .putString("records", "<CALL:5>K1ABC <QSO_DATE:8>20261214 <TIME_ON:6>123045 <BAND:3>20m <MODE:3>FT8 <FREQ:6>14.074 <APP_QSO2GO_MANUAL_UTC:1>Y <EOR>").commit()
         true
@@ -113,12 +113,12 @@ class UiScreenshotTest {
     @Test fun receiveWithAge() {
         rule.mainClock.autoAdvance = false
         val now = System.currentTimeMillis()
-        setState("heard", listOf(15L, 90L, 420L).mapIndexed { index, seconds ->
+        MainActivity.sessionHeard = listOf(15L, 90L, 420L).mapIndexed { index, seconds ->
             val time = now - seconds * 1000
             val call = listOf("K1ABC", "W9XYZ", "JA1XYZ")[index]
             HeardDecode(utcAt(time), "CQ $call FN42", call, "FN42", null, "20m", "FT8", "14.074",
                 utcDate = utcDateAt(time), snrDb = -10 + index)
-        })
+        }
         rule.openTab("Receive")
         screen("36-receive-age")
     }

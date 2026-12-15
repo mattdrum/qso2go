@@ -47,7 +47,7 @@ class ReceiveRxFilterTest : ShotBase() {
         fun decode(call: String, hz: Int) = HeardDecode("12:30:15", "CQ $call FN42", call, "FN42",
             null, "20m", "FT8", "14.074", utcDate = "20261214", snrDb = -9, audioHz = hz)
         val rows = listOf(decode("W1ABC", 2150), decode("K1DEF", 2350), decode("N1XYZ", 750))
-        setState("heard", rows)
+        MainActivity.sessionHeard = rows
         tab("Receive")
         assertTrue(SettingsStore.load(rule.activity).rxFilterOn)
         assertOff()

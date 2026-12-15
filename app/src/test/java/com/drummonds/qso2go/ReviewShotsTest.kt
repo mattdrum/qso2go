@@ -63,7 +63,7 @@ private fun seedReview(useFt8: Boolean, nightMode: Boolean) {
         js8("01:13:30", "KM4PVB: K?#", "KM4PVB"),
         js8("01:14:00", "WD5EED: @ALLCALL NET TONIGHT 0200Z ON 7.078", "WD5EED"),
     )
-    ctx.getSharedPreferences("heard_history", Context.MODE_PRIVATE).edit().putString("entries", encodeHeardHistory(ft8 + js8)).commit()
+    ctx.seedShotDecodes(ft8 + js8)
     ctx.getSharedPreferences("adif_log", Context.MODE_PRIVATE).edit()
         .putString("records", "<CALL:5>K1ABC <QSO_DATE:8>20261214 <TIME_ON:6>123045 <BAND:3>20m <MODE:3>FT8 <FREQ:6>14.074 <GRIDSQUARE:4>FN42 <RST_SENT:3>-09 <RST_RCVD:3>-12 <APP_QSO2GO_MANUAL_UTC:1>Y <EOR>" +
             "<CALL:6>KN4CRD <QSO_DATE:8>20261214 <TIME_ON:6>011300 <BAND:3>40m <MODE:3>JS8 <FREQ:5>7.078 <COMMENT:16>Evening ragchew. <APP_QSO2GO_MANUAL_UTC:1>Y <EOR>").commit()
