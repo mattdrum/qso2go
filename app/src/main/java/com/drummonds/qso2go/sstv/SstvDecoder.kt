@@ -28,6 +28,8 @@ class SstvDecoder(val sampleRate: Int, private val listener: SstvListener) {
     private var offset = 0.0
     private var deadline = Long.MAX_VALUE
     private var lastCarrier = 0L
+    /** Consecutive scan periods delivered without a sync pulse (coasting through a fade or burst of QRM). */
+    private var missed = 0
     private val pulses = Array(3) { LongArray(5) }
     private val offsets = Array(3) { DoubleArray(5) }
 
@@ -125,14 +127,22 @@ class SstvDecoder(val sampleRate: Int, private val listener: SstvListener) {
             if (active.family.pulse != width) return
             val distance = edge - anchor
             if (abs(distance) < ms * 4) {
+                missed = 0
                 anchor = edge.toDouble()
                 schedule()
                 return
             }
             val count = (distance / period).roundToInt()
-            if (count !in 1..2 || abs(distance - count * period) > ms * 5) return
-            period += .25 * (distance / count - period)
-            offset += .2 * (error - offset)
+            val deviation = abs(distance - count * period)
+            // After coasting through a dropout, take a pulse that is off by a few ms as a resync
+            // (keep the tracked period, it is the pulse phase that slipped).
+            val resync = missed > 0 && count in 1..3 && deviation <= period * .02
+            if (!resync && (count !in 1..2 || deviation > ms * 5)) return
+            if (!resync) {
+                period += .25 * (distance / count - period)
+                offset += .2 * (error - offset)
+            }
+            missed = 0
             repeat(count) {
                 deliver()
                 anchor += distance / count
@@ -205,6 +215,16 @@ class SstvDecoder(val sampleRate: Int, private val listener: SstvListener) {
 
     private fun timeout() {
         val m = mode ?: return
+        val last = m.info.height - linesReceived == scan!!.rowsOnNextScan
+        // Real signals fade and take QRM bursts. Robot36 keeps clocking lines at the tracked period,
+        // and so do we, for a bounded number of periods, so the image survives and resyncs on the next pulse.
+        if (!last && missed < MAX_COASTED_PERIODS && lastCarrier > time - samples(1000.0)) {
+            missed++
+            deliver()
+            anchor += period
+            if (mode != null) schedule()
+            return
+        }
         if (lastCarrier >= scanEnd(m) - ms) deliver()
         end()
     }
@@ -213,6 +233,7 @@ class SstvDecoder(val sampleRate: Int, private val listener: SstvListener) {
         val info = currentMode ?: return
         mode = null
         scan = null
+        missed = 0
         deadline = Long.MAX_VALUE
         pulses.forEach { it.fill(0) }
         listener.onImageEnd(info, linesReceived, linesReceived == info.height)
@@ -246,3 +267,5 @@ class SstvDecoder(val sampleRate: Int, private val listener: SstvListener) {
         linesReceived = 0
     }
 }
+
+private const val MAX_COASTED_PERIODS = 12
