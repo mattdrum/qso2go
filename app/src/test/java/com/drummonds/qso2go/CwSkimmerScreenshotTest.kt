@@ -3,11 +3,15 @@ package com.drummonds.qso2go
 
 import android.content.Context
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -66,6 +70,8 @@ class CwSkimmerScreenshotTest {
             listener.set(rule.activity, ReplyTargetListener { target = it })
         }
         for (id in 1..5) rule.onNodeWithTag("skim-row-$id").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Waterfall 0 to 3000 hertz", substring = true)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         rule.onRoot().captureRoboImage("build/outputs/ui-shots/cw-auto.png")
         rule.onNodeWithTag("skim-row-2").performClick()
         rule.onNodeWithText("Manual").assertIsSelected()
@@ -94,6 +100,8 @@ class CwSkimmerScreenshotTest {
         rule.onNodeWithText("Manual").performClick().assertIsSelected()
         rule.onNodeWithText("AFC on").assertIsDisplayed()
         assertFalse(SettingsStore.load(context).cwAuto)
+        rule.onNodeWithContentDescription("Waterfall 0 to 3000 hertz", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Carrier 700 Hz"))
         rule.onRoot().captureRoboImage("build/outputs/ui-shots/cw-manual.png")
         rule.onNodeWithText("Auto").performClick().assertIsSelected()
         rule.onNodeWithText("Listening for CW signals…").assertIsDisplayed()

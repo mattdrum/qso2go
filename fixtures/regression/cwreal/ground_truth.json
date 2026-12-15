@@ -1,0 +1,51 @@
+{
+ "_about": "Real on-air CW from public KiwiSDR receivers (USB, 200-3000 Hz passband, AGC on, 12 kHz mono 16-bit), captured 2026-12-14 about 22:07-22:25 ET (03:07-03:25 UTC Dec 15). Reference text per signal = fldigi 4.2.06 (headless, AFC on, squelch off, CW range 5-40 WPM) locked on the signal pitch, played in real time into the excerpt. fldigi output on weak or intermittent signals includes noise characters across the whole excerpt, so scoring uses CER against fldigi plus a hypothesis-side precision error and callsigns; it measures agreement with fldigi, not truth. Recordings of third-party receivers: keep out of public releases until redistribution terms are verified (docs/ROADMAP.md corpus note).",
+ "files": {
+  "kiwi_kb5avy_40m_7027p5_20-80s.wav": {
+   "receiver": "KB5AVY, New Orleans, Louisiana (68.227.147.245:8073)",
+   "dial_khz": 7027.5,
+   "mode": "USB 200-3000 Hz",
+   "sample_rate": 12000,
+   "capture_start_et": "2026-12-14 22:07:30",
+   "excerpt_start_s": 20,
+   "excerpt_len_s": 60,
+   "sha256": "cc1d3a3beeddba5297c0a6074e328e41492e7fa57d913e98837efc6d783fc3b5",
+   "full_capture": "kb5avy_la_40m_7027p5.wav",
+   "full_capture_sha256": "5c4972622cf52dc9fee5067a1e39b08d018239ae8500d9a285ea02e4d06f84a3",
+   "note": "One strong 25 WPM special-event station with QSB and key clicks.",
+   "signals": [
+    {
+     "pitch_hz": 1969,
+     "fldigi": "0 M \u00c3\u0096 18 KS6UY TU 73 MST W0EAS VS ERIC 1 R TU TIG WI IBG ERIC 20 E UU "
+    }
+   ]
+  },
+  "kiwi_m9psy_40m_7036p4_75-185s.wav": {
+   "receiver": "M9PSY, Dalgety Bay, Scotland (44.31.241.13:8073)",
+   "dial_khz": 7036.4,
+   "mode": "USB 200-3000 Hz",
+   "sample_rate": 12000,
+   "capture_start_et": "2026-12-14 22:22:20",
+   "excerpt_start_s": 75,
+   "excerpt_len_s": 110,
+   "sha256": "4d6760870d6104d07c05f62e01d5d424aea5c44d2e4f0b41cb170e0c282eecb3",
+   "full_capture": "m9psy_40m_7036p4.wav",
+   "full_capture_sha256": "17e2135ee1be3f1369f7b5b8d525b0762a244435333fd4475ef7b09a47736d0a",
+   "note": "Several weak and intermittent stations plus a steady carrier near 2100 Hz that must not become a channel.",
+   "signals": [
+    {
+     "pitch_hz": 504,
+     "fldigi": "J NU 3A F5PLEN F5 ELF AHAN A R F5PL C P L C MIKE 4 L TU EAD CQ TE T NAD ETE N 3AD\nDQ TEST MAD *Q TE E * EE EIEEO TES E TST 3AD E EE CTTEI E E E I*Q NEA EE D E EH\nEUE E MEEE "
+    },
+    {
+     "pitch_hz": 410,
+     "fldigi": "XA F5PLEN F5 ELF AHAN S A R F5PL C P L C MIKE 4 L TU TAD CQ TE NIAD E T5 N 3AD\nNQ TST I UAD *Q TEE E I <AR>Q IE N Q TNTE ESTSTNAD EE N*T E E E CQ TESA LE E\nIEEUS IIEE TSZE "
+    },
+    {
+     "pitch_hz": 2507,
+     "fldigi": "IENTENIEQRI A*EAETSTT I UINETETTI EI IEIII4EEMNTN HE*E S E I* 0 * Z C F E MIEF5 P\nL C R F5P L C MIKE 5 "
+    }
+   ]
+  }
+ }
+}

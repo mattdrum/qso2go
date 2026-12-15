@@ -52,6 +52,7 @@ data class TextCarrierOverlay(
     val trackedHz: Double,
     val halfBandwidthHz: Double,
     val onSetCarrier: (Double) -> Unit,
+    val showLabel: Boolean = true,
 )
 
 @Composable
@@ -76,6 +77,7 @@ fun WaterfallView(
     val listeningLabel = stringResource(if (listening) R.string.waterfall_listening else R.string.waterfall_not_listening)
     val description = stringResource(R.string.waterfall_description, WATERFALL_HZ, rxOffsetHz, listeningLabel)
     val carrierHz = textCarrier?.carrierHz
+    val showLabel = textCarrier?.showLabel ?: true
     val rxLabel = if (carrierHz != null) stringResource(R.string.waterfall_text_carrier, carrierHz.roundToInt())
         else stringResource(R.string.waterfall_rx_offset, rxOffsetHz)
     val down = stringResource(if (carrierHz != null) R.string.waterfall_move_carrier_down else R.string.waterfall_move_rx_down)
@@ -112,7 +114,7 @@ fun WaterfallView(
             }
             .semantics {
                 contentDescription = description
-                stateDescription = rxLabel
+                if (showLabel) stateDescription = rxLabel
                 if (carrierHz != null) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         carrierHz.toFloat().coerceIn(0f, WATERFALL_HZ.toFloat()), 0f..WATERFALL_HZ.toFloat(),
@@ -172,7 +174,7 @@ fun WaterfallView(
         }
 
         val rxBaseline = scaleTop - textDescent - 4.dp.toPx()
-        val showRxLabel = rxBaseline - textAscent >= 2.dp.toPx() &&
+        val showRxLabel = showLabel && rxBaseline - textAscent >= 2.dp.toPx() &&
             paint.measureText(rxLabel) + 2.dp.toPx() <= size.width
 
         val cursorX = if (textCarrier != null) {

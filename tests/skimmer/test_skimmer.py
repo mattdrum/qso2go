@@ -159,16 +159,16 @@ class SkimTests(unittest.TestCase):
             return lib.q2g_skim_process(h, audio.ctypes.data, len(audio))
 
         audio = mix(group([420, 650, 920, 1250]), seconds=10)
-        self.assertEqual(feed(audio[:32000]), 2)
+        self.assertEqual(feed(audio[:56000]), 2)
         lib.q2g_skim_set_max_channels(h, 4)
-        self.assertEqual(feed(audio[32000:]), 4)
+        self.assertEqual(feed(audio[56000:]), 4)
         lib.q2g_skim_set_max_channels(h, 1)
         self.assertEqual(lib.q2g_skim_channel_count(h), 1)
         info = Info()
         self.assertTrue(lib.q2g_skim_channel_info(h, 0, ct.byref(info)))
         self.assertEqual(info.unit, b"WPM")
         self.assertAlmostEqual(info.pitch, 420, delta=5)
-        self.assertGreater(info.age, 8)
+        self.assertGreater(info.age, 5)
         self.assertGreater(info.last, 9)
         lib.q2g_skim_set_silence_timeout(h, 15)
         self.assertEqual(feed(np.zeros(16*8000, dtype="<i2")), 0)
@@ -229,7 +229,7 @@ class SkimTests(unittest.TestCase):
         elapsed = time.perf_counter()-start
         print(f"60 s in {elapsed:.3f} s, {60/elapsed:.1f}x real time")
         self.assertEqual(len(result["channels"]), 12)
-        self.assertTrue(all(count == 12 for t, count in result["counts"] if t >= 3))
+        self.assertTrue(all(count == 12 for t, count in result["counts"] if t >= 8))
         self.assertLess(elapsed, 10)
 
 

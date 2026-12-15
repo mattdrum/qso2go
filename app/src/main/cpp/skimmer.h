@@ -62,7 +62,11 @@ struct SkimConfig {
     int min_transitions = 6;
     double min_duty = .10, max_duty = .90;
     double down_db = 11, up_db = 7;
-    double min_coherence = .84;
+    double min_coherence = .55;
+    // Candidates below confident_coherence are decoded provisionally and stay hidden until they
+    // have been re-detected probation_hits times over probation_s with gaps under probation_gap_s.
+    double confident_coherence = .84, probation_s = 3.5, probation_gap_s = .8;
+    int probation_hits = 12;
     double dynamic_range_db = 45; // reject distant keying sidebands below this range
 };
 
@@ -74,7 +78,9 @@ struct SpectrumFrameBlock {
     double bin_hz, hop_s;
     int64_t end_sample;
 };
-struct Candidate { double hz, snr_db, strength; };
+/** confidence is the detector's 0..1 certainty; low-confidence candidates must persist
+ * (see SkimConfig::probation_s) before a channel is spawned. */
+struct Candidate { double hz, snr_db, strength; double confidence = 1; };
 
 /** To add e.g. PSK31, implement a symbol/sideband detector here and
  * pair it with a decoder factory in q2g_skim_create. Append recent

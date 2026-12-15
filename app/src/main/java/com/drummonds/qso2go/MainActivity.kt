@@ -636,7 +636,7 @@ class MainActivity : ComponentActivity() {
                     state == EarState.Listening,
                     onSetOffset = { if (it != settings.rxOffsetHz) updateSettings(settings.copy(rxOffsetHz = it)) },
                     textCarrier = if (textMode) TextCarrierOverlay(textCarrierHz, textSnapshot?.carrierHz ?: textCarrierHz,
-                        textDecoderMode.bandwidthHz / 2, ::tuneFromWaterfall) else null,
+                        textDecoderMode.bandwidthHz / 2, ::tuneFromWaterfall, showLabel = !cwSkimActive) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (state != EarState.Idle && SourceHealth.isSignalLost(health)) {

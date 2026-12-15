@@ -67,7 +67,7 @@ class CwDetector final : public ChannelDetector {
                 ++strong;
             }
         }
-        if (edges < cfg.min_transitions || (n-last)*hop > .48 ||
+        if (edges < cfg.min_transitions || (n-last)*hop > 1.0 ||
             duty < cfg.min_duty*n || duty > cfg.max_duty*n || quiet < .10*n || !strong) return;
         x /= strong;
         if (xx / strong - x*x > .1225) return;
@@ -88,7 +88,7 @@ class CwDetector final : public ChannelDetector {
         }
         if (best < cfg.min_coherence * amplitude) return;
         if (hz >= cfg.low_hz && hz <= cfg.high_hz)
-            out.push_back({hz, 10 * std::log10(peak / floor[k]), peak});
+            out.push_back({hz, 10 * std::log10(peak / floor[k]), peak, std::min(1., best / amplitude)});
     }
 
 public:
@@ -201,6 +201,10 @@ struct Skimmer::Impl {
     vector<std::complex<double>> bins;
     vector<Slot> slots;
     std::map<int, std::string> pending;
+    // Provisional channels decode silently from the first detection but stay hidden (no ID,
+    // not counted, not drained) until the detection is confident or has persisted.
+    struct Prov { Slot slot; std::string text; int64_t first; int hits; };
+    vector<Prov> prov;
 
     Impl(int rate, std::unique_ptr<ChannelDetector> det, DecoderFactory make, SkimConfig c)
         : sr(rate), cfg(c), detector(std::move(det)), factory(std::move(make))
@@ -237,15 +241,16 @@ struct Skimmer::Impl {
         if (it != pending.end() && it->second.empty()) pending.erase(it);
     }
 
-    void replay(Slot& s)
+    void replay_into(Slot& s, double seconds, std::string& text)
     {
-        int count = std::min<int64_t>(samples, int(cfg.replay_s*sr));
+        int count = std::min<int64_t>(samples, int(seconds*sr));
         int start = (pos + int(ring.size()) - count) % ring.size();
         int first = std::min(count, int(ring.size()) - start);
-        auto& text = pending[s.id];
         if (first) s.decoder->process(ring.data()+start, first, text);
         if (count > first) s.decoder->process(ring.data(), count-first, text);
     }
+
+    void replay(Slot& s, double seconds) { replay_into(s, seconds, pending[s.id]); }
 
     void admit(const Candidate& c)
     {
@@ -259,7 +264,7 @@ struct Skimmer::Impl {
                     if (!fresh) return;
                     s.decoder = std::move(fresh);
                     s.target = c.hz;
-                    replay(s);
+                    replay(s, std::min(cfg.replay_s, 2.));
                 } else {
                     s.target += .25*(c.hz-s.target);
                     s.decoder->retune(s.target);
@@ -269,16 +274,45 @@ struct Skimmer::Impl {
             }
             return;
         }
+        const bool confident = c.confidence >= cfg.confident_coherence;
+        Prov p{};
+        auto pv = std::find_if(prov.begin(), prov.end(), [&](const Prov& q) {
+            return std::abs(q.slot.target - c.hz) <= cfg.merge_hz;
+        });
+        if (pv == prov.end()) {
+            Slot s{0, c.hz, c.strength, samples, samples, factory(sr, c.hz)};
+            if (!s.decoder) return;
+            p = Prov{std::move(s), {}, samples, 1};
+            replay_into(p.slot, std::min(cfg.replay_s, 2.), p.text);
+            if (!confident) {
+                // Weakly coherent (QSB, chirp, drift): keep decoding but stay hidden.
+                if (prov.size() < 16) prov.push_back(std::move(p));
+                return;
+            }
+        } else {
+            auto& q = pv->slot;
+            if (q.last != samples) {
+                q.target += .3*(c.hz - q.target);
+                q.decoder->retune(q.target);
+                q.strength = std::max(q.strength, c.strength);
+                q.last = samples;
+                ++pv->hits;
+            }
+            if (!confident && (pv->hits < cfg.probation_hits ||
+                               samples - pv->first < sr*cfg.probation_s)) return;
+            p = std::move(*pv);
+            prov.erase(pv);
+        }
         if (int(slots.size()) >= cfg.max_channels) {
             auto victim = weakest();
             if (!idle(*victim) && c.strength <= 1.5*victim->strength) return;
             retire(*victim);
             slots.erase(victim);
         }
-        Slot s{next_id++, c.hz, c.strength, samples, samples, factory(sr,c.hz)};
-        if (!s.decoder) return;
-        replay(s);
-        slots.push_back(std::move(s));
+        p.slot.id = next_id++;
+        p.slot.birth = p.first;
+        pending[p.slot.id] = std::move(p.text);
+        slots.push_back(std::move(p.slot));
     }
 
     void frame()
@@ -299,6 +333,9 @@ struct Skimmer::Impl {
             retire(s);
             return true;
         }), slots.end());
+        prov.erase(std::remove_if(prov.begin(), prov.end(), [&](const Prov& q) {
+            return samples - q.slot.last > sr*cfg.probation_gap_s;
+        }), prov.end());
         std::sort(candidates.begin(), candidates.end(), [](auto a, auto b) {
             return a.strength > b.strength;
         });
@@ -313,6 +350,7 @@ struct Skimmer::Impl {
                 std::string discarded;
                 s.decoder->process(pcm, m, idle(s) ? discarded : pending[s.id]);
             }
+            for (auto& q : prov) q.slot.decoder->process(pcm, m, q.text);
             std::copy_n(pcm, m, ring.data()+pos);
             pos = (pos+m) % ring.size();
             samples += m;
